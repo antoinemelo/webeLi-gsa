@@ -327,6 +327,9 @@ manuelles. Combiner les filtres de type, de tiers et de poste avec un nom,
 un numéro de pièce, un libellé, un montant ou une date, puis toucher la loupe.
 La liste commence par les opérations les plus récentes. Toucher **Qui**, **Quoi**,
 **Quand** ou **Combien** pour trier, puis à nouveau pour inverser le sens.
+Pour les factures émises et reçues, **Quand** affiche la date de paiement attendue.
+Les factures sans échéance affichent « — » et restent en fin de tri par date.
+La date comptable figure dans le détail de la facture et dans le journal comptable.
 Le nombre à droite de **10, 20, 50, Tous** indique le total des opérations filtrées.
 **Combien** affiche les contre-valeurs arrondies à l’unité, sans code de devise.
 Le tri conserve les centimes. Déplier une opération pour lire le montant exact.

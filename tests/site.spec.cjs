@@ -1449,6 +1449,18 @@ test('recherche et tri des factures émises et reçues, tiers fixé depuis sa fi
     await page.locator('.back').click();
     await expect(page.locator('th[aria-sort="descending"]')).toHaveText('Combien');
     await expect(names).toHaveText([alvis,'Alix','Stève']);
+    await goto('ops&edit=1&party=c1&kind=invoice');
+    const dates = page.locator('.doc-line td:nth-child(3)');
+    await expect(dates).toHaveText('—');
+    await page.locator('.doc-line .op-trigger').click();
+    await page.getByLabel('Échéance').fill('23.01.2027');
+    await button('Enregistrer la facture').click();
+    await expect(dates).toHaveText('23.01.2027');
+    await expect(dates.locator('time')).toHaveAttribute('datetime','2027-01-23');
+    await goto('ops&party=c1&kind=invoice');
+    await page.locator('.doc-line summary').click();
+    await expect(page.locator('.op-details')).toContainText('Date comptable');
+    await expect(page.locator('.op-details')).not.toContainText('23.01.2027');
     expect(errors).toEqual([]);
   } finally {
     try { run('stop'); } finally { rmSync(directory,{force:true,recursive:true}); }

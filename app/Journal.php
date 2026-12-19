@@ -85,8 +85,9 @@ trait Journal
             }
             $label = $doc['label'] ?? '';
             $name = $who ?: ($client['name'] ?? $company['name'] ?? ($label ?: $items[$category] ?? ''));
-            $date = $doc['paid_on'] ?? $doc['received_on'] ?? $doc['created_on'] ?? '';
             $due = $doc['due_on'] ?? '';
+            $accountingDate = $type === 'invoice' ? ($doc['created_on'] ?? '') : '';
+            $date = $type === 'invoice' ? $due : ($doc['paid_on'] ?? $doc['received_on'] ?? $doc['created_on'] ?? '');
             $invoiceStatus = null;
             if ($type === 'invoice') {
                 $invoiceStatus = !$doc['open'] ? 'paid' : ($due && $due < $today ? 'overdue' : 'open');
@@ -115,7 +116,8 @@ trait Journal
                 'invoice' => $client ? 'd' : 'f', 'settlement' => 's', 'manual' => 'j', 'budget', 'quote' => '', default => 'm',
             };
             $number = $type === 'quote' ? $doc['id'] : ($numbers[$prefix . $doc['id']] ?? null);
-            $search = self::fold(implode(' ', [$title, $name, $label, $post, $state, $details, $number ? '#' . $number : '', $date, $due, $currency,
+            $search = self::fold(implode(' ', [$title, $name, $label, $post, $state, $details, $number ? '#' . $number : '', $date, $currency,
+                $accountingDate, implode('.', array_reverse(explode('-', $accountingDate))),
                 implode('.', array_reverse(explode('-', $date))), $doc['currency'] ?? '', units($doc['amount'], true),
                 $amount === null ? '' : units($amount, true), $amount === null ? '' : wholeUnits($amount, true)]));
             foreach ($words as $word) {
@@ -125,7 +127,7 @@ trait Journal
             }
             $edit = ($client['archived'] ?? $company['archived'] ?? false) ? '' : $link;
             $info = $client['public_info'] ?? $company['public_info'] ?? '';
-            $rows[] = compact('type', 'title', 'name', 'date', 'due', 'label', 'amount', 'currency', 'state', 'invoiceStatus', 'details', 'post', 'edit', 'info')
+            $rows[] = compact('type', 'title', 'name', 'date', 'due', 'accountingDate', 'label', 'amount', 'currency', 'state', 'invoiceStatus', 'details', 'post', 'edit', 'info')
                 + ['id' => $doc['id'], 'key' => $key, 'category' => $category, 'number' => $number,
                     'assigned' => $doc['assigned'] ?? false, 'decision' => $type === 'quote' ? $doc['status'] : null,
                     'attached' => $doc['attached'] ?? false];

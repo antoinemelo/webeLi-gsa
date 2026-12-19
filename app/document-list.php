@@ -130,7 +130,8 @@ foreach (Budget::FLOWS as $kindName) {
             $row['attached'] ? 'Justificatif joint' : '']));
         $description = implode(' · ', array_filter([$label, $row['details']], 'strlen'));
         $more = implode(' · ', array_filter([$row['post'] !== $row['name'] ? $row['post'] : '',
-            $row['due'] ? 'Échéance ' . dayLabel($row['due']) : '', $invoice === 'paid' || $row['assigned'] ? '' : $row['state']]));
+            $row['accountingDate'] ? 'Date comptable ' . dayLabel($row['accountingDate']) : '',
+            $invoice === 'paid' || $row['assigned'] ? '' : $row['state']]));
     ?>
         <tbody class="document">
             <tr class="doc-line">
@@ -169,7 +170,9 @@ foreach (Budget::FLOWS as $kindName) {
                     <?php endif; ?>
                     <?php if ($direct && $label && (!$invoice || $debtorPanel)): ?><small><?= h($label) ?></small><?php endif; ?>
                 </td>
-                <td><?php if ($row['date']): ?><time datetime="<?= h($row['date']) ?>"><?= dayLabel($row['date']) ?></time><?php else: ?>—<?php endif; ?></td>
+                <td<?= $invoice ? ' title="' . ($row['date'] ? 'Échéance de paiement' : 'Sans échéance') . '"' : '' ?>>
+                    <?php if ($row['date']): ?><time datetime="<?= h($row['date']) ?>"><?= dayLabel($row['date']) ?></time><?php else: ?>—<?php endif; ?>
+                </td>
                 <td>
                     <?php if ($row['amount'] === null): ?>
                         <span title="Cours OFDF indisponible">—</span>

@@ -70,6 +70,14 @@ try {
     rejects(fn () => $service->record($id, 'receive', 1, '21', $date, 'CHF', 'A', $key(), null, false, '2'));
     $service->saveInvoice($id, $hotel, 0, '500', 'Première', $date, $key());
     $service->saveInvoice($id, $hotel, 0, '300', 'Seconde', '', $key());
+    $invoices = $service->journal($id, 'invoice', 'c1', 0, '', 1, 10)['rows'];
+    check(array_column($invoices, 'date') === [$date, '']);
+    check($invoices[0]['accountingDate'] === $service->entries($id)['f1']['date']);
+    check($invoices[0]['accountingDate'] === Rates::today());
+    check($service->journal($id, 'invoice', 'c1', 0, '02.01.2025', 1, 10)['count'] === 1);
+    check($service->journal($id, 'invoice', 'd1', 0, '02.01.2025', 1, 10)['rows'][0]['date'] === $date);
+    check(array_column($service->journal($id, 'invoice', 'd1', 0, '', 1, 10, 'date', false)['rows'], 'date')
+        === [$date, Rates::today(), '']);
     $service->record($id, 'spend', 1, '200', $date, 'CHF', 'Solde', $key(), $hotel, true, '2');
     $service->record($id, 'spend', 1, '50', $date, 'CHF', 'Autre', $key(), $hotel);
     $line = $service->read($id)['providers'][$hotel];
