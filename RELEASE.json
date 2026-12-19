@@ -1,10 +1,10 @@
 {
     "repository": "antoinemelo/webeLi-msa",
     "format": 1,
-    "version": "0.2.0",
+    "version": "0.2.1",
     "files": {
         "Accounts.php": "e79e71e0e9b77c9af36c278fcab2d8f508e89e642c0c8d5d76661c5a53052b76",
-        "Attachment.php": "52a92648685c107a2c521aad15f79d60aec72ce5082a4e59df30efdf13a5b7d8",
+        "Attachment.php": "3d2919fc1e02871ac19dd49d0834246a14760fbedaeae54e751bc408922223b0",
         "Book.php": "4fedf7217786047466c4cc6da48ede4255ce74e690e91dcc70231e487ee43553",
         "Budget.php": "76ea0401cf73ca9cab13dd739434b06b57097a8cc98d98f84ec5d3ad42a37f32",
         "BudgetAmounts.php": "e3c31b0888470e7af958ef5dfdab8e0e546c34cad5f98d9310e7c34f97481918",
@@ -25,7 +25,7 @@
         "Reports.php": "22e0ddfe50bf5cc76f822a3e3804f154c8a54a741067bbfef7bf5df52583b8ce",
         "Sharing.php": "efb7a200d360be92d5e0ad515cae5c975a8a827431f74917bdd314771cd00b6a",
         "Updates.php": "851931a67f756e725c480db66a5b5215fa189e20b24bbd479123fe8a35740827",
-        "VERSION": "1f930dd1f133c1f97a94fe3acb8db34372cf4c01ffdb2b3ff4ca72f9494121e9",
+        "VERSION": "71015c979ccb0fc8a0be7ca0ae83046ab045cdc2c8faa09fb2f0f7e440f9b4a6",
         "attachment-field.php": "27c0e73b70f5ad5e96b6cf3b9954c98328277e1801af87fe57cd2047106b4e24",
         "attachment.js": "8817c325e3a993a91dca06328a4729a9851d8a9b3e4da6cb22bf1b00a32a1ecf",
         "balances.php": "593fbdfe40676a4b249493575ad52ff2335c8baee84fc346be5f89b375607062",

@@ -560,6 +560,7 @@ php tests/projects.php
 php tests/budget.php
 php tests/journal.php
 php tests/invitations.php
+php tests/attachments.php
 php tests/transfer.php
 php tests/updates.php
 ```
@@ -593,9 +594,12 @@ avec HTTPS. Utiliser un stockage privé propre au site, hors de cette racine,
 accessible en écriture par PHP. Ne pas transférer les données de test.
 
 Le traitement des justificatifs utilise PHP Fileinfo et proc_open, ImageMagick
-(convert), Ghostscript (gs), Poppler (pdfinfo), timeout et prlimit dans
-`/usr/bin`. Les photos HEIC et AVIF dépendent des formats disponibles dans
-ImageMagick. Autoriser les requêtes PUT jusqu’à 25 Mo vers le point d’entrée
+(`magick` ou `convert`), Ghostscript (`gs`), Poppler (`pdfinfo`), `timeout`
+et le gestionnaire de limites du système (`prlimit` sous Linux, `limits` sous
+FreeBSD). MSA cherche ces exécutables dans `/usr/bin`, `/usr/local/bin` et
+`/bin`. Le test `php tests/attachments.php` vérifie le traitement avec des
+fichiers fictifs. Les photos HEIC et AVIF dépendent des formats disponibles
+dans ImageMagick. Autoriser les requêtes PUT jusqu’à 25 Mo vers le point d’entrée
 PHP pour la réduction avant envoi du formulaire. Le répertoire temporaire
 de PHP doit rester privé et accessible en écriture.
 

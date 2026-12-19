@@ -5,6 +5,7 @@ final class Attachment
 {
     public const LIMIT = 500000;
     public const INPUT_LIMIT = 25000000;
+    private const BIN_DIRS = ['/usr/bin', '/usr/local/bin', '/bin'];
     public const EXTENSIONS = [
         'application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp',
     ];
@@ -58,7 +59,7 @@ final class Attachment
             }
             $output = $dir . '/photo.jpg';
             foreach ([[2400, 85], [1850, 78], [1450, 70], [1150, 65], [950, 55]] as [$width, $quality]) {
-                self::run($dir, ['/usr/bin/convert', '-limit', 'thread', '2', '-limit', 'area', '65MP',
+                self::run($dir, [self::binary('magick', 'convert'), '-limit', 'thread', '2', '-limit', 'area', '65MP',
                     '-limit', 'memory', '256MiB', '-limit', 'disk', '512MiB', "$decoder:$source" . '[0]',
                     '-auto-orient', '-thumbnail', $width . 'x' . $width . '>', '-background', 'white',
                     '-alpha', 'remove', '-alpha', 'off', '-strip', '-quality', (string) $quality, $output]);
@@ -79,7 +80,7 @@ final class Attachment
 
     private static function pages(string $dir, string $path): int
     {
-        $info = self::run($dir, ['/usr/bin/pdfinfo', $path]);
+        $info = self::run($dir, [self::binary('pdfinfo'), $path]);
         if (!preg_match('/^Pages:\s+([1-9]\d*)/m', $info, $m)) {
             throw new DomainException('Le PDF est illisible ou protégé par un mot de passe.');
         }
@@ -97,7 +98,7 @@ final class Attachment
         }
         $output = $dir . '/compressed.pdf';
         foreach ([150, 110, 85, 72] as $dpi) {
-            self::run($dir, ['/usr/bin/gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dPDFSTOPONERROR',
+            self::run($dir, [self::binary('gs'), '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dPDFSTOPONERROR',
                 '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.6', '-dAutoRotatePages=/None', '-dDetectDuplicateImages=true',
                 '-dPassThroughJPEGImages=false', '-dPassThroughJPXImages=false', '-dDownsampleColorImages=true',
                 '-dDownsampleGrayImages=true', '-dDownsampleMonoImages=true', '-dColorImageDownsampleThreshold=1.0',
@@ -113,17 +114,34 @@ final class Attachment
         throw new DomainException('Le PDF dépasse encore 500 Ko après réduction. Choisissez une version plus légère.');
     }
 
+    // Seuls les noms fixes ci-dessus et les répertoires système sont autorisés.
+    private static function binary(string ...$names): string
+    {
+        if (function_exists('is_executable')) {
+            foreach ($names as $name) {
+                foreach (self::BIN_DIRS as $dir) {
+                    $path = "$dir/$name";
+                    if (@is_executable($path) && is_file($path)) return $path;
+                }
+            }
+        }
+        error_log('MSA: outil de traitement indisponible (' . implode(', ', $names) . ').');
+        throw new DomainException('Outil de traitement des justificatifs indisponible sur ce serveur.');
+    }
+
     private static function run(string $dir, array $args): string
     {
-        if (!function_exists('proc_open') || !is_executable($args[0]) || !is_executable('/usr/bin/timeout')
-            || !is_executable('/usr/bin/prlimit')) {
-            throw new DomainException('Outil de traitement des justificatifs indisponible sur ce serveur.');
+        if (!function_exists('proc_open')) {
+            throw new DomainException('Le serveur ne permet pas de lancer les outils de traitement des justificatifs.');
         }
+        // Mêmes limites de mémoire virtuelle, de taille de fichier et de temps CPU sur les deux systèmes.
+        $limits = PHP_OS_FAMILY === 'BSD'
+            ? [self::binary('limits'), '-v', '1073741824', '-f', '134217728', '-t', '12']
+            : [self::binary('prlimit'), '--as=1073741824', '--fsize=134217728', '--cpu=12', '--'];
         $log = $dir . '/result';
-        $command = ['/usr/bin/timeout', '-k', '1', '15', '/usr/bin/prlimit', '--as=1073741824', '--fsize=134217728',
-            '--cpu=12', '--', ...$args];
+        $command = [self::binary('timeout'), '-k', '1', '15', ...$limits, ...$args];
         $process = proc_open($command, [['file', '/dev/null', 'r'], ['file', $log, 'w'], ['file', '/dev/null', 'w']],
-            $pipes, $dir, ['PATH' => '/usr/bin:/bin', 'LC_ALL' => 'C', 'HOME' => $dir, 'TMPDIR' => $dir, 'XDG_CACHE_HOME' => $dir]);
+            $pipes, $dir, ['PATH' => implode(':', self::BIN_DIRS), 'LC_ALL' => 'C', 'HOME' => $dir, 'TMPDIR' => $dir, 'XDG_CACHE_HOME' => $dir]);
         if (!$process || proc_close($process) !== 0) {
             throw new DomainException('Le justificatif est illisible, protégé ou trop complexe. Choisissez un autre fichier.');
         }
