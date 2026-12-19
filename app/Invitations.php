@@ -43,7 +43,7 @@ trait Invitations
         $email = trim($email);
         if (!in_array($role, ['admin', 'entry'], true) || !filter_var($email, FILTER_VALIDATE_EMAIL)
             || strlen($email) > 254 || preg_match('/[\r\n,]/', $email)) {
-            throw new DomainException('Vérifiez le rôle et l’adresse e-mail.');
+            throw new DomainException('Vérifiez le rôle et l’adresse courriel.');
         }
         $this->db->exec('BEGIN IMMEDIATE');
         try {
@@ -114,9 +114,11 @@ trait Invitations
             $from = getenv('MSA_MAIL_FROM') ?: 'no-reply@localhost.localdomain';
             if (filter_var($from, FILTER_VALIDATE_EMAIL) && function_exists('mail')
                 && mail($user['email'], $invitation ? 'Invitation MSA' : 'Code MSA', $body,
-                    ['From' => $from, 'Content-Type' => 'text/plain; charset=UTF-8'])) {
+                    ['From' => 'MSA <' . $from . '>', 'MIME-Version' => '1.0',
+                        'Content-Type' => 'text/plain; charset=UTF-8', 'Content-Transfer-Encoding' => '8bit'])) {
                 return;
             }
+            error_log('MSA: échec de l’envoi du courriel. Vérifiez MSA_MAIL_FROM et le service de messagerie.');
         }
         throw new DomainException('Envoi impossible. Vérifiez la configuration du courrier.');
     }

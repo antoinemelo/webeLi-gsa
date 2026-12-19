@@ -22,6 +22,8 @@ if (ini_get('sendmail_path') !== '/bin/cat > ' . escapeshellarg($dir . '/mail'))
 }
 putenv("MSA_STORAGE_DIR=$dir");
 putenv('MSA_DEV=0');
+putenv('MSA_MAIL_FROM=noreply@example.invalid');
+putenv('MSA_PUBLIC_URL=https://example.invalid/msa/');
 require dirname(__DIR__) . '/bootstrap.php';
 require "$app/Accounts.php";
 require "$app/Projects.php";
@@ -109,7 +111,10 @@ check(count($entry->search($id)['rows']) === 1 && $service->read($id)['spent'] =
 $db = new PDO('sqlite:' . $dir . '/msa.sqlite');
 $db->exec('UPDATE access_codes SET sent = sent - 100');
 $accounts->requestCode('Luc', 'test');
-preg_match('/code MSA est ([0-9]{4})/', file_get_contents("$dir/mail"), $match);
+$mail = file_get_contents("$dir/mail");
+check(str_contains($mail, 'From: MSA <noreply@example.invalid>') && str_contains($mail, 'Subject: Code MSA'));
+check(str_contains($mail, 'https://example.invalid/msa/?page=code') && str_contains($mail, 'Content-Transfer-Encoding: 8bit'));
+preg_match('/code MSA est ([0-9]{4})/', $mail, $match);
 check($accounts->verifyCode($email, $match[1]) === $guest);
 rejects(fn () => $accounts->verifyCode('Luc', $match[1]));
 $accounts->saveProfile($guest, 1, 'luc', 'password', '', '');

@@ -28,7 +28,7 @@ $title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexi
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title><?= h($title) ?> · MSA</title>
-    <link rel="icon" type="image/svg+xml" href="?favicon">
+    <link rel="icon" type="image/svg+xml" href="?favicon&amp;v=2">
     <link rel="stylesheet" href="?style">
 </head>
 <body>
@@ -38,10 +38,7 @@ $title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexi
     <?php else: ?>
     <div class="brand" aria-label="MSA, Making Simple Accounting">
     <?php endif; ?>
-        <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
-            <rect width="36" height="36" rx="11" fill="#076956"/>
-            <path d="M9 25v-7m9 7V10m9 15V14" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>
-        </svg>
+        <?php readfile(__DIR__ . '/brand.svg'); ?>
         msa
     <?= $email ? '</a>' : '</div>' ?>
     <?php if ($email): ?>
@@ -88,7 +85,7 @@ $title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexi
                 <label>Nom d’utilisateur
                     <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64"
                         value="<?= h($error ? input('username') : ($profile['username'] ?? '')) ?>" <?= $profile['username'] ? 'required' : 'placeholder="Facultatif"' ?>>
-                    <small>Vous pouvez vous connecter avec ce nom ou votre adresse e-mail.</small>
+                    <small>Vous pouvez vous connecter avec ce nom ou votre adresse courriel.</small>
                 </label>
                 <label>Mode de connexion
                     <select name="mode">
@@ -97,7 +94,7 @@ $title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexi
                         <?php endforeach; ?>
                     </select>
                 </label>
-                <small class="code-help"><?= Accounts::localMailbox() ? 'En test, les codes restent sur cet ordinateur dans le dossier privé storage/mail-test/.' : 'Le code à 4 chiffres est envoyé par e-mail et reste valable 5 minutes.' ?></small>
+                <small class="code-help"><?= Accounts::localMailbox() ? 'En test, les codes restent sur cet ordinateur dans le dossier privé storage/mail-test/.' : 'Le code à 4 chiffres est envoyé par courriel et reste valable 5 minutes.' ?></small>
                 <fieldset class="stack profile-password">
                     <label>Nouveau mot de passe
                         <input type="password" name="password" autocomplete="new-password" minlength="<?= $minPasswordLength ?>" maxlength="72">
@@ -129,7 +126,7 @@ $title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexi
         <?php if ($notice): ?><p role="status"><?= h($notice) ?></p><?php endif; ?>
         <form method="post" class="stack code-login">
             <?php actionField('verify-code'); ?>
-            <label>Adresse e-mail ou identifiant
+            <label>Adresse courriel ou identifiant
                 <input name="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254"
                     value="<?= h(input('email') ?: ($_SESSION['code_address'] ?? '')) ?>" required>
             </label>
@@ -137,7 +134,7 @@ $title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexi
                 <input name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required>
             </label>
             <button type="submit">Valider le code</button>
-            <button class="text" type="submit" name="request_code" value="1" formnovalidate><?= Accounts::localMailbox() ? 'Demander un code local' : 'Envoyer le code par e-mail' ?></button>
+            <button class="text" type="submit" name="request_code" value="1" formnovalidate><?= Accounts::localMailbox() ? 'Demander un code local' : 'Envoyer le code par courriel' ?></button>
         </form>
         <?php if (Accounts::localMailbox() && !$notice): ?><small>Essai local · Les codes restent dans le dossier privé storage/mail-test/ sur cet ordinateur.</small><?php endif; ?>
         <a class="back" href="./">Connexion par mot de passe</a>
@@ -150,7 +147,7 @@ $title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexi
                     <input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required>
                 </label>
             <?php endif; ?>
-            <label>Adresse e-mail ou identifiant
+            <label>Adresse courriel ou identifiant
                 <input name="email" value="<?= h(input('email')) ?>" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
             </label>
             <label>Mot de passe
@@ -160,7 +157,7 @@ $title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexi
             </label>
             <button type="submit"><?= $setup ? 'Créer mon compte administrateur' : 'Se connecter' ?></button>
         </form>
-        <?php if (!$setup): ?><a class="back" href="?page=code"><?= Accounts::localMailbox() ? 'Connexion par code local' : 'Code par e-mail' ?></a><?php endif; ?>
+        <?php if (!$setup): ?><a class="back" href="?page=code"><?= Accounts::localMailbox() ? 'Connexion par code local' : 'Code par courriel' ?></a><?php endif; ?>
     <?php else: ?>
         <div class="version">
             <span>Version installée</span>

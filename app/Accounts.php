@@ -184,7 +184,7 @@ final class Accounts
                     $create->execute([$hash, $owner, $email, $email]);
                 } else {
                     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254) {
-                        throw new DomainException('Vérifiez votre adresse e-mail.');
+                        throw new DomainException('Vérifiez votre adresse courriel.');
                     }
                     $create = $this->db->prepare('INSERT INTO users(email, password_hash, site_admin)
                         SELECT ?, ?, 1 WHERE NOT EXISTS (SELECT 1 FROM users)');

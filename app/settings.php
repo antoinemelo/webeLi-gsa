@@ -56,7 +56,7 @@ $currency = $form['base_currency'];
             <?php if ($inviteError): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
             <form class="stack" method="post">
                 <?php actionField('invite'); ?>
-                <label>Adresse e-mail<input type="email" name="email" maxlength="254" value="<?= h(input('email')) ?>" required autofocus></label>
+                <label>Adresse courriel<input type="email" name="email" maxlength="254" value="<?= h(input('email')) ?>" required autofocus></label>
                 <label>Rôle<select name="role">
                     <option value="entry">Saisie</option>
                     <option value="admin" <?= input('role') === 'admin' ? 'selected' : '' ?>>Administration</option>
@@ -134,4 +134,12 @@ $currency = $form['base_currency'];
         </fieldset>
         <button type="submit"><?= $creating ? 'Créer le projet' : 'Enregistrer la configuration' ?></button>
     </form>
+    <?php if (!$creating && $project['role'] === 'owner'): ?>
+        <form method="post" action="?page=projects" class="transfer">
+            <?php actionField('export-project'); ?>
+            <input type="hidden" name="source" value="<?= $projectId ?>">
+            <button class="text">Exporter le projet</button>
+            <small>Le fichier .msa contient des données privées. Conservez-le en lieu sûr.</small>
+        </form>
+    <?php endif; ?>
 </div>

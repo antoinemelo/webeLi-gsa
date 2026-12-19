@@ -360,6 +360,10 @@ a.brand:hover { color: var(--ink); }
 .project-list small { flex: none; margin: 0; }
 .project-list .text { font-size: .86rem; color: var(--muted); padding-inline: .25rem; }
 .project-list .text svg { display: none; }
+.transfer { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .9rem; }
+.transfer summary { font-weight: 600; color: var(--ink); }
+.transfer .stack { max-width: 30rem; gap: .8rem; margin-top: .6rem; }
+.transfer label { min-width: 0; }
 @media (max-width: 480px) {
     .project-list li { gap: .25rem; }
     .project-list li > a { gap: .4rem; font-size: .9rem; }

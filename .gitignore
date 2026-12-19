@@ -4,6 +4,7 @@
 /test-results/
 /playwright-report/
 *.sqlite*
+*.msa
 *.log
 *.pem
 *.key

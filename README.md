@@ -15,9 +15,9 @@ commande `curl`. Depuis la racine du projet, exécuter dans un terminal privé
 
 1. Ouvrir [MSA en local](http://127.0.0.1:8091/).
 2. À la première visite, copier le code d’activation affiché dans le terminal,
-   puis saisir l’adresse e-mail ou l’identifiant réservé par l’import et choisir
+   puis saisir l’adresse courriel ou l’identifiant réservé par l’import et choisir
    un mot de passe d’au moins huit caractères. Sans import, saisir une adresse
-   e-mail. Le code est supprimé après la création du compte. Relancer la commande
+   courriel. Le code est supprimé après la création du compte. Relancer la commande
    pour le réafficher avant utilisation.
 3. Modifier les fichiers de `app/` puis recharger la page. Le serveur utilise
    directement ces fichiers. **Vérifier les mises à jour** consulte GitHub en
@@ -448,7 +448,7 @@ Une avance est comptée au budget une seule fois.
 
 Dans **Configuration → Accès au projet**, la liste indique le propriétaire,
 les personnes invitées et leur rôle. Les fiches de débiteurs et le partage des
-frais ne donnent aucun accès. Toucher **+ Inviter**, saisir l’adresse e-mail
+frais ne donnent aucun accès. Toucher **+ Inviter**, saisir l’adresse courriel
 dans la fenêtre et choisir **Saisie** ou **Administration**.
 La saisie autorise la consultation du projet,
 la création de fiches et les paiements. L’administration permet aussi les corrections,
@@ -457,7 +457,7 @@ la configuration et la gestion des accès du projet. Les mises à jour sont rés
 
 ## Connexion et profil
 
-À la première connexion d’un invité, ouvrir **Code par e-mail** ou **Connexion
+À la première connexion d’un invité, ouvrir **Code par courriel** ou **Connexion
 par code local** et saisir l’adresse invitée et les quatre chiffres reçus.
 Pour demander un autre code, renseigner simplement l’adresse ou le nom
 d’utilisateur puis toucher le bouton de demande. Le code est à usage unique,
@@ -465,7 +465,7 @@ valable cinq minutes, avec cinq essais et quatre envois au plus par période
 de quinze minutes. Deux envois sont espacés d’au moins une minute.
 
 Dans **Mon profil** (icône de personne en haut de la page), choisir son nom
-d’utilisateur et son mode de connexion. L’adresse e-mail et le nom d’utilisateur
+d’utilisateur et son mode de connexion. L’adresse courriel et le nom d’utilisateur
 sont interchangeables pour demander un code, le valider ou se connecter avec
 son mot de passe. Le code reste envoyé à l’adresse du compte.
 Pour quitter la session, ouvrir **Mon profil** et choisir **Se déconnecter**
@@ -490,7 +490,32 @@ restent dans le répertoire privé `storage/mail-test/`. Chaque compte a son
 fichier texte. Le plus récent contient le dernier message déposé. Cette boîte
 contient des codes temporaires. Ne jamais la publier.
 
-## Import
+## Export et import de projets
+
+Dans **Mes projets → Exporter un projet**, le propriétaire peut télécharger
+un projet actif ou archivé. Le bouton **Exporter le projet** est également
+disponible dans la configuration d’un projet actif.
+
+Le fichier `.msa` contient les fiches et leurs notes, le plan comptable,
+les budgets et leurs périodes, les écritures et leurs numéros de pièce,
+les factures, les devis, les justificatifs, les lettrages et le partage
+des frais. **Ce fichier contient des données privées en clair.** Conservez-le
+hors du site public et du dépôt Git.
+
+Dans **Mes projets → Importer un projet**, l’administrateur du site choisit
+le fichier et peut indiquer un nouveau nom. L’import crée un projet actif
+dont cet administrateur devient propriétaire. Si le nom est déjà utilisé,
+même dans les archives, il faut en choisir un autre. Les comptes de connexion,
+les mots de passe et les autorisations restent sur le site d’origine.
+Pour partager le projet, invitez à nouveau les personnes concernées.
+
+MSA contrôle le format, les liens internes et la somme de contrôle du fichier
+avant de valider l’ensemble de l’import. Une erreur annule la création du
+projet. Utilisez uniquement des fichiers de confiance. Pour les projets avec
+de nombreux justificatifs, vérifiez les limites de transfert du serveur et
+de PHP (`upload_max_filesize` et `post_max_size`).
+
+### Import initial en ligne de commande
 
 L’import local initial utilise `php bin/import-project.php` avec un objet JSON
 sur l’entrée standard. Le test `tests/projects.php` fournit un exemple fictif.
@@ -535,6 +560,7 @@ php tests/projects.php
 php tests/budget.php
 php tests/journal.php
 php tests/invitations.php
+php tests/transfer.php
 php tests/updates.php
 ```
 
@@ -545,7 +571,7 @@ Ces commandes ne publient rien.
 
 Le test facultatif du site demande Node, Playwright, Chromium et les outils
 de traitement des justificatifs. Il utilise des bases temporaires et les ports
-18091, 18093, 18095, 18097, 18098 et 18099. Il contrôle le démarrage, l’activation, les
+18091, 18093, 18095, 18097, 18098, 18099 et 18100. Il contrôle le démarrage, l’activation, les
 accès, la connexion sur mobile et ordinateur et les parcours de saisie.
 
 ```bash

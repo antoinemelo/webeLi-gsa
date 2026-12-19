@@ -58,7 +58,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await expect(page.getByLabel('Mot de passe')).toHaveAttribute('minlength', '8');
     await checkLayout('activation');
     await page.getByLabel('Code d’activation').fill('incorrect');
-    await page.getByLabel('Adresse e-mail').fill(email);
+    await page.getByLabel('Adresse courriel').fill(email);
     await page.getByLabel('Mot de passe').fill(password);
     await page.getByRole('button', { name: 'Créer mon compte' }).click();
     await expect(page.getByRole('alert')).toContainText('invalide');
@@ -77,7 +77,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await button('Se déconnecter').click();
     await expect(page.getByRole('heading')).toHaveText('Connexion');
     await checkLayout('connexion');
-    await page.getByLabel('Adresse e-mail').fill(email);
+    await page.getByLabel('Adresse courriel').fill(email);
     await page.getByLabel('Mot de passe').fill(password);
     await page.getByRole('button', { name: 'Se connecter' }).click();
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -400,7 +400,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await expect(link('Modifier Louise')).toBeVisible();
     await link('+ Ajouter').click();
     await page.getByLabel('Nom', { exact: true }).fill('Zoé');
-    await page.getByLabel('Adresse e-mail').fill('zoe@example.invalid');
+    await page.getByLabel('Adresse courriel').fill('zoe@example.invalid');
     await button('Enregistrer le participant').click();
     await button('Modifier les participants').click();
     await expect(link('+ Ajouter')).toHaveCount(0);
@@ -566,19 +566,19 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await page.goto(url + '?p=1&page=participants');
     await expect(page.getByRole('heading')).toHaveText('Connexion');
     await expect(page.locator('body')).not.toContainText('lou@example.invalid');
-    await page.getByLabel('Adresse e-mail ou identifiant').fill(email);
+    await page.getByLabel('Adresse courriel ou identifiant').fill(email);
     await page.getByLabel('Mot de passe').fill(password);
     await button('Se connecter').click();
     await openProfile();
     await button('Se déconnecter').click();
     await link('Connexion par code local').click();
     await expect(page.locator('input[type=password]')).toHaveCount(0);
-    await page.getByLabel('Adresse e-mail ou identifiant').fill('Alex');
+    await page.getByLabel('Adresse courriel ou identifiant').fill('Alex');
     await button('Demander un code local').click();
     await expect(page.getByRole('status')).toContainText('mail-test');
     const ownerPin = readFileSync(join(directory, 'mail-test/1.txt'),'utf8').match(/code MSA est (\d{4})/)[1];
     await checkLayout('code-local');
-    await page.getByLabel('Adresse e-mail ou identifiant').fill(email);
+    await page.getByLabel('Adresse courriel ou identifiant').fill(email);
     await page.getByLabel('Code à 4 chiffres').fill(ownerPin);
     await button('Valider le code').click();
     await page.goto(url + '?p=1');
@@ -599,7 +599,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await button('Enregistrer mon profil').click();
     await expect(page.getByRole('status')).toHaveText('Profil enregistré.');
     await button('Se déconnecter').click();
-    await page.getByLabel('Adresse e-mail ou identifiant').fill('alex');
+    await page.getByLabel('Adresse courriel ou identifiant').fill('alex');
     await page.getByLabel('Mot de passe').fill(changedPassword);
     await button('Se connecter').click();
     await expect(link('Mon profil')).toBeVisible();
@@ -907,13 +907,13 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await expect(invite).toBeHidden();
     await button('+ Inviter').click();
     await checkLayout('inviter');
-    await page.getByLabel('Adresse e-mail', {exact:true}).fill(email);
+    await page.getByLabel('Adresse courriel', {exact:true}).fill(email);
     await page.getByLabel('Rôle').selectOption('admin');
     await button('Envoyer l’invitation').click();
     await expect(invite.getByRole('alert')).toContainText('ne peut pas être invité');
     await expect(page.getByLabel('Rôle')).toHaveValue('admin');
     await page.getByLabel('Rôle').selectOption('entry');
-    await page.getByLabel('Adresse e-mail', {exact:true}).fill('guest@example.invalid');
+    await page.getByLabel('Adresse courriel', {exact:true}).fill('guest@example.invalid');
     await button('Envoyer l’invitation').click();
     await expect(page.getByRole('status')).toContainText('test');
     await expect(invite).toBeHidden();
@@ -925,7 +925,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await openProfile();
     await button('Se déconnecter').click();
     await link('Connexion par code local').click();
-    await page.getByLabel('Adresse e-mail ou identifiant').fill('guest@example.invalid');
+    await page.getByLabel('Adresse courriel ou identifiant').fill('guest@example.invalid');
     await page.getByLabel('Code à 4 chiffres').fill(pin);
     await button('Valider le code').click();
     await expect(link('Mises à jour')).toHaveCount(0);
@@ -947,7 +947,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await button('Enregistrer mon profil').click();
     await expect(page.getByRole('status')).toHaveText('Profil enregistré.');
     await button('Se déconnecter').click();
-    await page.getByLabel('Adresse e-mail ou identifiant').fill('AUTRE');
+    await page.getByLabel('Adresse courriel ou identifiant').fill('AUTRE');
     await page.getByLabel('Mot de passe').fill('Essai!42');
     await button('Se connecter').click();
     await expect(page.locator('.cash h2')).toHaveText('575.02');
@@ -985,7 +985,7 @@ test('plan comptable, regroupements, journal et extourne manuelle', async ({ pag
     await page.setViewportSize({width:360,height:760});
     await page.goto(url);
     await page.getByLabel('Code d’activation').fill(code);
-    await page.getByLabel('Adresse e-mail').fill('owner@example.invalid');
+    await page.getByLabel('Adresse courriel').fill('owner@example.invalid');
     await page.getByLabel('Mot de passe').fill('Simulation!0001');
     await button('Créer mon compte administrateur').click();
     await link('+ Ajouter').click();
@@ -1162,7 +1162,7 @@ test('encaissements sur une liste filtrée, pagination et défilement', async ({
     await page.setViewportSize({width:360,height:600});
     await page.goto(url);
     await page.getByLabel('Code d’activation').fill(code);
-    await page.getByLabel('Adresse e-mail').fill(email);
+    await page.getByLabel('Adresse courriel').fill(email);
     await page.getByLabel('Mot de passe').fill('Test!Compta1');
     await button('Créer mon compte administrateur').click();
     await expect(page.getByRole('heading',{name:'Mes projets'})).toBeVisible();
@@ -1269,7 +1269,7 @@ test('recherche et tri des factures émises et reçues, tiers fixé depuis sa fi
     const code = run('start').match(/[a-f0-9]{24}/)[0];
     await page.goto(url);
     await page.getByLabel('Code d’activation').fill(code);
-    await page.getByLabel('Adresse e-mail').fill('admin@example.invalid');
+    await page.getByLabel('Adresse courriel').fill('admin@example.invalid');
     await page.getByLabel('Mot de passe').fill('Test!123');
     await button('Créer mon compte administrateur').click();
     await expect(page.getByRole('heading',{name:'Mes projets'})).toBeVisible();
@@ -1492,7 +1492,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await page.setViewportSize({width:360,height:760});
     await page.goto(url);
     await page.getByLabel('Code d’activation').fill(code);
-    await page.getByLabel('Adresse e-mail').fill(email);
+    await page.getByLabel('Adresse courriel').fill(email);
     await page.getByLabel('Mot de passe').fill('Test!Compta1');
     await button('Créer mon compte administrateur').click();
     await expect(heading('Mes projets')).toBeVisible();
@@ -1848,7 +1848,7 @@ test('versions du budget, exercice et consultation des pièces depuis un extrait
     await page.goto(url);
     const email = 'test@example.invalid';
     await page.getByLabel('Code d’activation').fill(code);
-    await page.getByLabel('Adresse e-mail').fill(email);
+    await page.getByLabel('Adresse courriel').fill(email);
     await page.getByLabel('Mot de passe').fill('Test!Compta1');
     await button('Créer mon compte administrateur').click();
     await expect(page.getByRole('heading',{name:'Mes projets'})).toBeVisible();
@@ -2160,6 +2160,60 @@ test('versions du budget, exercice et consultation des pièces depuis un extrait
     await button('Enregistrer le poste').click();
     await expect(page.locator('.doc-line time').filter({hasText:'19.12.2024'})).toHaveCount(1);
     expect(errors).toEqual([]);
+  } finally {
+    try { run('stop'); } finally { rmSync(directory,{force:true,recursive:true}); }
+  }
+});
+
+test('transfert privé du projet et logo MSA', async ({page}) => {
+  test.setTimeout(60000);
+  page.setDefaultTimeout(8000);
+  const directory = mkdtempSync(join(tmpdir(),'msa-transfert-'));
+  const cwd = join(__dirname,'..');
+  const env = {...process.env, MSA_PORT:'18100', MSA_STORAGE_DIR:directory, MSA_MAIL_TEST:'1'};
+  const run = command => execFileSync(join(cwd,'server',command+'.sh'),{env,encoding:'utf8'});
+  const url = 'http://127.0.0.1:18100/';
+  const button = name => page.getByRole('button',{name,exact:true});
+  const archive = join(directory,'copie.msa');
+  try {
+    const code = run('start').match(/[a-f0-9]{24}/)[0];
+    await page.setViewportSize({width:360,height:760});
+    await page.goto(url);
+    const path = await page.locator('.brand svg path').getAttribute('d');
+    expect(path).toBe('M9 10v15M18 10v8M27 10v15');
+    const icon = await page.request.get(new URL(await page.locator('[rel=icon]').getAttribute('href'), url).href);
+    expect(await icon.text()).toContain(path);
+    await page.getByLabel('Code d’activation').fill(code);
+    await page.getByLabel('Adresse courriel').fill('proprietaire@example.invalid');
+    await page.getByLabel('Mot de passe').fill('Essai!42');
+    await button('Créer mon compte administrateur').click();
+    await page.getByRole('link',{name:'+ Ajouter'}).click();
+    await page.getByLabel('Nom du projet').fill('Tour 2027');
+    await button('Créer le projet').click();
+    await page.goto(url+'?p=1&page=settings');
+    const pending = page.waitForEvent('download');
+    await button('Exporter le projet').click();
+    const download = await pending;
+    expect(download.suggestedFilename()).toMatch(/^Tour-2027-.*\.msa$/);
+    await download.saveAs(archive);
+    expect(readFileSync(archive,'utf8')).not.toContain('proprietaire@example.invalid');
+    await page.goto(url+'?page=projects');
+    await page.getByText('Exporter un projet',{exact:true}).click();
+    await expect(page.getByLabel('Projet à exporter')).toHaveValue('1');
+    await page.getByText('Importer un projet',{exact:true}).click();
+    await page.getByLabel('Fichier du projet').setInputFiles(archive);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({path:test.info().outputPath('transfert.png'),fullPage:true});
+    await button('Importer le projet').click();
+    await expect(page.getByRole('alert')).toContainText('porte déjà ce nom');
+    await page.getByLabel('Fichier du projet').setInputFiles(archive);
+    await page.getByLabel('Nouveau nom').fill('Copie du tour');
+    await button('Importer le projet').click();
+    await expect(page).toHaveURL(url+'?p=2&page=overview');
+    await expect(page.getByRole('status')).toContainText('Projet importé');
+    await page.goto(url+'?page=projects');
+    await expect(page.locator('.project-list li')).toHaveCount(2);
+    await expect(page.getByRole('link',{name:'Copie du tour'})).toBeVisible();
   } finally {
     try { run('stop'); } finally { rmSync(directory,{force:true,recursive:true}); }
   }

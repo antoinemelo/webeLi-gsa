@@ -22,7 +22,7 @@ $category = $error ? (int) input('target') : ($document['budget_id'] ?? $itemId 
         <?php actionField('participant'); ?>
         <label>Nom<input name="name" required maxlength="100" value="<?= h($error ? input('name') : ($participant['name'] ?? '')) ?>"></label>
         <?php if (!$participant): ?>
-            <label>Adresse e-mail<input type="email" name="email" required value="<?= h(input('email')) ?>"></label>
+            <label>Adresse courriel<input type="email" name="email" required value="<?= h(input('email')) ?>"></label>
             <small><?= $charge ?> initiale de <?= units($fee) ?>. Le crayon permet de la corriger.</small>
         <?php endif; ?>
         <?php contactFields($projects, $projectId, $participant, true, $error); ?>

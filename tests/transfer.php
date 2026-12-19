@@ -1,0 +1,112 @@
+<?php
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') exit;
+$dir = sys_get_temp_dir() . '/msa-transfer-' . bin2hex(random_bytes(8));
+putenv("MSA_STORAGE_DIR=$dir");
+require dirname(__DIR__) . '/bootstrap.php';
+require "$app/Accounts.php";
+require "$app/Projects.php";
+require "$app/Rates.php";
+require "$app/Reports.php";
+
+function check(bool $condition): void
+{
+    if (!$condition) throw new RuntimeException('Échec ligne ' . debug_backtrace()[0]['line']);
+}
+
+function rejects(Closure $action): void
+{
+    try {
+        $action();
+    } catch (DomainException) {
+        return;
+    }
+    throw new RuntimeException('Refus attendu ligne ' . debug_backtrace()[0]['line']);
+}
+
+function streamOf(string $data)
+{
+    $stream = fopen('php://temp', 'w+b');
+    fwrite($stream, $data);
+    rewind($stream);
+    return $stream;
+}
+
+try {
+    $accounts = new Accounts($dir);
+    file_put_contents("$dir/activation", $pin = bin2hex(random_bytes(12)));
+    $user = $accounts->authenticate('owner@example.invalid', bin2hex(random_bytes(12)), $pin, 'test');
+    $p = $accounts->projects($user);
+    $db = new PDO("sqlite:$dir/msa.sqlite");
+    $id = $p->createProject('Course', '150', 'CHF', ['CHF','USD'], 'clients', 'suppliers', 'tent');
+    $types = Budget::DEFAULTS;
+    $types[6]['name'] = 'Dépenses';
+    $p->configureBudgetTypes($id, $types);
+    $p->addBudgetItem($id, 'Train', '120', accountNumber:'6001');
+    $p->addBudgetItem($id, 'Recettes', '240', 'income', accountNumber:'3001');
+    $p->saveBudgetVersion($id, 0, 'Version 2', '2025-01-01', '2025-12-31', 1);
+    $p->saveLayout($id, 'budget', 'Trajet : 6000-6099', 'Revenus', 'Coûts', false);
+    $p->saveParticipant($id, 0, 'Alex', 'alex@example.invalid', 'Contact', 'Note privée');
+    $vendor = $p->saveProvider($id, 0, 'Rail', '80', 1);
+    $key = static fn () => bin2hex(random_bytes(16));
+    $date = '2025-05-01';
+    $image = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
+    $p->saveQuote($id, 0, 1, $vendor, '95', 'Offre', 'pending', $key(), Attachment::prepare(streamOf($image)),
+        currency:'USD', receivedOn:$date);
+    $p->saveClaim($id, 1, 0, 'quote', '100', 'Prix', '', 'pending', $key(), 'USD', 2);
+    $p->record($id, 'receive', 1, '75', $date, 'CHF', 'Premier', $key(), match:'1', incomeItem:2);
+    $p->record($id, 'spend', 1, '50', $date, 'CHF', 'Billets', $key(), $vendor, match:'1');
+    $p->addMember($id, 1, '');
+    $p->record($id, 'spend', 1, '15.01', $date, 'CHF', 'Partage', $key(), payer:1, shares:[1,2]);
+    $p->settle($id, 2, 1, '7.50', $date, $key());
+    $p->manualEntry($id, '1', 'advance1', $date, '40', 'Avance', $key());
+    $db->exec("INSERT INTO users(email,password_hash) VALUES ('invite@example.invalid','');
+        INSERT INTO project_access VALUES(1,2,'admin')");
+    $guest = $accounts->projects(2);
+    rejects(fn () => $guest->exportProject($id, streamOf('')));
+    $original = $p->read($id);
+    $p->archiveProject($id, true);
+    $stream = streamOf('');
+    $p->exportProject($id, $stream);
+    rewind($stream);
+    $data = stream_get_contents($stream);
+    foreach (['owner@example.invalid','invite@example.invalid','password_hash','request_id','"actor"','project_access'] as $secret) {
+        check(!str_contains($data, $secret));
+    }
+    rejects(fn () => $guest->restoreProject(streamOf($data), 'Copie'));
+    rejects(fn () => $p->restoreProject(streamOf($data)));
+    rejects(fn () => $p->restoreProject(streamOf(substr($data, 0, -9)), 'Copie'));
+    rejects(fn () => $p->restoreProject(streamOf(str_replace('Premier', 'Altéré', $data)), 'Copie'));
+    // Une référence à un autre projet, même avec une somme de contrôle valide, doit faire échouer toute l’opération.
+    $body = substr($data, 0, -65);
+    foreach (['"claim_id":1'=>'"claim_id":99', '"credit":"advance1"'=>'"credit":"advance99"',
+        '"version":1'=>'"version":2', '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
+        $broken = str_replace($from, $to, $body);
+        check($broken !== $body);
+        rejects(fn () => $p->restoreProject(streamOf($broken . hash('sha256', $broken) . "\n"), 'Copie'));
+    }
+    check(count($p->catalogue()) === 1);
+    $copy = $p->restoreProject(streamOf($data), 'Copie');
+    $view = $p->read($copy);
+    check($copy === 2 && !$view['archived'] && $view['role'] === 'owner');
+    check(count($accounts->accessList($user, $copy)) === 1 && !isset($guest->catalogue()[$copy]));
+    foreach (['icon','debtors','creditors','currencies','budget_types','expected','applied','received','cash','planned','spent'] as $field) {
+        check($original[$field] === $view[$field]);
+    }
+    check(Reports::financials($original) === Reports::financials($view));
+    check($view['version']['title'] === 'Version 2' && count($view['versions']) === 2);
+    check($view['layouts']['budget']['group_text'] === 'Trajet : 6000-6099');
+    check($view['codes'][3] === '6001' && $view['codes'][4] === '3001');
+    check($view['manual'][0]['debit'] === '3' && $view['manual'][0]['credit'] === 'advance3');
+    check($view['sharing']['parts'][6] === [3=>751, 4=>750]);
+    check($p->matching($copy, true)['links'][4][3] === 7500 && $p->matching($copy, false)['links'][5][2] === 5000);
+    check($p->attachment($copy, 'quote', 2, true)['content'] === $image);
+    check($p->attachment($copy, 'quote', 1, true) === null);
+    check(array_column($p->entries($id), 'number') === array_column($p->entries($copy), 'number'));
+    check($db->query('PRAGMA foreign_key_check')->fetch() === false);
+    echo "OK — transfert privé, pièces, lettrage, avances, budgets, doublons et annulation intégrale.\n";
+} finally {
+    foreach (glob("$dir/*") as $path) unlink($path);
+    rmdir($dir);
+}

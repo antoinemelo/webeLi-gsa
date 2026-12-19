@@ -57,4 +57,39 @@ require __DIR__ . '/listing.php';
         <?php endforeach; ?>
     </ul>
     <?php pageControls($url, $search, $size, $listing['page'], $listing['more']); ?>
+    <?php if ($siteAdmin): ?>
+        <details class="transfer" <?= $error && input('action') === 'import-project' ? 'open' : '' ?>>
+            <summary>Importer un projet</summary>
+            <form class="stack" method="post" enctype="multipart/form-data" action="?page=projects">
+                <?php actionField('import-project'); ?>
+                <small>L’import crée un nouveau projet privé. Les comptes de connexion et les accès ne sont pas transférés.</small>
+                <label>Fichier du projet (.msa)
+                    <input type="file" name="archive" accept=".msa" required>
+                </label>
+                <label>Nouveau nom (facultatif)
+                    <input name="name" maxlength="100" value="<?= h(input('name')) ?>" placeholder="Conserver le nom d’origine">
+                    <small>Si le nom existe déjà, choisissez-en un autre. Le projet existant reste intact.</small>
+                </label>
+                <button>Importer le projet</button>
+            </form>
+        </details>
+    <?php endif; ?>
+    <?php $owned = array_filter($catalogue, static fn ($row) => $row['role'] === 'owner'); ?>
+    <?php if ($owned): ?>
+        <details class="transfer" <?= $error && input('action') === 'export-project' ? 'open' : '' ?>>
+            <summary>Exporter un projet</summary>
+            <form class="stack" method="post" action="?page=projects">
+                <?php actionField('export-project'); ?>
+                <label>Projet à exporter
+                    <select name="source" required>
+                        <?php foreach ($owned as $row): ?>
+                            <option value="<?= $row['id'] ?>"><?= h($row['name']) ?><?= $row['archived'] ? ' (archivé)' : '' ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <small>Ce fichier contient les coordonnées, les écritures et les justificatifs. Conservez-le dans un emplacement privé.</small>
+                <button>Exporter le projet</button>
+            </form>
+        </details>
+    <?php endif; ?>
 <?php endif; ?>

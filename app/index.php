@@ -8,7 +8,7 @@ if (isset($_GET['chevron'])) {
 }
 if (isset($_GET['favicon'])) {
     header('Content-Type: image/svg+xml');
-    echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#076956"/><path d="M9 25v-7m9 7V10m9 15V14" stroke="white" stroke-width="4.5" stroke-linecap="round"/></svg>';
+    readfile(__DIR__ . '/brand.svg');
     return;
 }
 if (isset($_GET['print-js'])) {
@@ -388,6 +388,9 @@ function redirectProject(int $id, string $page): never
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
+        if ($siteAdmin && $page === 'projects' && !$_POST && !$_FILES && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            throw new DomainException('Transfert incomplet. Vérifiez la taille maximale autorisée par le serveur.');
+        }
         if (!hash_equals($_SESSION['csrf'], input('csrf'))) {
             http_response_code(403);
             throw new DomainException('Cette page a expiré. Rechargez-la et réessayez.');
@@ -406,12 +409,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($codeLogin && ($action === 'request-code' || ($action === 'verify-code' && input('request_code') === '1'))) {
             $identifier = trim(input('email'));
             if ($identifier === '' || strlen($identifier) > 254) {
-                throw new DomainException('Indiquez votre adresse e-mail ou votre nom d’utilisateur.');
+                throw new DomainException('Indiquez votre adresse courriel ou votre nom d’utilisateur.');
             }
             $accounts->requestCode($identifier, $_SERVER['REMOTE_ADDR']);
             $_SESSION['notice'] = Accounts::localMailbox()
                 ? 'Si ce compte autorise les codes, consultez le dossier privé storage/mail-test/ sur cet ordinateur. Le code est valable 5 minutes.'
-                : 'Si ce compte autorise les codes, consultez votre boîte de réception. Le code est valable 5 minutes.';
+                : 'Si ce compte autorise les codes, vérifiez votre boîte de réception et vos courriels indésirables. Le code est valable 5 minutes.';
             $_SESSION['code_address'] = $identifier;
             header('Location: ./?page=code', true, 303);
             exit;
@@ -427,6 +430,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$email) {
             http_response_code(403);
             throw new DomainException('Connectez-vous avec un compte administrateur du site.');
+        }
+        if ($page === 'projects' && $action === 'export-project') {
+            $id = (int) input('source');
+            if (($catalogue[$id]['role'] ?? null) !== 'owner') {
+                http_response_code(403);
+                throw new DomainException('Export réservé au propriétaire du projet.');
+            }
+            $stream = tmpfile();
+            if (!$stream) throw new DomainException('Stockage temporaire indisponible.');
+            $projects->exportProject($id, $stream);
+            if (!rewind($stream)) throw new DomainException('Lecture de l’export impossible.');
+            $slug = trim(preg_replace('/[^a-zA-Z0-9]+/', '-', $catalogue[$id]['name']), '-') ?: 'projet';
+            header('Content-Type: application/octet-stream');
+            header('Content-Disposition: attachment; filename="' . $slug . '-' . $today . '.msa"');
+            fpassthru($stream);
+            fclose($stream);
+            return;
+        }
+        if ($page === 'projects' && $action === 'import-project') {
+            if (!$siteAdmin) {
+                http_response_code(403);
+                throw new DomainException('Import réservé à l’administration du site.');
+            }
+            $file = $_FILES['archive'] ?? [];
+            if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+                throw new DomainException('Transfert impossible. Choisissez un fichier .msa et vérifiez sa taille.');
+            }
+            $stream = fopen($file['tmp_name'], 'rb');
+            if (!$stream) throw new DomainException('Lecture du fichier impossible.');
+            $id = $projects->restoreProject($stream, input('name'));
+            fclose($stream);
+            $_SESSION['notice'] = 'Projet importé. Vous pouvez inviter les personnes autorisées depuis la configuration.';
+            redirectProject($id, 'overview');
         }
         if ($page === 'profile' && $action === 'profile') {
             $codeOnly = input('mode') === 'code';

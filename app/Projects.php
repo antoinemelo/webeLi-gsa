@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ProjectLedger.php';
+require_once __DIR__ . '/ProjectTransfer.php';
 require_once __DIR__ . '/Attachment.php';
 require_once __DIR__ . '/Sharing.php';
 require_once __DIR__ . '/Matching.php';
@@ -14,7 +15,7 @@ require_once __DIR__ . '/ProjectIcons.php';
 
 final class Projects
 {
-    use ProjectLedger, Sharing, Journal, Matching, ProjectChart, Book, BudgetVersions;
+    use ProjectLedger, ProjectTransfer, Sharing, Journal, Matching, ProjectChart, Book, BudgetVersions;
 
     public const PAGE_SIZE = 10;
     public const SIZES = [10, 20, 50, 0];

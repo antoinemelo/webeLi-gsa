@@ -15,7 +15,7 @@
 - [x] Créer un projet depuis l’interface et choisir les libellés adaptés aux entreprises ou associations.
 - [x] Accéder à « Mes projets » par le logo, rechercher, archiver et réactiver un projet.
 - [x] Modifier le nom, les libellés et les devises dans la configuration de chaque projet.
-- [ ] Dupliquer des projets.
+- [x] Exporter un projet et l’importer sous un autre nom ou sur une autre installation, sans les accès.
 - [x] Inviter des utilisateurs dans une ou plusieurs entreprises, associations ou projets.
 - [x] Afficher le propriétaire et les invités dans la configuration et inviter depuis une fenêtre modale.
 - [x] Attribuer et retirer les droits par projet, avec un rôle d’administration et un rôle de saisie des revenus et dépenses.
@@ -23,8 +23,8 @@
 - [x] Afficher pour chaque utilisateur les projets qu’il possède et ceux auxquels il a été invité.
 - [x] Permettre aux invités de se connecter par mot de passe ou code à quatre chiffres envoyé par courriel.
 - [x] Choisir son mode de connexion et définir son mot de passe dans Mon profil.
-- [x] Utiliser le nom d’utilisateur ou l’adresse e-mail pour les deux modes de connexion.
-- [ ] Vérifier la distribution des courriels sur le serveur de destination.
+- [x] Utiliser le nom d’utilisateur ou l’adresse courriel pour les deux modes de connexion.
+- [x] Vérifier la réception d’un courriel de test du serveur de destination.
 
 ## Comptabilité
 
@@ -90,7 +90,7 @@
 - [x] Suivre plusieurs montants dus par débiteur et affecter les encaissements aux factures correspondantes.
 - [x] Suivre les échéances et les retards de paiement des débiteurs.
 - [ ] Générer des rappels de paiement.
-- [ ] Envoyer les factures et les rappels par e-mail.
+- [ ] Envoyer les factures et les rappels par courriel.
 
 ## Devises et liquidités
 

@@ -4,8 +4,9 @@ declare(strict_types=1);
 final class Updates
 {
     public const REPOSITORY = 'antoinemelo/webeLi-msa';
-    private const REQUIRED = ['VERSION', 'index.php', 'Accounts.php', 'Updates.php', 'view.php', 'style.css',
-        'Projects.php', 'ProjectSchema.php', 'Rates.php', 'project.php', 'ProjectLedger.php', 'documents.php', 'balances.php', 'Budget.php', 'BudgetVersions.php',
+    private const REQUIRED = ['VERSION', 'index.php', 'Accounts.php', 'Updates.php', 'view.php', 'style.css', 'brand.svg',
+        'Projects.php', 'ProjectSchema.php', 'Rates.php', 'project.php', 'ProjectLedger.php', 'ProjectTransfer.php',
+        'documents.php', 'balances.php', 'Budget.php', 'BudgetVersions.php', 'BudgetAmounts.php',
         'Chart.php', 'ProjectChart.php', 'plan-view.php', 'types-dialog.php', 'group-view.php', 'Book.php', 'book-view.php',
         'ProjectIcons.php', 'icons.js', 'icons.json', 'Phosphor.woff2', 'Phosphor-LICENSE.txt',
         'listing.php', 'catalogue.php', 'settings.php', 'Matching.php', 'Sharing.php', 'Invitations.php', 'Journal.php',
