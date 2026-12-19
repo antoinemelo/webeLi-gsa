@@ -1,0 +1,193 @@
+<?php
+declare(strict_types=1);
+
+function h(string $value): string
+{
+    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function countLabel(int $count, string $singular): string
+{
+    return $count . ' ' . mb_strtolower($singular) . ($count > 1 ? 's' : '');
+}
+
+function actionField(string $action): void
+{
+    echo '<input type="hidden" name="csrf" value="', h($_SESSION['csrf']), '">';
+    echo '<input type="hidden" name="action" value="', h($action), '">';
+}
+
+$minPasswordLength = Accounts::MIN_PASSWORD_LENGTH;
+$title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexion') : match ($page) {
+    'profile' => 'Mon profil', 'projects' => 'Mes projets', 'new-project' => 'Nouveau projet', default => 'Mises à jour',
+});
+?>
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title><?= h($title) ?> · MSA</title>
+    <link rel="icon" type="image/svg+xml" href="?favicon">
+    <link rel="stylesheet" href="?style">
+</head>
+<body>
+<header>
+    <?php if ($email): ?>
+    <a class="brand" href="?page=projects" aria-label="MSA · Mes projets" title="Mes projets">
+    <?php else: ?>
+    <div class="brand" aria-label="MSA, Making Simple Accounting">
+    <?php endif; ?>
+        <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+            <rect width="36" height="36" rx="11" fill="#076956"/>
+            <path d="M9 25v-7m9 7V10m9 15V14" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>
+        </svg>
+        msa
+    <?= $email ? '</a>' : '</div>' ?>
+    <?php if ($email): ?>
+        <div class="tools">
+        <?php if ($siteAdmin && $page !== 'updates'): ?>
+            <a class="text" href="?page=updates<?= $project ? '&amp;p=' . $projectId : '' ?>">Mises à jour</a>
+        <?php elseif ($siteAdmin && $projectId && isset($catalogue[$projectId])): ?>
+            <a class="text" href="?p=<?= $projectId ?>">Mon projet</a>
+        <?php else: ?>
+            <a class="text" href="?page=projects">Mes projets</a>
+        <?php endif; ?>
+        <a class="profile-link" href="?page=profile<?= $projectId && isset($catalogue[$projectId]) ? '&amp;p=' . $projectId : '' ?>" aria-label="Mon profil" title="Mon profil">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                <circle cx="12" cy="7.5" r="4"/><path d="M4 21v-1a7 6 0 0 1 7-6h2a7 6 0 0 1 7 6v1"/>
+            </svg>
+        </a>
+        </div>
+    <?php endif; ?>
+</header>
+<?php if ($email && in_array($page, ['projects', 'new-project'], true)): ?>
+    <main class="workspace catalogue">
+        <?php require __DIR__ . '/catalogue.php'; ?>
+    </main>
+<?php elseif ($email && $page === 'profile'): ?>
+    <?php
+    $mode = $error ? input('mode') : $profile['mode'];
+    $return = $catalogue[$projectId] ?? null;
+    ?>
+    <main class="workspace">
+        <div class="entry">
+            <a class="back" href="<?= $return ? '?p=' . $projectId : '?page=projects' ?>">‹ <?= $return ? h($return['name']) : 'Mes projets' ?></a>
+            <div class="profile-heading">
+                <h1>Mon profil</h1>
+                <form method="post">
+                    <?php actionField('logout'); ?>
+                    <button class="text" type="submit">Se déconnecter</button>
+                </form>
+            </div>
+            <p class="caption"><?= h($email) ?></p>
+            <?php if ($notice): ?><p role="status"><?= h($notice) ?></p><?php endif; ?>
+            <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
+            <form class="stack profile-form" method="post">
+                <?php actionField('profile'); ?>
+                <label>Nom d’utilisateur
+                    <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64"
+                        value="<?= h($error ? input('username') : ($profile['username'] ?? '')) ?>" <?= $profile['username'] ? 'required' : 'placeholder="Facultatif"' ?>>
+                    <small>Vous pouvez vous connecter avec ce nom ou votre adresse e-mail.</small>
+                </label>
+                <label>Mode de connexion
+                    <select name="mode">
+                        <?php foreach (Accounts::MODES as $key => $label): ?>
+                            <option value="<?= $key ?>" <?= $mode === $key ? 'selected' : '' ?>><?= $label ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <small class="code-help"><?= Accounts::localMailbox() ? 'En test, les codes restent sur cet ordinateur dans le dossier privé storage/mail-test/.' : 'Le code à 4 chiffres est envoyé par e-mail et reste valable 5 minutes.' ?></small>
+                <fieldset class="stack profile-password">
+                    <label>Nouveau mot de passe
+                        <input type="password" name="password" autocomplete="new-password" minlength="<?= $minPasswordLength ?>" maxlength="72">
+                        <small><?= $minPasswordLength ?> caractères minimum, dont une majuscule et un caractère spécial.</small>
+                    </label>
+                    <label>Confirmer le mot de passe
+                        <input type="password" name="confirm_password" autocomplete="new-password" maxlength="72">
+                    </label>
+                    <?php if ($passwordUnconfirmed): ?>
+                        <small>Pour désactiver la connexion par code, définissez d’abord un mot de passe.</small>
+                    <?php elseif ($profile['has_password'] && $profile['mode'] !== 'code'): ?>
+                        <small>Laissez ces deux champs vides pour conserver le mot de passe actuel.</small>
+                    <?php endif; ?>
+                </fieldset>
+                <button type="submit">Enregistrer mon profil</button>
+            </form>
+        </div>
+    </main>
+<?php elseif ($project): ?>
+    <main class="workspace">
+        <?php require __DIR__ . '/project.php'; ?>
+    </main>
+<?php else: ?>
+<main class="<?= $email ? 'admin' : 'login' ?>">
+    <p class="caption"><?= $email ? 'Administration du site' : 'Making Simple Accounting' ?></p>
+    <h1><?= h($title) ?></h1>
+    <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
+    <?php if ($codeLogin): ?>
+        <?php if ($notice): ?><p role="status"><?= h($notice) ?></p><?php endif; ?>
+        <form method="post" class="stack code-login">
+            <?php actionField('verify-code'); ?>
+            <label>Adresse e-mail ou identifiant
+                <input name="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254"
+                    value="<?= h(input('email') ?: ($_SESSION['code_address'] ?? '')) ?>" required>
+            </label>
+            <label>Code à 4 chiffres
+                <input name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required>
+            </label>
+            <button type="submit">Valider le code</button>
+            <button class="text" type="submit" name="request_code" value="1" formnovalidate><?= Accounts::localMailbox() ? 'Demander un code local' : 'Envoyer le code par e-mail' ?></button>
+        </form>
+        <?php if (Accounts::localMailbox() && !$notice): ?><small>Essai local · Les codes restent dans le dossier privé storage/mail-test/ sur cet ordinateur.</small><?php endif; ?>
+        <a class="back" href="./">Connexion par mot de passe</a>
+    <?php elseif (!$email): ?>
+        <form method="post" class="stack">
+            <?php actionField('login'); ?>
+            <?php if ($setup): ?>
+                <label>Code d’activation
+                    <small>Affiché au démarrage du serveur.</small>
+                    <input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required>
+                </label>
+            <?php endif; ?>
+            <label>Adresse e-mail ou identifiant
+                <input name="email" value="<?= h(input('email')) ?>" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
+            </label>
+            <label>Mot de passe
+                <?php if ($setup): ?><small><?= $minPasswordLength ?> caractères minimum.</small><?php endif; ?>
+                <input type="password" name="password" autocomplete="<?= $setup ? 'new-password' : 'current-password' ?>"
+                       <?= $setup ? 'minlength="' . $minPasswordLength . '"' : '' ?> maxlength="72" required>
+            </label>
+            <button type="submit"><?= $setup ? 'Créer mon compte administrateur' : 'Se connecter' ?></button>
+        </form>
+        <?php if (!$setup): ?><a class="back" href="?page=code"><?= Accounts::localMailbox() ? 'Connexion par code local' : 'Code par e-mail' ?></a><?php endif; ?>
+    <?php else: ?>
+        <div class="version">
+            <span>Version installée</span>
+            <strong><?= h($version) ?></strong>
+            <?php if ($local): ?><span class="badge">Test local</span><?php endif; ?>
+        </div>
+        <?php if ($notice): ?><p role="status"><?= h($notice) ?></p><?php endif; ?>
+        <?php if ($candidate && !$local): ?>
+            <p>Une sauvegarde sera créée avant l’installation.</p>
+            <form method="post" class="stack">
+                <?php actionField('install'); ?>
+                <input type="hidden" name="id" value="<?= h($candidate['id']) ?>">
+                <button type="submit">Installer la version <?= h($candidate['version']) ?></button>
+                <a class="text" href="./">Plus tard</a>
+            </form>
+        <?php else: ?>
+            <form method="post">
+                <?php actionField('check'); ?>
+                <button type="submit">Vérifier les mises à jour</button>
+            </form>
+            <?php if ($local): ?><small>En test, la vérification laisse vos fichiers intacts.</small><?php endif; ?>
+        <?php endif; ?>
+    <?php endif; ?>
+</main>
+<?php endif; ?>
+<?php if ($project && in_array($page, ['provider','invoice','quote','claim','settlement','receive','spend','budget-flow','budget-item'], true)): ?>
+    <script src="?calendar-js" defer></script>
+<?php endif; ?>
+</body>
+</html>

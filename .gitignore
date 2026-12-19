@@ -1,0 +1,10 @@
+/storage/
+/.env*
+/node_modules/
+/test-results/
+/playwright-report/
+*.sqlite*
+*.log
+*.pem
+*.key
+.DS_Store

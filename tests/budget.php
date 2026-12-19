@@ -1,0 +1,453 @@
+<?php
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+$dir = sys_get_temp_dir() . '/msa-budget-test-' . bin2hex(random_bytes(8));
+putenv("MSA_STORAGE_DIR=$dir");
+require dirname(__DIR__) . '/bootstrap.php';
+require "$app/Accounts.php";
+require "$app/Projects.php";
+require "$app/Rates.php";
+require "$app/Reports.php";
+
+function check(bool $condition): void
+{
+    if (!$condition) {
+        throw new RuntimeException('Échec ligne ' . debug_backtrace()[0]['line']);
+    }
+}
+
+function rejects(Closure $operation): void
+{
+    try {
+        $operation();
+    } catch (DomainException) {
+        return;
+    }
+    throw new RuntimeException('Opération acceptée ligne ' . debug_backtrace()[0]['line']);
+}
+
+try {
+    $accounts = new Accounts($dir);
+    file_put_contents("$dir/activation", $pin = bin2hex(random_bytes(12)));
+    $owner = $accounts->authenticate('admin@example.invalid', bin2hex(random_bytes(12)), $pin, 'tester');
+    $service = $accounts->projects($owner);
+    $id = $service->createProject('Budget', '650');
+    $key = static fn () => bin2hex(random_bytes(16));
+    $date = '2025-01-02';
+    $service->saveParticipant($id, 0, 'Alex', 'alex@example.invalid');
+    $service->addBudgetItem($id, 'Logement', '1600');
+    $service->record($id, 'receive', 1, '650', $date, 'CHF', '', $key(), match: '1');
+    $service->record($id, 'spend', 1, '200', $date, 'CHF', 'Acompte', $key());
+    $before = $service->read($id);
+    $service->addBudgetItem($id, 'Caisse', '1000', 'asset');
+    $service->addBudgetItem($id, 'Participations', '1000', 'income');
+    $service->addBudgetItem($id, 'Rabais accordés', '50', 'income_negative');
+    $service->addBudgetItem($id, 'Rabais reçus', '120', 'expense_negative');
+    $service->addBudgetItem($id, 'Matériel', '200', 'asset', 'movements');
+    $service->addBudgetItem($id, 'Reprise', '30', 'asset_negative');
+    $service->addBudgetItem($id, 'Emprunt', '500', 'liability');
+    $service->addBudgetItem($id, 'Remboursement', '100', 'liability_negative');
+    $service->addBudgetItem($id, 'À encaisser', '300', 'asset', 'receivables');
+    $service->addBudgetItem($id, 'À payer', '150', 'liability', 'payables');
+    $view = $service->read($id);
+    $cash = $view['budget']['asset']['rows'][0];
+    check($cash['actual'] === 45000 && $cash['target'] - $cash['actual'] === 55000);
+    $trial = Reports::trialBalance($service, $view);
+    check($trial['debit'] === 150000 && $trial['credit'] === $trial['debit']);
+    check($trial['sections'][1]['cash'] === ['name' => 'Caisse', 'debit' => 65000, 'credit' => 20000, 'balance' => 45000]);
+    check($trial['sections'][1]['receivables']['balance'] === 0);
+    check(Reports::financials($view) === Reports::financials($before));
+    check($view['planned'] === 148000 && $view['budget']['income']['planned'] === 95000);
+    check($view['budget']['asset']['planned'] === 147000 && $view['budget']['liability']['planned'] === 55000);
+    check($service->movement($id, 1)['income_budget_id'] === null);
+    check($service->journal($id, 'no-income-item', '', 0, '', 1, 0)['count'] === 1);
+    $assign = fn (int $item) => $service->record($id, 'receive', 1, '650', $date, 'CHF', '', $key(), match: '1', edit: 1, incomeItem: $item);
+    $assign(3);
+    $view = $service->read($id);
+    check($view['budget']['income']['actual'] === 65000 && $view['applied'] === 65000);
+    check(Reports::financials($view) === Reports::financials($before));
+    check($service->journal($id, 'revenue', 'd1', 3, '', 1, 10)['count'] === 1);
+    check($service->journal($id, 'no-income-item', '', 0, '', 1, 0)['count'] === 0);
+    $trial = Reports::trialBalance($service, $view);
+    check($trial['debit'] === 150000 && $trial['credit'] === 150000 && $trial['sections'][3][3]['credit'] === 65000);
+    rejects(fn () => $service->saveBudgetItem($id, 3, 'Revenus', '1000', 'expense'));
+    $assign(0);
+    check($service->read($id)['budget']['income']['actual'] === 0);
+    $assign(3);
+    $record = fn (string $kind, int $target, string $amount, bool $reverse = false, int $edit = 0) =>
+        $service->record($id, $kind, $target, $amount, $date, 'CHF', 'Exemple', $key(), edit: $edit, reversal: $reverse);
+    $record('income', 3, '100');
+    $record('income_negative', 4, '25');
+    $record('expense_negative', 5, '50');
+    $view = $service->read($id);
+    check($view['cash'] === 57500 && $view['budget']['income']['actual'] === 72500 && $view['spent'] === 15000);
+    $record('asset', 6, '30');
+    $record('asset_negative', 7, '10');
+    $record('liability', 8, '250');
+    $record('liability', 8, '30', true);
+    $record('liability_negative', 9, '50');
+    $record('liability_negative', 9, '40', false, 10);
+    $view = $service->read($id);
+    check($view['cash'] === 73500 && $view['budget']['asset']['direct'] === 2000);
+    check($view['budget']['liability']['direct'] === 18000 && $view['reserved'] === 0);
+    check($view['budget']['asset']['rows'][0]['actual'] === $view['cash']);
+    check(array_sum(array_column(Reports::statement($service, $view, 'cash')['rows'], 2)) === $view['cash']);
+    $figures = Reports::financials($view);
+    check($figures['result'] === 57500 && array_sum($figures['assets']) === array_sum($figures['liabilities']));
+    check($figures['liabilities']['Résultat de l’exercice'] === $figures['result']);
+    check($service->journal($id, 'entries', '', 0, '', 1, 0)['count'] === 11);
+    check($service->journal($id, 'liability', '', 8, '', 1, 10)['count'] === 2);
+    $vendor = $service->saveProvider($id, 0, 'Hôtel', '225', 1);
+    $service->saveClaim($id, 1, 0, 'invoice', '100', 'Visite', '', '', $key());
+    $view = $service->read($id);
+    check($view['budget']['asset']['rows'][3]['actual'] === 10000);
+    check($view['budget']['liability']['rows'][2]['actual'] === 22500);
+    $figures = Reports::financials($view);
+    check(array_sum($figures['assets']) === array_sum($figures['liabilities']));
+    rejects(fn () => $service->addBudgetItem($id, 'Autre caisse', '1000', 'asset', 'cash'));
+    rejects(fn () => $service->addBudgetItem($id, 'Invalide', '1000', 'other'));
+    rejects(fn () => $service->addBudgetItem($id, 'Invalide', '1000', 'income', 'cash'));
+    rejects(fn () => $service->saveProvider($id, 0, 'Autre', '', 3));
+    rejects(fn () => $service->saveInvoice($id, $vendor, 0, '2', '', '', $key(), 4));
+    rejects(fn () => $service->saveQuote($id, 0, 3, $vendor, '10', '', 'accepted', $key()));
+    rejects(fn () => $assign(4));
+    rejects(fn () => $record('spend', 3, '10'));
+    rejects(fn () => $record('asset', 2, '10'));
+    rejects(fn () => $record('income', 3, '1', true));
+    rejects(fn () => $record('income', 3, '1', false, 2));
+    $other = $service->createProject('Autre');
+    $service->addBudgetItem($other, 'Ventes', '300', 'income');
+    rejects(fn () => $assign(12));
+    rejects(fn () => $record('income', 12, '1'));
+    $service->saveBudgetItem($id, 2, 'Liquidités', '800');
+    check($service->read($id)['cash'] === $view['cash']);
+    check($service->read($id)['budget']['asset']['rows'][0]['source'] === 'cash');
+    $types = $service->read($id)['budget_types'];
+    check($types === Budget::DEFAULTS && count($types) === 9);
+    foreach ([4,5,6,7,8] as $n) check($types[$n]['family'] === 'expense');
+    $service->addBudgetItem($id, 'Clôture', '900', 'offbook');
+    $trial = Reports::trialBalance($service, $service->read($id));
+    check(!isset($trial['sections'][9]) && $trial['debit'] === $trial['credit']);
+    check($trial['sections'][1]['cash']['balance'] === 73500 && $trial['sections'][2][8]['balance'] === -22000);
+    check($trial['sections'][6][1]['debit'] === 42500);
+    check($trial['sections'][6][5]['credit'] === 5000);
+    check($trial['sections'][3][4]['debit'] === 2500);
+    rejects(fn () => $record('offbook', 13, '10'));
+    $types[4]['name'] = 'Achats';
+    $types[5]['negative'] = 0;
+    $types[7]['family'] = 'income';
+    $config = fn (array $values) => $service->saveSettings($id, 'CHF', ['CHF'], null, null, null, $values);
+    $config($types);
+    check($service->read($id)['budget_types'] === $types);
+    check($service->read($other)['budget_types'] === Budget::DEFAULTS);
+    $service->saveBudgetItem($id, 1, 'Logement', '1600', 'expense', 'movements', 4);
+    $after = $service->read($id);
+    check(Reports::financials($after) === $figures);
+    check(Reports::trialBalance($service, $after)['sections'][4][1]['debit'] === 42500);
+    check(Budget::sections($after['budget'])[4]['actual'] === 20000);
+    rejects(fn () => $service->addBudgetItem($id, 'Test', '10', 'expense_negative', null, 5));
+    rejects(fn () => $service->addBudgetItem($id, 'Test', '10', 'income', null, 5));
+    $service->addBudgetItem($id, 'Dons', '10', 'income', null, 7);
+    $invalid = $types;
+    $invalid[1]['name'] = 'Autres actifs';
+    $invalid[4]['family'] = 'asset';
+    rejects(fn () => $config($invalid));
+    check($service->read($id)['budget_types'] === $types);
+    $invalid = $types;
+    $invalid[6]['negative'] = 0;
+    rejects(fn () => $config($invalid));
+    $beforeChart = $service->read($id);
+    $revision = Chart::revision($beforeChart);
+    $text = "1000 - Liquidités\n1001 - Matériel\n1010 - Reprise\n4200 - Logement\n3000 - Participations\n1050 - Banque\n1200 - Espèces";
+    $groups = "Liquidités : 1000;1010-1050,1000\nFrais : 4200\nVentes : 3000";
+    rejects(fn () => $service->saveChart($id, $text, 'Test : 1100-1000', [], $revision));
+    rejects(fn () => $service->saveChart($id, "1000 - Nouveau\n1000 - Doublon", '', [], $revision));
+    check(Chart::revision($service->read($id)) === $revision);
+    $service->saveChart($id, $text, $groups, ['called' => '3200'], $revision);
+    $plan = $service->read($id);
+    $catalog = Chart::accounts($plan);
+    check($catalog['cash']['code'] === '1000' && $catalog[1]['code'] === '4200');
+    check($plan['items'][13]['name'] === 'Banque' && $plan['items'][13]['planned'] === null);
+    check($plan['planned'] === $beforeChart['planned'] && $plan['cash'] === $beforeChart['cash']);
+    check(Reports::financials($plan) === Reports::financials($beforeChart));
+    check($service->read($other)['codes'] === []);
+    check(count(Chart::groups('A : 1000-1200', $plan['codes'])[0]['keys']) === 5);
+    check(count(Chart::groups('A : 1000,1001', $plan['codes'])[0]['keys']) === 2);
+    check(count(Chart::groups('A : 10', $plan['codes'])[0]['keys']) === 4);
+    check(count(Chart::groups('A : 1000;1010-1050', $plan['codes'])[0]['keys']) === 3);
+    $layout = Chart::layout($plan, 'balance');
+    $trial = Reports::trialBalance($service, $plan);
+    $grouped = Reports::groupedStatement($plan, $trial, 'balance', $layout['groups']);
+    $sum = static fn ($blocks) => array_sum(array_map(static fn ($block) => array_sum(array_column($block['rows'], 'value')), $blocks));
+    check($sum($grouped['first']) === $sum($grouped['second']));
+    check($grouped['first'][0]['title'] === 'Liquidités' && end($grouped['first'])['title'] === 'Autres comptes');
+    $incomeOnly = $service->budgetSections($plan, Chart::groups("Élèves (net): 3000 - 3099\nAutres produits : 3100-3999", $plan['codes']));
+    check(array_column($incomeOnly, 'title') === ['Élèves (net)']);
+    check(array_column($incomeOnly[0]['rows'], 'code') === ['3000'] && $incomeOnly[0]['planned'] === 100000);
+    $service->saveLayout($id, 'result', "Charges : 4-8\nDoublon : 4200", 'Ventes', 'Frais', false);
+    $layout = Chart::layout($service->read($id), 'result');
+    $result = Reports::groupedStatement($plan, $trial, 'result', $layout['groups']);
+    check($sum($result['first']) - $sum($result['second']) === $figures['result']);
+    check($layout['first'] === 'Ventes' && Chart::layout($service->read($id), 'trial')['text'] === $groups);
+    check(!in_array('Doublon', array_column($result['second'], 'title'), true));
+    $service->saveLayout($id, 'result', '', '', '', true);
+    check(Chart::layout($service->read($id), 'result')['text'] === $groups);
+    rejects(fn () => $service->saveChart($id, $text, '', [], $revision));
+    rejects(fn () => $service->saveBudgetItem($id, 1, 'Erreur', '1', accountNumber: '1000'));
+    $types[1]['prefix'] = '11';
+    $types[5]['prefix'] = '51';
+    $config($types);
+    check($service->read($id)['budget_types'][1]['prefix'] === '11');
+    check(Chart::typeFor('5110', $types) === 5);
+    check($service->read($id)['items'][1]['code'] === '1000');
+    $types[5]['prefix'] = '11';
+    rejects(fn () => $config($types));
+    $period = $service->createProject('Exercice', fiscalStart: '2024-07-01', fiscalEnd: '2025-06-30');
+    $service->addBudgetItem($period, 'Trajets', '500');
+    $service->addBudgetItem($period, 'Ventes', '100', 'income');
+    $service->addBudgetItem($period, 'Caisse', '', 'asset', 'cash');
+    $base = $service->read($period);
+    check($base['fiscal_start'] === '2024-07-01' && $base['fiscal_end'] === '2025-06-30');
+    rejects(fn () => $service->saveSettings($period, 'CHF', [], null, null, fiscalStart: '2025-07-01'));
+    $initial = $base['version']['id'];
+    $cost = $base['items'][0]['id'];
+    $sale = $base['items'][1]['id'];
+    foreach (['2024-06-30'=>'10', '2024-07-01'=>'20','2025-06-30'=>'30','2025-07-01'=>'40'] as $day => $value) {
+        $service->record($period, 'spend', $cost, $value, $day, 'CHF', 'Transport', $key());
+    }
+    $service->record($period, 'income', $sale, '90', '2024-07-01', 'CHF', 'Vente', $key());
+    $service->manualEntry($period, (string) $cost, 'cash', '2025-06-30', '5', 'Frais', $key());
+    $full = $service->read($period);
+    check($full['spent'] === 10500 && $full['cash'] === -1500);
+    $copy = $service->saveBudgetVersion($period, 0, 'Révision', '2024-07-01', '2025-06-30', $initial);
+    $forecast = $service->budgetReport($service->read($period));
+    check($forecast['version']['id'] === $copy && $forecast['planned'] === 50000 && $forecast['spent'] === 5500);
+    check($forecast['cash'] === -1500 && $forecast['budget']['asset']['rows'][0]['actual'] === 3500);
+    check($forecast['budget']['income']['actual'] === 9000 && $forecast['undated'] === []);
+    $service->saveBudgetItem($period, $cost, 'Trajets', '250', versionId: $copy);
+    check($service->read($period)['planned'] === 25000 && $service->read($period, $initial)['planned'] === 50000);
+    $service->saveBudgetVersion($period, $copy, 'Juin', '2025-06-30', '2025-06-30');
+    check($service->budgetReport($service->read($period))['spent'] === 3500);
+    $empty = $service->saveBudgetVersion($period, 0, 'Autre', '2024-07-01', '2025-06-30');
+    check($service->read($period)['planned'] === 0);
+    $service->chooseBudget($period, $copy);
+    check($accounts->projects($owner)->read($period)['version']['id'] === $copy);
+    rejects(fn () => $service->chooseBudget($other, $copy));
+    rejects(fn () => $service->deleteBudgetVersion($other, $copy));
+    rejects(fn () => $service->saveBudgetVersion($other, 0, 'Copie', '2024-07-01', '2025-06-30', $copy));
+    rejects(fn () => $service->saveBudgetVersion($period, 0, 'Autre', '2024-07-01', '2025-06-30'));
+    rejects(fn () => $service->saveBudgetVersion($period, $copy, 'Test', '2024-02-30', '2024-03-01'));
+    rejects(fn () => $service->saveBudgetVersion($period, $copy, 'Test', '2025-02-28', '2024-03-01'));
+    $trial = Reports::trialBalance($service, $full, '2024-07-01', '2025-06-30', true);
+    check($trial['sections'][1]['cash'] === ['name'=>'Caisse','debit'=>9000,'credit'=>5500,'balance'=>2500,'opening'=>-1000]);
+    check($trial['debit'] === 14500 && $trial['debit'] === $trial['credit']);
+    $result = Reports::trialBalance($service, $full, '2024-07-01', '2025-06-30');
+    check(Reports::groupedStatement($full, $result, 'result', [])['result'] === 3500);
+    $balance = Reports::trialBalance($service, $full, null, '2025-06-30');
+    $statement = Reports::groupedStatement($full, $balance, 'balance', []);
+    $resultLine = end($statement['second']);
+    check($resultLine['title'] === 'Résultat de l’exercice' && $resultLine['rows'][0]['name'] === 'Résultat de l’exercice');
+    check($sum($statement['first']) === 2500 && $sum($statement['second']) === 2500);
+    $numbers = $service->pieceNumbers($period);
+    $service->deleteBudgetVersion($period, $copy);
+    check($service->read($period)['planned'] === 50000);
+    rejects(fn () => $service->saveBudgetItem($period, $cost, 'Mauvais', '42', versionId: $copy));
+    $service->deleteBudgetVersion($period, $empty);
+    $service->deleteBudgetVersion($period, $initial);
+    $remaining = $service->read($period);
+    check($remaining['planned'] === 0 && count($remaining['versions']) === 1 && $remaining['version']['id'] > $empty);
+    check($remaining['spent'] === $full['spent'] && $remaining['cash'] === $full['cash']);
+    check($service->pieceNumbers($period) === $numbers && count($remaining['items']) === 3);
+    $schedule = $service->createProject('Montants par période');
+    $service->addBudgetItem($schedule, 'Train', '310');
+    $train = $service->read($schedule)['items'][0]['id'];
+    $readAmounts = function () use ($service, $schedule) {
+        $view = $service->read($schedule);
+        $rows = $view['items'][0]['forecasts'];
+        return [$rows, BudgetAmounts::revision($view['version'], $rows)];
+    };
+    $update = fn ($amount, $change) => $service->saveBudgetItem($schedule, $train, 'Train', $amount, forecast: $change);
+    [$rows, $revision] = $readAmounts();
+    $jan = ['id'=>array_key_first($rows), 'revision'=>$revision, 'start'=>'2026-01-01', 'end'=>'2026-01-31'];
+    $update('310', $jan);
+    rejects(fn () => $update('1', $jan));
+    [$rows, $revision] = $readAmounts();
+    $new = ['id'=>0, 'revision'=>$revision, 'start'=>'2026-01-11', 'end'=>'2026-01-20'];
+    rejects(fn () => $update('50', array_replace($new, ['end'=>''])));
+    rejects(fn () => $update('50', array_replace($new, ['end'=>'2026-01-10'])));
+    rejects(fn () => $update('50', array_replace($new, ['id'=>999999])));
+    $confirm = static function ($amount, $change) use ($update) {
+        try {
+            $update($amount, $change);
+        } catch (BudgetOverlap $e) {
+            return $change + ['confirmation'=>$e->confirmation];
+        }
+        throw new RuntimeException('Le choix en cas de chevauchement manque.');
+    };
+    $confirmed = $confirm('50', $new);
+    check($service->read($schedule)['planned'] === 31000);
+    rejects(fn () => $update('49', $confirmed + ['overlap'=>'replace']));
+    $update('50', $confirmed + ['overlap'=>'replace']);
+    [$rows, $revision] = $readAmounts();
+    check(array_column($rows,'planned') === [10000,5000,11000]);
+    check(array_column($rows,'starts_on') === ['2026-01-01','2026-01-11','2026-01-21']);
+    check(array_column($rows,'ends_on') === ['2026-01-10','2026-01-20','2026-01-31']);
+    check($service->read($schedule)['planned'] === 26000);
+    $extra = ['id'=>0, 'revision'=>$revision, 'start'=>'2026-01-31', 'end'=>'2026-02-01'];
+    $update('20', $confirm('20', $extra) + ['overlap'=>'add']);
+    rejects(fn () => $update('20', $extra));
+    [$rows, $revision] = $readAmounts();
+    $update('1', ['id'=>0, 'revision'=>$revision, 'start'=>'2026-02-02', 'end'=>'2026-02-02']);
+    $view = $service->read($schedule);
+    check($view['planned'] === 28100 && $view['spent'] === 0);
+    $copy = $service->saveBudgetVersion($schedule, 0, 'Un jour', '2026-01-31', '2026-01-31', $view['version']['id']);
+    check($service->budgetReport($service->read($schedule))['planned'] === 2000);
+    $service->saveBudgetVersion($schedule, $copy, 'Un jour', '2026-03-01', '2026-03-01');
+    check($service->read($schedule)['items'][0]['planned'] === null);
+    $service->deleteBudgetVersion($schedule, $copy);
+    check($service->read($schedule)['planned'] === 28100);
+    $leap = ['planned'=>10000,'starts_on'=>'2024-02-28','ends_on'=>'2024-03-01'];
+    check(BudgetAmounts::portion($leap, '2024-02-29', '2024-02-29') === 3334);
+    echo "OK — montants datés, addition et remplacement au prorata, copies et contrôles de concurrence.\n";
+    // Le plan est commun à toutes les versions, même si le budget affiché est vide.
+    $test = $service->createProject('Suppression de comptes');
+    $service->saveChart($test, "1000 - Caisse\n6001 - Fournisseur\n6002 - Devis\n6003 - Facture\n6004 - Débit\n6005 - Crédit\n6006 - Libre",
+        'Charges : 6', [], Chart::revision($service->read($test)));
+    $service->addBudgetItem($test, 'Sortie', '');
+    $service->addBudgetItem($test, 'Entrée', '', 'income');
+    $service->saveParticipant($test, 0, 'Lou', 'lou@example.invalid');
+    $service->addBudgetItem($test, 'Prévu', '500');
+    $service->saveBudgetVersion($test, 0, 'Sans prévisions', '2025-01-01', '2025-12-31');
+    $plan = $service->read($test);
+    $items = array_column($plan['items'], 'id', 'name');
+    $rev = Chart::revision($plan);
+    check($plan['planned'] === 0);
+    rejects(fn () => $service->deleteAccount($test, $items['Prévu'], $rev));
+    rejects(fn () => $service->deleteAccount($test, $items['Caisse'], $rev));
+    rejects(fn () => $service->deleteAccount($other, $items['Libre'], Chart::revision($service->read($other))));
+    // De nouveaux liens peuvent apparaître après l’ouverture du formulaire.
+    $supplier = $service->saveProvider($test, 0, 'Entreprise', '', $items['Fournisseur']);
+    $service->saveQuote($test, 0, $items['Devis'], $supplier, '50', '', 'refused', $key());
+    $service->saveInvoice($test, $supplier, 0, '40', '', '', $key(), $items['Facture']);
+    $service->manualEntry($test, (string) $items['Débit'], (string) $items['Crédit'], $date, '20', 'Correction', $key());
+    $service->record($test, 'spend', $items['Sortie'], '20', $date, 'CHF', 'Frais', $key());
+    $service->record($test, 'receive', $plan['people'][0]['id'], '20', $date, 'CHF', '', $key(), incomeItem: $items['Entrée']);
+    check(Chart::revision($service->read($test)) === $rev);
+    $rows = array_column($plan['items'], null, 'name');
+    foreach (['Fournisseur' => 'fiche de créancier', 'Devis' => 'devis reçu', 'Facture' => 'facture reçue',
+        'Débit' => 'écriture manuelle', 'Crédit' => 'écriture manuelle', 'Sortie' => 'mouvement', 'Entrée' => 'mouvement'] as $name => $usage) {
+        check(str_contains($service->accountRestrictions($test, $rows[$name])['deletion'], $usage));
+        rejects(fn () => $service->deleteAccount($test, $items[$name], $rev));
+    }
+    $before = $service->read($test);
+    $service->deleteAccount($test, $items['Libre'], $rev);
+    $after = $service->read($test);
+    check(!isset($after['codes'][$items['Libre']]) && !in_array('Libre', array_column($after['items'], 'name'), true));
+    check($before['manual'] === $after['manual'] && $before['groups_text'] === $after['groups_text']);
+    check(count($after['items']) === count($before['items']) - 1 && $after['codes']['cash'] === '1000');
+    $service->addBudgetItem($test, 'Remplacement', '', accountNumber: '6006');
+    $replacement = $service->read($test);
+    $newItem = array_search('6006', $replacement['codes'], true);
+    check(is_int($newItem));
+    rejects(fn () => $service->deleteAccount($test, $newItem, $rev));
+    $service->archiveProject($test, true);
+    rejects(fn () => $service->deleteAccount($test, $newItem, Chart::revision($replacement)));
+    $auto = $service->createProject('Comptes automatiques');
+    $day = Rates::today();
+    $service->addBudgetItem($auto, 'Séjour', '250', 'income', accountNumber: '3100');
+    $service->addBudgetItem($auto, 'Options', '', 'income');
+    $service->addBudgetItem($auto, 'Repas', '');
+    $service->saveParticipant($auto, 0, 'Anne', 'anne@example.invalid');
+    $project = $service->read($auto);
+    $line = array_column($project['items'], 'id', 'name');
+    $person = $project['people'][0]['id'];
+    $provider = $service->saveProvider($auto, 0, 'Café', '', $line['Repas']);
+    $service->saveClaim($auto, $person, 0, 'invoice', '200', 'Voyage', '', '', $key());
+    $service->record($auto, 'receive', $person, '40', $day, 'CHF', '', $key(), match: 'auto', incomeItem: $line['Options']);
+    $service->record($auto, 'receive', $person, '70', $day, 'CHF', '', $key(), match: 'auto');
+    $service->record($auto, 'receive', $person, '15', $day, 'CHF', '', $key());
+    $service->record($auto, 'spend', $line['Repas'], '25', $day, 'CHF', 'Avance', $key(), $provider);
+    $service->manualEntry($auto, 'cash', 'called', $day, '5', 'Ajustement', $key());
+    $before = $service->read($auto);
+    $service->saveBudgetItem($auto, $line['Séjour'], 'Séjour', '250', 'income', 'called');
+    $service->saveChart($auto, "1200 - Versements non affectés\n2300 - Encaissements non affectés",
+        '', [], Chart::revision($service->read($auto)));
+    $linked = $service->read($auto);
+    $chart = Chart::accounts($linked);
+    check($chart['called']['label'] === '3100 · Séjour' && !isset($chart[$line['Séjour']]));
+    check($chart['prepaid']['code'] === '1200' && $chart['unapplied']['code'] === '2300');
+    check(count(Budget::items($linked, 'income')) === 1 && $linked['cash'] === $before['cash']);
+    // 40 sur Options, 70 lettrés et 15 non lettrés sur Séjour, plus 5 en caisse.
+    check($linked['budget']['income']['actual'] === 13000 && $linked['budget']['income']['planned'] === 25000);
+    check(Reports::financials($before) === Reports::financials($linked));
+    $trial = Reports::trialBalance($service, $linked);
+    $service->saveBudgetVersion($auto, 0, 'Jour', $day, $day);
+    $dated = $service->budgetReport($service->read($auto));
+    foreach (['called' => 16500, 'prepaid' => 2500, 'unapplied' => 1500] as $source => $amount) {
+        $account = $chart[$source];
+        $kind = $account['family'];
+        $itemId = $account['item'];
+        check($trial['sections'][$account['type']][$source]['balance'] === ($kind === 'asset' ? $amount : -$amount));
+        foreach ([$linked, $dated] as $view) {
+            check(array_column($view['budget'][$kind]['rows'], 'actual', 'source')[$source] === ($source === 'called' ? 9000 : $amount));
+        }
+        check($service->journal($auto, '', '', $itemId, '', 1, 0)['count'] === ($source === 'called' ? 4 : 1));
+        rejects(fn () => $service->addBudgetItem($auto, 'Doublon', '', $kind, $source));
+        rejects(fn () => $service->addBudgetItem($auto, 'Incompatible', '', 'expense', $source));
+    }
+    $receipts = $service->journal($auto, 'revenue', '', $line['Séjour'], '', 1, 0);
+    check($receipts['count'] === 3 && array_sum(array_column($receipts['rows'], 'amount')) === 9000);
+    check($service->journal($auto, 'no-income-item', '', 0, '', 1, 0)['count'] === 0);
+    $service->saveSettings($auto, 'CHF', ['EUR'], 'members', null);
+    check(Chart::accounts($service->read($auto))['called']['label'] === '3100 · Séjour');
+    check(Budget::sourceLabel('called', 'members') === 'Cotisations');
+    $service->saveBudgetItem($auto, $line['Options'], 'Options', '60', accountNumber: '3200');
+    $service->addBudgetItem($auto, 'Hors sélection', '600', 'income', accountNumber: '4000');
+    $service->addBudgetItem($auto, 'Rabais', '20', 'income_negative', accountNumber: '3099');
+    $selection = "Élèves (net): 3000 - 3099\nAutres produits : 3100-3999\nDoublon : 3200";
+    $service->saveLayout($auto, 'budget', $selection, '', '', false);
+    $service->saveClaim($auto, $person, 0, 'quote', '100.20', 'Séjour', '', 'accepted', $key());
+    $service->saveClaim($auto, $person, 0, 'quote', '30.40', 'Option', '', 'accepted', $key(), incomeItem: $line['Options']);
+    $service->saveClaim($auto, $person, 0, 'quote', '19', 'Option', '', 'pending', $key(), incomeItem: $line['Options']);
+    $service->saveClaim($auto, $person, 0, 'quote', '45', 'Option', '', 'refused', $key(), incomeItem: $line['Options']);
+    $view = $service->budgetReport($service->read($auto));
+    $parts = $service->budgetSections($view, Chart::layout($view, 'budget')['groups']);
+    check(array_column($parts, 'title') === ['Élèves (net)', 'Autres produits']);
+    check(array_column($parts[1]['rows'], 'code') === ['3100','3200']);
+    check(array_column($parts[1]['rows'], 'quoted') === [10020,3040] && $parts[1]['quoted'] === 13060);
+    check($parts[1]['actual'] === $dated['budget']['income']['actual'] && $parts[1]['reserved'] === 0);
+    check(array_sum(array_column($parts, 'planned')) === 4000 && $view['budget']['income']['planned'] === 64000);
+    check($service->journal($auto, 'quote', 'd', $line['Options'], '', 1, 0)['count'] === 3);
+    check($service->journal($auto, 'quote', 'd', $line['Séjour'], '', 1, 0)['count'] === 1);
+    foreach ([$line['Repas'], $sale] as $invalid) {
+        rejects(fn () => $service->saveClaim($auto, $person, 0, 'quote', '10', '', '', 'accepted', $key(), incomeItem: $invalid));
+    }
+    // Une facture hors période reste ouverte en partie. Seule la date des règlements compte.
+    $service->saveBudgetVersion($auto, 0, 'Paiements', '2024-02-01', '2024-02-29');
+    $service->record($auto, 'receive', $person, '30', '2024-01-31', 'CHF', '', $key(), match: 'auto');
+    $service->record($auto, 'receive', $person, '20', '2024-02-01', 'CHF', '', $key(), match: 'auto');
+    $service->record($auto, 'receive', $person, '10', '2024-02-29', 'CHF', '', $key(), incomeItem: $line['Options']);
+    $service->manualEntry($auto, 'receivables', 'called', '2024-02-01', '9', 'Facturation manuelle', $key());
+    $service->manualEntry($auto, 'receivables', (string) $line['Options'], '2024-02-01', '7', 'Facturation option', $key());
+    $service->manualEntry($auto, 'cash', (string) $line['Options'], '2024-02-01', '3', 'Vente', $key());
+    $service->manualEntry($auto, (string) $line['Options'], 'cash', '2024-02-02', '1', 'Remboursement', $key());
+    $full = $service->read($auto);
+    $paid = $service->budgetReport($full);
+    check($full['budget']['income']['actual'] === 19200 && $paid['budget']['income']['actual'] === 3200);
+    $parts = $service->budgetSections($paid, Chart::layout($paid, 'budget')['groups']);
+    check(array_column($parts[1]['rows'], 'actual') === [2000,1200] && $parts[1]['actual'] === 3200);
+    check($full['budget']['income']['direct'] === 900 && $full['manual_net']['called'] === -1400);
+    echo "OK — encaissements par poste et par date, sans factures impayées ni doubles comptes.\n";
+    echo "OK — composition du budget, devis émis acceptés et historique par poste.\n";
+    echo "OK — rattachement des participations et des paiements non affectés, sans double comptage.\n";
+    echo "OK — suppression des comptes inutilisés et protection des comptes liés.\n";
+    echo "OK — versions, prévisions, périodes, reports de soldes et conservation du journal.\n";
+    echo "OK — plan, numéros, regroupements, comptes sans budget et compositions.\n";
+    echo "OK — neuf types, configuration, caisse, bilan, balance, affectation et corrections.\n";
+} finally {
+    foreach (glob("$dir/*") as $path) unlink($path);
+    rmdir($dir);
+}

@@ -1,0 +1,143 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+// Force PHP mail() to use an isolated file. Never use the machine's real mailer in this test.
+if (!isset($argv[1])) {
+    $dir = sys_get_temp_dir() . '/msa-invite-' . bin2hex(random_bytes(8));
+    mkdir($dir, 0700);
+    try {
+        $cmd = [PHP_BINARY, '-d', 'sendmail_path=/bin/cat > ' . escapeshellarg($dir . '/mail'), __FILE__, $dir];
+        $status = proc_close(proc_open($cmd, [STDIN, STDOUT, STDERR], $pipes));
+    } finally {
+        foreach (glob("$dir/*") as $path) unlink($path);
+        rmdir($dir);
+    }
+    exit($status);
+}
+$dir = $argv[1];
+if (ini_get('sendmail_path') !== '/bin/cat > ' . escapeshellarg($dir . '/mail')) {
+    throw new RuntimeException('Boîte de test absente.');
+}
+putenv("MSA_STORAGE_DIR=$dir");
+putenv('MSA_DEV=0');
+require dirname(__DIR__) . '/bootstrap.php';
+require "$app/Accounts.php";
+require "$app/Projects.php";
+require "$app/Rates.php";
+
+function check(bool $ok): void
+{
+    if (!$ok) throw new RuntimeException('Échec ligne ' . debug_backtrace()[0]['line']);
+}
+function rejects(Closure $operation): void
+{
+    try {
+        $operation();
+    } catch (DomainException) {
+        return;
+    }
+    throw new RuntimeException('Échec ligne ' . debug_backtrace()[0]['line']);
+}
+
+$accounts = new Accounts($dir);
+file_put_contents("$dir/activation", $pin = bin2hex(random_bytes(12)));
+$ownerEmail = 'owner@example.invalid';
+rejects(fn () => $accounts->authenticate($ownerEmail, 'Début!1', $pin, 'tester'));
+$owner = $accounts->authenticate($ownerEmail, 'Début!12', $pin, 'tester');
+$service = $accounts->projects($owner);
+$id = $service->createProject('Projet de test');
+$other = $service->createProject('Autre projet');
+check(array_column($accounts->accessList($owner, $id), 'role') === ['owner']);
+$service->addBudgetItem($id, 'Bus', '500');
+$email = 'guest@example.invalid';
+$accounts->invite($owner, $id, $email, 'entry');
+$mail = file_get_contents("$dir/mail");
+check(str_contains($mail, 'Projet de test') && preg_match('/code MSA est ([0-9]{4})/', $mail, $match) === 1);
+$code = $match[1];
+$guest = $accounts->verifyCode($email, $code);
+check($accounts->profile($guest)['mode'] === 'code' && !$accounts->profile($guest)['has_password']);
+rejects(fn () => $accounts->saveProfile($guest, 0, 'luc', 'password', '', ''));
+foreach (['École!1', 'abcde123!', 'A1234567'] as $invalid) {
+    rejects(fn () => $accounts->saveProfile($guest, 0, 'luc', 'both', $invalid, $invalid));
+}
+$password = 'Essai!42';
+$accounts->saveProfile($guest, 0, 'luc', 'both', $password, $password);
+check($accounts->authenticate('LUC', $password, '', 'guest') === $guest);
+check($accounts->profile($guest)['mode'] === 'both' && !isset($accounts->profile($guest)['password_hash']));
+rejects(fn () => $accounts->saveProfile($owner, 0, 'Luc', 'both', '', ''));
+rejects(fn () => $accounts->saveProfile($owner, 0, '', 'password', 'Accès!1', 'Accès!1'));
+$accounts->saveProfile($owner, 0, '', 'password', 'Accès!12', 'Accès!12');
+check($accounts->authenticate($ownerEmail, 'Accès!12', '', 'tester') === $owner);
+rejects(fn () => $accounts->saveProfile($guest, 0, 'luc', 'both', '', ''));
+check(array_column($accounts->accessList($owner, $id), 'role') === ['owner', 'entry']);
+check(array_column($accounts->accessList($owner, $other), 'id') === [$owner]);
+rejects(fn () => $accounts->accessList($guest, $id));
+rejects(fn () => $accounts->verifyCode($email, $code));
+check(!$accounts->siteAdmin($guest) && $accounts->authenticate($email, $password, '', 'guest') === $guest);
+$entry = $accounts->projects($guest);
+check(array_keys($entry->catalogue()) === [$id] && $entry->read($id)['role'] === 'entry');
+rejects(fn () => $entry->read($other));
+rejects(fn () => $entry->contactNotes($id, 1, true));
+rejects(fn () => $entry->contactNotes($id, 1, false));
+rejects(fn () => $entry->addBudgetItem($id, 'Refus', '100'));
+$initial = $entry->read($id)['version']['id'];
+$next = $service->saveBudgetVersion($id, 0, 'Autre budget', '2025-01-01', '2025-12-31');
+check($entry->read($id)['version']['id'] === $initial && $entry->read($id)['planned'] === 50000);
+$entry->chooseBudget($id, $next);
+$service->chooseBudget($id, $initial);
+check($entry->read($id)['planned'] === 0 && $service->read($id)['planned'] === 50000);
+rejects(fn () => $entry->saveBudgetVersion($id, $initial, 'Refus', '2025-01-01', '2025-02-01'));
+rejects(fn () => $entry->saveBudgetVersion($id, 0, 'Refus', '2025-01-01', '2025-02-01'));
+rejects(fn () => $entry->deleteBudgetVersion($id, $next));
+rejects(fn () => $entry->chooseBudget($other, $service->read($other)['version']['id']));
+rejects(fn () => $entry->manualEntry($id, 'cash', 'called', '2025-01-01', '50', 'Refus', bin2hex(random_bytes(16))));
+rejects(fn () => $entry->saveChart($id, '6000 - Bus', '', [], Chart::revision($entry->read($id))));
+$service->addBudgetItem($id, 'Compte inutilisé', '');
+$unused = $service->read($id);
+$unusedId = $unused['items'][1]['id'];
+rejects(fn () => $entry->deleteAccount($id, $unusedId, Chart::revision($unused)));
+rejects(fn () => $entry->saveLayout($id, 'result', '', '', '', false));
+rejects(fn () => $entry->configureBudgetTypes($id, Budget::DEFAULTS));
+rejects(fn () => $entry->saveSettings($id, 'CHF', [], null, null, null, Budget::DEFAULTS));
+rejects(fn () => $entry->archiveProject($id, true));
+rejects(fn () => $entry->createProject('Interdit'));
+rejects(fn () => $accounts->invite($guest, $id, 'no@example.invalid', 'admin'));
+$entry->record($id, 'spend', 1, '8', Rates::today(), 'CHF', 'Ticket', bin2hex(random_bytes(16)));
+check(count($entry->search($id)['rows']) === 1 && $service->read($id)['spent'] === 800);
+$db = new PDO('sqlite:' . $dir . '/msa.sqlite');
+$db->exec('UPDATE access_codes SET sent = sent - 100');
+$accounts->requestCode('Luc', 'test');
+preg_match('/code MSA est ([0-9]{4})/', file_get_contents("$dir/mail"), $match);
+check($accounts->verifyCode($email, $match[1]) === $guest);
+rejects(fn () => $accounts->verifyCode('Luc', $match[1]));
+$accounts->saveProfile($guest, 1, 'luc', 'password', '', '');
+$db->exec('UPDATE access_codes SET sent = sent - 100');
+$accounts->requestCode('luc', 'test');
+check($db->query('SELECT hash FROM access_codes')->fetchColumn() === '');
+$accounts->saveProfile($guest, 2, 'luc', 'code', '', '');
+rejects(fn () => $accounts->authenticate($email, $password, '', 'guest'));
+rejects(fn () => $accounts->saveProfile($guest, 3, 'luc', 'both', '', ''));
+$db->exec('UPDATE access_codes SET sent = sent - 100');
+$accounts->invite($owner, $id, $email, 'admin');
+check(array_column($accounts->accessList($guest, $id), 'role') === ['owner', 'admin']);
+rejects(fn () => $accounts->revoke($guest, $id, $owner));
+rejects(fn () => $accounts->revoke($guest, $id, $guest));
+$entry->deleteAccount($id, $unusedId, Chart::revision($entry->read($id)));
+check(count($service->read($id)['items']) === 1);
+$entry->saveBudgetItem($id, 1, 'Transport', '800');
+check($entry->read($id)['planned'] === 80000);
+check($service->read($id)['planned'] === 50000);
+preg_match('/code MSA est ([0-9]{4})/', file_get_contents("$dir/mail"), $match);
+for ($n = 0; $n < 5; $n++) {
+    rejects(fn () => $accounts->verifyCode($email, $match[1] === '1111' ? '2222' : '1111'));
+}
+rejects(fn () => $accounts->verifyCode($email, $match[1]));
+$accounts->revoke($owner, $id, $guest);
+check(array_column($accounts->accessList($owner, $id), 'id') === [$owner]);
+check(!$entry->catalogue() && !$entry->search($id)['rows']);
+rejects(fn () => $entry->read($id));
+rejects(fn () => $entry->chooseBudget($id, $initial));
+check(!$db->query('PRAGMA foreign_key_check')->fetch());
+echo "OK — PHP mail() intercepté, code unique, mot de passe, rôles et révocation.\n";

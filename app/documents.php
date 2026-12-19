@@ -1,0 +1,141 @@
+<?php
+declare(strict_types=1);
+
+$statuses = ['pending' => 'En attente', 'accepted' => 'Accepté', 'refused' => 'Refusé'];
+$amountValue = $error ? input('amount') : ($document ? units($document['amount'], true) : '');
+$note = $error ? input('label') : ($document['label'] ?? '');
+$decision = $error ? input('status') : ($document['status'] ?? 'pending');
+$claim = $page === 'claim';
+$isQuote = $page === 'quote' || ($claim && $claimKind === 'quote');
+$quoteCode = $error && isset($_POST['currency']) ? input('currency') : ($document['currency'] ?? $currency);
+$quoteCodes = array_unique([...$project['currencies'], $document['currency'] ?? $currency]);
+$number = !$isQuote && $document ? ($projects->pieceNumbers($projectId)[($claim ? 'd' : 'f') . $documentId] ?? null) : null;
+$active = array_filter($claim ? $project['people'] : $project['providers'], static fn ($row) => !$row['archived']);
+$partyKey = $claim ? 'person' : 'provider';
+$chosen = $error ? (int) input($partyKey) : ($claim ? $personId : ($document['provider_id'] ?? $providerId));
+$category = $error ? (int) input('target') : ($document['budget_id'] ?? $itemId ?: $provider['budget_id'] ?? 0);
+?>
+<div class="entry documents">
+<?php if ($page === 'participant'): ?>
+    <h1><?= ($participant ? 'Modifier le ' : 'Ajouter un ') . mb_strtolower($debtor) ?></h1>
+    <form method="post" class="stack">
+        <?php actionField('participant'); ?>
+        <label>Nom<input name="name" required maxlength="100" value="<?= h($error ? input('name') : ($participant['name'] ?? '')) ?>"></label>
+        <?php if (!$participant): ?>
+            <label>Adresse e-mail<input type="email" name="email" required value="<?= h(input('email')) ?>"></label>
+            <small><?= $charge ?> initiale de <?= units($fee) ?>. Le crayon permet de la corriger.</small>
+        <?php endif; ?>
+        <?php contactFields($projects, $projectId, $participant, true, $error); ?>
+        <button type="submit">Enregistrer le <?= mb_strtolower($debtor) ?></button>
+    </form>
+    <?php if ($participant): ?><?php withdrawalControl($participant['received'], $debtor, false); ?><?php endif; ?>
+<?php elseif (!$active): ?>
+    <p>Ajoutez d’abord un <?= mb_strtolower($claim ? $debtor : $creditor) ?>.</p>
+    <a href="<?= $base . ($claim ? 'participant' : 'provider') ?>">+ Ajouter</a>
+<?php else: ?>
+    <?php if ($claim && $participant || !$claim && $provider): ?>
+        <p class="caption"><?= h($claim ? $participant['name'] : $provider['name']) ?><?= $number ? ' · N° ' . $number : '' ?></p>
+    <?php endif; ?>
+    <div class="document-heading">
+        <h1><?= $document ? 'Modifier' : 'Ajouter' ?> <?= $isQuote ? 'un devis' : 'une facture' ?></h1>
+        <?php if ($document): ?>
+            <a href="<?= h(documentUrl($projectId, $page, $chosen, $documentId)) ?>&amp;print=1&amp;from=<?= $fromStatement ? 'statement' : 'editor' ?><?= $fromOps ? '&amp;return=ops' : '' ?><?= $editing ? '&amp;edit=1' : '' ?>"
+                title="Version enregistrée"><?php printLabel(); ?></a>
+        <?php endif; ?>
+    </div>
+    <?php if ($isQuote && !$document): ?>
+        <a class="quote-history" href="<?= $base ?>ops&amp;kind=quote&amp;party=<?= $claim ? 'd' : 'c' ?><?= $chosen ?: '' ?><?= $editing ? '&amp;edit=1' : '' ?>">
+            <?= $claim ? 'Devis émis' : 'Devis reçus' ?> ›
+        </a>
+    <?php endif; ?>
+    <?php if ($page === 'invoice' && $provider): ?>
+        <div class="doc-summary">
+            <a href="<?= $base ?>ops&amp;kind=quote&amp;party=c<?= $providerId ?>"><small>Total devisé ›</small><strong><?= units($provider['quoted']) ?></strong></a>
+            <a href="<?= $base ?>ops&amp;kind=invoice&amp;party=c<?= $providerId ?>"><small>Total facturé ›</small><strong><?= $provider['total'] === null ? '—' : units($provider['total']) ?></strong></a>
+        </div>
+    <?php endif; ?>
+    <form method="post" class="stack document-form" <?= $claim ? '' : 'enctype="multipart/form-data"' ?>>
+        <?php actionField($page); ?>
+        <input type="hidden" name="request" value="<?= bin2hex(random_bytes(16)) ?>">
+        <?php if (($claim && $participant) || ($page === 'invoice' && $provider)): ?>
+            <input type="hidden" name="<?= $partyKey ?>" value="<?= $claim ? $personId : $providerId ?>">
+        <?php else: ?>
+            <label><?= $claim ? $debtor : $creditor ?>
+                <select name="<?= $partyKey ?>" required>
+                    <option value="">Choisir</option>
+                    <?php foreach ($active as $row): ?>
+                        <option value="<?= $row['id'] ?>" <?= $chosen === $row['id'] ? 'selected' : '' ?>><?= h($row['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+        <?php endif; ?>
+        <?php if ($claim): ?>
+            <input type="hidden" name="kind" value="<?= h($claimKind) ?>">
+            <?php if ($isQuote):
+                $incomeItem = $error ? (int) input('income_item') : ($document ? $document['income_budget_id'] : $incomePost);
+            ?>
+                <?php if ($incomeItems || $automaticIncome): ?>
+                    <label>Poste de revenu
+                        <select name="income_item">
+                            <option value=""><?= h($automaticIncome ?? 'Aucun') ?></option>
+                            <?php foreach ($incomeItems as $row): ?>
+                                <option value="<?= $row['id'] ?>" <?= $incomeItem === $row['id'] ? 'selected' : '' ?>><?= h($row['display_name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                <?php endif; ?>
+            <?php endif; ?>
+        <?php else: ?>
+            <label>Poste du budget
+                <select name="target" <?= $page === 'quote' ? 'required' : '' ?>>
+                    <option value=""><?= $page === 'quote' ? 'Choisir' : 'Poste de la fiche' ?></option>
+                    <?php foreach ($expenseItems as $row): ?>
+                        <option value="<?= $row['id'] ?>" <?= $row['id'] === $category ? 'selected' : '' ?>><?= h($row['display_name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+        <?php endif; ?>
+        <div class="amount">
+            <label><?= $isQuote ? 'Montant devisé' : 'Montant facturé' ?>
+                <input required inputmode="decimal" name="amount" value="<?= h($amountValue) ?>">
+            </label>
+            <?php if ($isQuote): ?>
+                <label>Devise<select name="currency" required>
+                    <?php foreach ($quoteCodes as $choice): ?>
+                        <option value="<?= h($choice) ?>" <?= $choice === $quoteCode ? 'selected' : '' ?>><?= h($choice) ?></option>
+                    <?php endforeach; ?>
+                </select></label>
+            <?php endif; ?>
+        </div>
+        <?php if ($page === 'quote'): ?>
+            <label>Date de réception
+                <input type="date" name="date" required max="<?= $today ?>"
+                    value="<?= h($error && isset($_POST['date']) ? input('date') : ($document['received_on'] ?? $today)) ?>">
+            </label>
+        <?php endif; ?>
+        <?php if ($isQuote && count($quoteCodes) === 1): ?>
+            <small>Vous pouvez activer d’autres devises dans la configuration du projet.</small>
+        <?php elseif ($page === 'quote'): ?>
+            <?php foreach (array_diff($quoteCodes, [$currency]) as $choice): ?>
+                <small class="fx fx-<?= h($choice) ?>">Conversion en <?= h($currency) ?> au cours OFDF de la date de réception.</small>
+            <?php endforeach; ?>
+        <?php endif; ?>
+        <label>Libellé<input name="label" maxlength="200" placeholder="Facultatif" value="<?= h($note) ?>"></label>
+        <?php if (!$isQuote): ?>
+            <label class="due-date">Échéance<input type="date" name="due" value="<?= h($error ? input('due') : ($document['due_on'] ?? '')) ?>"></label>
+        <?php else: ?>
+            <fieldset>
+                <legend>Décision</legend>
+                <div class="decisions">
+                    <?php foreach ($statuses as $state => $title): ?>
+                        <label><input type="radio" name="status" value="<?= $state ?>" <?= $state === $decision ? 'checked' : '' ?>><?= $title ?></label>
+                    <?php endforeach; ?>
+                </div>
+                <?php if ($claim): ?><small>Un devis ne modifie pas le montant dû.</small><?php endif; ?>
+            </fieldset>
+        <?php endif; ?>
+        <?php if (!$claim): ?><?php require __DIR__ . '/attachment-field.php'; ?><?php endif; ?>
+        <button type="submit"><?= $isQuote ? 'Enregistrer le devis' : 'Enregistrer la facture' ?></button>
+    </form>
+<?php endif; ?>
+</div>

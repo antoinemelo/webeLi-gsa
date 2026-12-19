@@ -1,2 +1,590 @@
 # webeLi-msa
 Making Simple Accounting
+
+## Essai local
+
+MSA permet de suivre les cotisations, les prestataires, les liquidités et les
+dépenses par poste. La synthèse utilise la devise de base du projet.
+
+Sous Linux, prévoir PHP 8.2 ou ultérieur avec PDO SQLite (SQLite 3.35+), mbstring et cURL, Bash et la
+commande `curl`. Depuis la racine du projet, exécuter dans un terminal privé
+
+```bash
+./server/start.sh
+```
+
+1. Ouvrir [MSA en local](http://127.0.0.1:8091/).
+2. À la première visite, copier le code d’activation affiché dans le terminal,
+   puis saisir l’adresse e-mail ou l’identifiant réservé par l’import et choisir
+   un mot de passe d’au moins huit caractères. Sans import, saisir une adresse
+   e-mail. Le code est supprimé après la création du compte. Relancer la commande
+   pour le réafficher avant utilisation.
+3. Modifier les fichiers de `app/` puis recharger la page. Le serveur utilise
+   directement ces fichiers. **Vérifier les mises à jour** consulte GitHub en
+   lecture seule, sans envoyer les changements ni installer de code.
+
+`./server/status.sh` affiche l’état du serveur. `./server/stop.sh` arrête
+uniquement ce serveur. Si le port est occupé, utiliser par exemple
+`export MSA_PORT=8092` dans le même terminal avant ces commandes.
+
+Le serveur écoute uniquement sur cet ordinateur. Pour simuler un téléphone,
+utiliser le mode mobile du navigateur. Les données, le code d’activation, les
+journaux et les sauvegardes restent dans `storage/`, exclu de Git. Un chemin
+absolu défini dans `MSA_STORAGE_DIR` permet de les isoler ailleurs.
+
+## Mes projets
+
+Après connexion, le logo **msa** ouvre la liste des projets du compte.
+L’icône du projet ouvre son aperçu. La création et la configuration proposent
+un choix rapide et le catalogue illustré de LMS, avec recherche par mot-clé.
+La police Phosphor, son catalogue et sa licence sont inclus dans MSA.
+S’il y a un seul projet actif, il s’ouvre directement à la connexion.
+Rechercher un projet par son nom puis choisir **10**, **20**, **50** ou **Tous**.
+Le filtre s’applique à l’onglet sélectionné, **Actifs** ou **Archivés**.
+À côté du nom de chaque projet, les deux nombres indiquent les fiches actives de
+débiteurs et de créanciers, avec les libellés choisis pour ce projet.
+
+**+ Ajouter** crée un projet avec son seul nom. Le montant par personne
+est facultatif et vaut zéro par défaut. Choisir les libellés et les devises
+à la création ou dans la configuration du projet. Pour saisir une dépense,
+créer d’abord une charge dans **Documents → Budget → crayon → + Poste**.
+
+**Archiver** conserve l’historique en lecture seule. Pour reprendre la saisie,
+ouvrir **Archivés** puis choisir **Réactiver** à côté du nom du projet.
+
+## Suivre un projet
+
+La roue dentée à côté du titre ouvre la **Configuration du projet**.
+Le nom, les termes utilisés et les devises se règlent par projet. Les choix
+sont Participants (participations), Clients (créances) ou Membres (cotisations)
+et Prestataires ou Fournisseurs (dettes). Ils conservent les écritures existantes.
+
+Dans **Aperçu**, une ligne par mouvement affiche le nom ou le libellé et le
+montant dans la devise de base. Toucher la ligne pour lire les détails.
+La recherche porte sur tout le projet, par nom, libellé, poste, montant, date ou numéro de pièce.
+Les mouvements et les listes de personnes et d’entreprises proposent **10, 20,
+50 ou Tous**. Le choix est conservé par liste pendant la session. Le total
+d’une liste couvre toutes les pages de la recherche.
+
+Pour trier les débiteurs ou les créanciers, sélectionner un titre de colonne.
+Le premier clic sur un montant affiche les plus élevés en premier. Un autre
+clic inverse le sens du tri. Les montants inconnus restent en fin de liste.
+Après une saisie, MSA revient au tableau de départ en conservant la recherche,
+le tri et la taille de la page. Si une fiche change de place, MSA retrouve sa page.
+
+## Documents
+
+Dans **Configuration du projet → Exercice comptable**, choisir les dates de
+début et de fin. MSA propose l’année civile en cours. Les dates peuvent
+chevaucher deux années. Dans chaque document, **Afficher** permet de changer
+la période sans modifier l’exercice du projet. Les deux bornes sont incluses.
+Le bilan et les balances de vérifications reprennent les participations initiales
+sans date dans le solde d’ouverture, avec leur contrepartie. Elles restent
+hors du résultat de la période. Dès qu’une date est saisie, elle détermine
+la période de l’écriture. Un lien permet de consulter et de dater ces pièces
+dans le journal. Les autres écritures sans date restent exclues des documents
+datés. Les extraits et les états des tiers couvrent toujours le projet entier.
+
+- **Budget** permet de gérer et d’imprimer les postes, les prévisions et les montants réalisés.
+- **Bilan** cumule les écritures jusqu’à la date choisie, par défaut la fin de l’exercice.
+- **Compte de résultat** présente les produits et les charges de la période.
+- Le document **Balances de vérifications** présente pour chaque compte le solde antérieur au
+  premier jour, les débits et crédits de la période et le solde final.
+  Un solde négatif est créditeur.
+  Le total des débits égale celui des crédits. Les prévisions et les devis
+  sont exclus. Les paiements lettrés soldent les comptes de tiers et les
+  paiements sans affectation figurent sur des lignes distinctes.
+- **Journal** présente les écritures de la période par date avec leurs comptes débités et crédités. Les postes de budget et les
+  devis restent en dehors du livre des écritures.
+- **Extrait de compte** permet de choisir les liquidités ou une fiche de tiers.
+  Sélectionner une facture, un encaissement ou un versement pour afficher la pièce.
+  **Modifier** ouvre le formulaire pour les personnes qui gèrent le projet.
+  Le retour et l’enregistrement ramènent à l’extrait sélectionné.
+- **État des créances** et **État des dettes** séparent les montants facturés,
+  les paiements affectés et les soldes ouverts.
+
+Ce bilan et ce compte de résultat sont des synthèses simplifiées. Les devis
+restent hors résultat. Tant que le paiement d’un tiers reste sans affectation,
+le bilan le présente séparément. L’extrait du tiers inclut tous ses paiements
+dans le solde net. Les remboursements entre personnes restent hors liquidités.
+
+## Plan comptable et composition des documents
+
+Dans **Configuration → Plan comptable**, choisir **+ Compte** pour une saisie guidée.
+Le montant du budget est facultatif. Toucher ensuite le nom du compte pour lui
+attribuer une prévision. Un tiret dans la colonne Budget indique l’absence de
+prévision. Les comptes automatiques représentent notamment les liquidités,
+les créances et les dettes du projet. Ils se numérotent dans le volet dédié.
+
+Sous un compte automatique, ouvrir **Attribuer**, choisir un compte compatible
+sans écriture ou **+ Nouveau compte**, vérifier **Solde suivi** et enregistrer.
+Le nom et le numéro choisis remplacent la ligne automatique dans le plan.
+Le journal conserve les écritures existantes. Les **Participations** (ou
+**Cotisations** et **Créances** selon le projet) relèvent des revenus.
+Les **Versements non affectés** figurent à l’actif, les **Encaissements
+non affectés** au passif. Les **Frais pris en charge par le groupe** viennent
+en déduction des charges du projet.
+
+Pour retirer un compte inutilisé, toucher son nom, puis **Supprimer le compte**
+et **Confirmer la suppression**. Son numéro redevient disponible. Un solde
+automatique, une écriture, une fiche de prestataire, un devis, une facture ou
+une prévision dans l’une des versions du budget empêche la suppression.
+
+**Modifier en texte** permet de saisir ou d’ouvrir un fichier texte UTF-8,
+puis de vérifier les lignes avant de les enregistrer. Exemple de plan
+
+```text
+1000 - Caisse
+1010 - Banque
+6010 - Transport
+```
+
+Ajouter le numéro devant le tiret d’un poste existant pour le numéroter.
+Conserver le numéro pour le renommer. Les lignes absentes du texte restent
+en place et les numéros sont uniques par projet. Les nouveaux comptes
+utilisent le préfixe de type le plus long. Un compte existant garde son type.
+Un nouvel actif nommé Caisse suit les liquidités. Les autres actifs ordinaires
+suivent leurs mouvements. Choisir la source dans le formulaire en cas de doute.
+
+Chaque regroupement tient sur une ligne. Exemples de sélections indépendantes
+
+```text
+Trésorerie : 1000;1010-1050
+Frais : 6000,6010
+Actifs circulants : 1000-1200
+```
+
+Les deux bornes sont incluses. Un numéro court de un à trois chiffres sert de
+préfixe, comme dans Compta.py. Un compte apparaît dans la première rubrique
+qui le sélectionne. Dans le budget, seules les rubriques demandées et leurs
+comptes entrent dans les tableaux et les totaux. Laisser les rubriques vides
+pour afficher tous les postes. Les balances de vérifications, le bilan et le compte de résultat
+regroupent les comptes restants sous **Autres comptes**.
+Le type conserve le sens et la section. Le budget sépare les familles lorsque
+leurs colonnes diffèrent. Les lignes commençant par # sont des commentaires.
+
+**Composer** personnalise les rubriques et leur ordre pour le budget, les
+balances de vérifications, le bilan et le compte de résultat. Ces deux derniers
+permettent aussi de renommer les titres et de déplier chaque sous-total.
+**Reprendre la composition du plan** enlève la personnalisation du document.
+
+## Journal et extournes
+
+Ouvrir **Journal ›** sur la page du projet ou **Documents → Journal**.
+Chaque projet numérote automatiquement ses écritures à partir de 100000.
+Les factures, mouvements, remboursements et écritures manuelles partagent
+la même suite de six chiffres. Les lignes d’une même écriture portent le
+même numéro. À la première installation, les pièces existantes sont classées
+par date, en commençant par celles sans date, puis par type et identifiant.
+Les corrections conservent le numéro. Les devis gardent une référence séparée.
+
+Le crayon permet de corriger la date, le libellé et le montant de l’opération.
+Dans **Écritures sans date**, activer le crayon pour dater plusieurs pièces.
+Cocher les écritures ou utiliser **Tout sélectionner**. Le raccourci
+**Participations initiales** sélectionne uniquement les montants de départ.
+Saisir la **Date commune** et vérifier le nombre indiqué sur **Appliquer**.
+Chaque pièce est datée une seule fois, même si elle occupe plusieurs lignes.
+Les comptes affichés sont fixes. Pour une extourne, désactiver le crayon,
+choisir **+ Écriture**, saisir le débit et le crédit en sens inverse et
+indiquer la date, le montant et le libellé. La référence à une autre écriture
+est facultative dans le libellé. Aucune extourne automatique n’est créée.
+
+Les écritures manuelles sont saisies en devise de base. Elles alimentent
+le journal, les comptes, les états et les postes concernés. Une ligne de
+caisse modifie aussi les liquidités et leur extrait. Une écriture manuelle
+ne modifie aucune fiche de tiers, aucun lettrage ni aucun partage de frais.
+Pour régler une facture, utiliser l’encaissement ou le versement du tiers.
+Les remboursements entre personnes sont identifiés hors projet.
+
+## Budget
+
+Dans **Documents → Budget**, la liste propose les versions du projet.
+Les montants sont arrondis à l’unité à l’écran et à l’impression. Les totaux
+et les écarts sont calculés au centime avant arrondi.
+À l’impression, le titre réunit le nom de la version, la devise de base et
+la période. Les colonnes gardent la même position dans chaque rubrique.
+Chaque utilisateur retrouve sur l’accueil le dernier budget qu’il a choisi.
+Le budget initial sans période conserve toutes les prévisions et toutes les
+opérations existantes, y compris celles sans date.
+
+Activer le crayon puis **+ Budget** pour créer une version datée. Décocher
+**Reprendre les montants** pour partir de prévisions vides. **Modifier la version**
+permet de changer le nom et les dates, ou de confirmer la suppression. Si la
+dernière version est supprimée, un budget initial vide est créé.
+Les montants d’un poste appartiennent à la version choisie. Son nom, son type et
+son numéro de compte sont communs au projet. Les écritures sont conservées.
+
+Dans la fiche d’un poste, choisir un montant pour le corriger ou **+ Ajouter
+un montant** pour en saisir un autre. La **Date de saisie** figure dans
+**Opérations**. La modifier ne change pas la période couverte. Pour retirer
+un montant, sélectionner sa ligne, vider le champ du montant et enregistrer.
+
+Les dates de début et de fin sont incluses. Sans ces dates, le montant couvre
+toute la version. Lorsqu’une période ne couvre qu’une partie du montant,
+le budget retient sa part au prorata des jours. Une copie du budget conserve
+les dates de chaque montant.
+
+En cas de chevauchement, choisir **Additionner** pour cumuler les montants
+ou **Remplacer** pour conserver uniquement la part des anciens montants située
+en dehors des jours communs. Par exemple, sur 310 prévus pour janvier,
+remplacer les 10 jours du 11 au 20 par 50 donne 100 + 50 + 110, soit 260.
+Si ni le montant existant ni sa version ne portent de dates, le formulaire
+signale que le remplacement s’applique à la totalité du montant.
+
+Un budget daté retient les mouvements et les devis acceptés de sa période.
+La date retenue est celle de création pour les devis émis et de réception
+pour les devis reçus. Pour un poste lié à un solde, le montant affiché
+correspond à sa variation sur la période. Les liquidités de l’accueil
+restent celles du projet entier.
+
+Dans la configuration, ouvrir **Types de postes du budget**. Chaque projet possède
+neuf types numérotés. Le formulaire et l’onglet **Texte** modifient les mêmes
+champs. Le fichier contient neuf lignes dans un ordre stable, par exemple
+`1 - Actifs - actif - oui`. Changer un numéro conserve les comptes rattachés.
+On peut renommer un type, choisir son fonctionnement
+et autoriser des postes négatifs. Les signes indiquent l’effet du débit puis
+du crédit. Un poste négatif inverse cet effet.
+
+| N° | Nom par défaut | Fonctionnement |
+| --- | --- | --- |
+| 1 | Actifs | Actif (+/−) |
+| 2 | Passifs | Passif (−/+) |
+| 3 | Revenu | Revenu (−/+) |
+| 4 | Charge de vente | Charge (+/−) |
+| 5 | Salaire | Charge (+/−) |
+| 6 | Charge d’exploitation | Charge (+/−) |
+| 7 | Charges annexes | Charge (+/−) |
+| 8 | Impôts et charges extraordinaires | Charge (+/−) |
+| 9 | Clôture et hors comptabilité | Prévisions séparées |
+
+Ouvrir **Documents → Budget** ou toucher **Budget restant** dans l’aperçu.
+Avec **crayon → + Poste**, saisir un nom, choisir le type, cocher **Poste négatif** si
+nécessaire et saisir un montant positif ou laisser le champ vide. Chaque type regroupe ses postes et
+déduit les postes négatifs du total. Le crayon permet de modifier un poste.
+Les postes existants sont repris sous le type 6. Même après utilisation, ils
+peuvent être renommés et reclassés entre types de même fonctionnement, en
+conservant leur signe. Le montant prévu reste modifiable.
+
+- **Revenu** et **Revenu négatif** permettent de suivre les rentrées et les
+  réductions de revenus, par exemple un rabais accordé. Pour affecter un
+  encaissement de débiteur, choisir le **Poste de revenu** à la saisie ou
+  à la modification. Ce choix est facultatif et indépendant du lettrage.
+  **Collecté** additionne les encaissements à la date du paiement, en devise
+  de base. Pour une facture de 450 réglée à hauteur de 120, le budget indique
+  120. Les encaissements sans poste explicite reviennent au poste automatique
+  des participations s’il est configuré, même avant lettrage. Les écritures
+  manuelles entre le poste et les liquidités comptent pour leur montant net.
+  La facturation reste visible dans le journal comptable.
+  La colonne **Devis** indique
+  séparément le total des devis émis acceptés, en devise de base. Toucher
+  son montant pour saisir un devis sur ce poste. Si le crayon est actif,
+  le même lien ouvre l’historique des devis du poste.
+  En l’absence de poste automatique, le lien sous les revenus permet de
+  retrouver les encaissements sans poste.
+- **Charge** et **Charge négative** suivent les dépenses et les réductions
+  de charges, par exemple un remboursement reçu. Les devis acceptés réservent
+  le montant encore à payer. Le solde déduit les dépenses et cette réserve.
+- **Actif** et **Actif négatif** regroupent les biens du projet et leurs
+  réductions. Pour un poste **Caisse**, choisir **Actif** et **Liquidités
+  disponibles**. Avec 1 000 au budget et 450 en caisse, l’écart est de 550.
+  Toucher le poste ouvre l’extrait des liquidités. Un autre poste d’actif
+  peut suivre les créances ouvertes ou les versements non affectés.
+- **Passif** et **Passif négatif** suivent les dettes et leurs réductions.
+  Un poste de passif peut reprendre les dettes ouvertes des créanciers
+  ou les encaissements non affectés.
+
+Les soldes liés se mettent à jour automatiquement. Chaque solde peut être
+suivi par un seul poste dans le projet. Pour les autres postes d’actif ou de
+passif, **Mouvements du poste** permet d’enregistrer une entrée ou une sortie
+de liquidités, par exemple un emprunt ou son remboursement. Ces mouvements
+modifient le bilan et la caisse sans toucher au résultat.
+
+L’écart correspond au budget moins le montant collecté ou le solde actuel.
+Le résultat budgété compare les revenus nets prévus aux charges nettes prévues.
+Saisir une prévision ne crée aucune écriture. Les postes hors comptabilité
+restent séparés et ne déclenchent aucune clôture automatique.
+
+## Ajouter et corriger
+
+Dans les tableaux, toucher un montant pour ajouter une opération. Le crayon
+du titre active la correction. Toucher ensuite un montant pour retrouver les
+pièces correspondantes dans **Opérations**. Le crayon en marge permet de
+renommer une fiche ou de modifier un poste du budget et son montant.
+Le crayon du titre donne aussi accès à **+ Ajouter** dans les listes des tiers.
+Un paiement, même partiel, bloque le retrait de la fiche. **Retirés**
+permet de réactiver une fiche sans perdre ses documents.
+
+Dans la liste des débiteurs, activer le crayon et sélectionner **Encaissé**
+pour corriger un paiement ou **Participation**, **Créances** ou **Cotisation**
+pour corriger une facture. Une fenêtre ouvre la pièce unique ou permet
+de choisir une pièce de la personne. L’enregistrement actualise
+le tableau et le total sans perdre la recherche, la page ni la position.
+Sans JavaScript, le même lien ouvre la fiche ou la liste filtrée en pleine page.
+
+L’onglet **Opérations**, avant **Documents**, rassemble budget, devis, factures
+émises et reçues, encaissements, dépenses, versements, remboursements et écritures
+manuelles. Combiner les filtres de type, de tiers et de poste avec un nom,
+un numéro de pièce, un libellé, un montant ou une date, puis toucher la loupe.
+La liste commence par les opérations les plus récentes. Toucher **Qui**, **Quoi**,
+**Quand** ou **Combien** pour trier, puis à nouveau pour inverser le sens.
+Le nombre à droite de **10, 20, 50, Tous** indique le total des opérations filtrées.
+**Combien** affiche les contre-valeurs arrondies à l’unité, sans code de devise.
+Le tri conserve les centimes. Déplier une opération pour lire le montant exact.
+Un **é** entouré signale un paiement lettré. Pour les factures émises et
+reçues, la pastille est bleue pour une facture ouverte, orange si elle est
+échue et verte si elle est réglée. Déplier la ligne pour voir le solde dû.
+Une pastille verte marque un devis
+accepté, orange un devis en attente et rouge un devis refusé. Une icône de
+document indique la présence d’un justificatif. Le chevron affiche le libellé,
+les références des factures liées et les actions disponibles.
+Si le nom est tronqué dans **Qui**, il apparaît en entier au-dessus de ces informations.
+Avec **Tout le monde**, **+ Nouveau** propose les opérations des débiteurs et des
+créanciers. Sélectionner un tiers pour ouvrir directement les formulaires à son nom.
+Les anciens favoris ouvrent automatiquement `page=ops` avec leurs filtres.
+Le journal comptable imprimable reste dans **Documents**.
+Le crayon permet de corriger une opération directement depuis le tableau.
+Les dates suivent le format jour.mois.année. Saisir `31.10` pour le 31 octobre
+de l’année en cours ou `15` pour le 15 du mois en cours. MSA complète la date
+à la sortie du champ, selon le calendrier suisse. Une date initialement absente
+peut être ajoutée à un paiement. Conserver sa date et sa devise préserve
+le taux d’origine. Changer la date ou la devise recalcule la contre-valeur.
+
+## Fiches et versements
+
+Les fiches de débiteurs et de créanciers ont deux champs sur plusieurs lignes.
+**Informations sur les documents** figure sur les extraits des tiers concernés,
+dans le journal et sur les états des créances et des dettes. **Notes et
+commentaires** reste interne à la fiche, accessible en modification aux
+administrateurs du projet.
+
+Les listes des débiteurs et des créanciers présentent d’abord le montant **Échu**
+le plus élevé. Les fiches dont le **Dû** vaut zéro ou « — » sont masquées.
+**Fiches sans montant dû** indique leur nombre et permet de les afficher ou de les
+masquer. La recherche inclut toutes les fiches actives. Les totaux portent sur
+l’ensemble des résultats filtrés, toutes pages confondues.
+
+Dans les deux listes, toucher **Dû** pour préremplir
+le solde total ou **Échu** pour la seule partie en retard. Le tiers est alors
+fixé et seules ses factures ouvertes sont proposées. Sans facture, le tiret
+sous **Dû** ouvre la saisie d’un paiement non affecté. Chez les créanciers,
+il est possible de le marquer comme acompte. Pour corriger un versement,
+activer le crayon et toucher **Versé**.
+
+## Montants dus et lettrage
+
+Chez les débiteurs, **Encaissé** indique le total des paiements reçus.
+La colonne suivante (**Participation**, **Créances** ou **Cotisation** selon
+le projet) ouvre **Ajouter une facture**.
+Chaque nouvelle facture augmente le montant à recevoir. Les participations,
+créances et cotisations initiales figurent déjà parmi les factures.
+Pour les corriger, activer le crayon.
+
+**+ Devis** ouvre la saisie d’un devis émis chez les débiteurs et d’un devis
+reçu chez les créanciers. Le lien sous le titre ouvre l’historique correspondant.
+À la création ou à la modification, choisir la **Devise** à côté du montant.
+La liste propose les devises activées dans la configuration du projet et conserve
+la devise d’un devis existant. Les anciens devis reprennent la devise de base.
+Pour un devis reçu, saisir la **Date de réception** au clavier ou avec le calendrier.
+Elle est modifiable et sert de date dans **Opérations**, sur la version imprimée
+et dans le budget. Les devis reçus existants reprennent leur date de création.
+La fiche du devis et la version imprimée conservent le montant d’origine.
+Un devis émis ne crée aucune créance et ne modifie ni le montant collecté
+ni l’écart. Le champ **Poste de revenu** permet de l’affecter au budget.
+Les devis sans affectation suivent le compte automatique des participations
+si ce compte est rattaché à un poste. Pour un devis reçu accepté, le budget
+et le total du prestataire utilisent la contre-valeur en devise de base.
+
+Pour imprimer la version enregistrée, suivre **Imprimer** après la sauvegarde
+ou depuis la fiche de la pièce. Vérifier le document, puis sélectionner
+**Imprimer** pour l’envoyer à l’imprimante ou l’enregistrer en PDF si le
+navigateur le permet. Seules les informations publiques du tiers sont reprises.
+
+Les devis et factures reçus acceptent un justificatif, y compris lors de
+la création du prestataire avec sa première facture. Choisir une photo ou
+un PDF de 25 Mo maximum. MSA réduit localement les fichiers de plus de
+500 Ko avant l’enregistrement. Seul le fichier final, de 500 000 octets au
+maximum, est conservé dans la base privée. Sur la fiche, le fichier peut être
+téléchargé, remplacé ou retiré. Conserver l’original séparément si nécessaire.
+Si le PDF est verrouillé, signé et trop volumineux, ou impossible à réduire,
+utiliser une version plus légère. Un échec conserve le justificatif précédent.
+
+Depuis l’aperçu, choisir **Encaisser** ou **Dépense** pour accéder aux factures
+ouvertes de tous les tiers. À côté de **Facture émise** ou **Facture reçue**,
+ouvrir **Rechercher et trier**. Toucher **Nom**, **Numéro** ou **Montant** pour
+trier, puis de nouveau pour inverser l’ordre.
+
+| Recherche | Factures affichées |
+| --- | --- |
+| `ste` | Tiers dont le nom commence par « ste », sans distinction de casse ni d’accent |
+| `"100"` | Numéro ou montant facturé égal à 100 |
+| `100` | Numéro ou montant facturé commençant par 100 |
+| `100-120` | Numéro ou montant facturé compris entre 100 et 120, bornes incluses |
+
+Sélectionner une facture préremplit le tiers et le solde restant. Un montant plus
+petit permet de régler partiellement la pièce. Chaque paiement peut être lié à une
+seule pièce. Les nouveaux paiements restent **Non affectés** sans sélection.
+Ils comptent dans les montants encaissés ou versés et laissent les pièces ouvertes.
+Pour les affecter après coup, ouvrir leur ligne dans **Opérations** et utiliser le
+crayon. Les affectations antérieures sont conservées. **Dû** reprend les soldes
+ouverts. **Échu** indique la part dont l’échéance est dépassée à Zurich.
+
+Un devis reçu accepté réserve le montant restant après les versements au même
+créancier sur le même poste. Les autres devis restent consultables, sans réserver
+de budget. Un versement est une dépense unique, visible dans les deux tableaux.
+
+## Partage des frais
+
+Dans **Aperçu → Partage des frais**, l’administration ajoute les personnes
+choisies, avec ou sans fiche de débiteur. Ce choix ne donne aucun droit d’accès.
+Dans une dépense, **Payé par** propose le projet par défaut. Pour une avance,
+sélectionner la personne qui a payé. Sans bénéficiaire coché, le projet lui doit
+le montant entier. Sinon les personnes cochées, y compris celle qui a payé si
+elle participe, se répartissent le montant à parts égales au centime près.
+**Qui doit quoi ?** permet de saisir les remboursements partiels ou complets
+dans la devise de base. Les règlements entre personnes restent hors liquidités.
+Une avance est comptée au budget une seule fois.
+
+## Invitations
+
+Dans **Configuration → Accès au projet**, la liste indique le propriétaire,
+les personnes invitées et leur rôle. Les fiches de débiteurs et le partage des
+frais ne donnent aucun accès. Toucher **+ Inviter**, saisir l’adresse e-mail
+dans la fenêtre et choisir **Saisie** ou **Administration**.
+La saisie autorise la consultation du projet,
+la création de fiches et les paiements. L’administration permet aussi les corrections,
+la configuration et la gestion des accès du projet. Les mises à jour sont réservées
+à l’administration du site. Les projets partagés apparaissent dans **Mes projets**.
+
+## Connexion et profil
+
+À la première connexion d’un invité, ouvrir **Code par e-mail** ou **Connexion
+par code local** et saisir l’adresse invitée et les quatre chiffres reçus.
+Pour demander un autre code, renseigner simplement l’adresse ou le nom
+d’utilisateur puis toucher le bouton de demande. Le code est à usage unique,
+valable cinq minutes, avec cinq essais et quatre envois au plus par période
+de quinze minutes. Deux envois sont espacés d’au moins une minute.
+
+Dans **Mon profil** (icône de personne en haut de la page), choisir son nom
+d’utilisateur et son mode de connexion. L’adresse e-mail et le nom d’utilisateur
+sont interchangeables pour demander un code, le valider ou se connecter avec
+son mot de passe. Le code reste envoyé à l’adresse du compte.
+Pour quitter la session, ouvrir **Mon profil** et choisir **Se déconnecter**
+à droite du titre.
+
+- **Code uniquement** est le choix initial des nouveaux invités.
+- **Mot de passe uniquement** désactive les codes de connexion.
+- **Mot de passe ou code** permet de choisir à chaque connexion.
+
+Pour établir ou remplacer un mot de passe, saisir et confirmer le nouveau
+mot de passe dans le profil. Pour tous les comptes, il doit contenir au moins
+huit caractères, dont une majuscule et un caractère spécial.
+Enregistrer le profil invalide les autres sessions et les codes en cours.
+Après activation du site, l’administrateur peut utiliser les deux méthodes par
+défaut sur le serveur de test avec boîte locale. Sur le site déployé, il utilise
+son mot de passe tant qu’il n’a pas explicitement activé les codes.
+
+Le courrier utilise PHP `mail()`. Pour le site, configurer le transport du serveur,
+`MSA_MAIL_FROM` et l’URL HTTPS de l’application dans `MSA_PUBLIC_URL`. En mode
+de développement sans transport local, ou avec `MSA_MAIL_TEST=1`, les messages
+restent dans le répertoire privé `storage/mail-test/`. Chaque compte a son
+fichier texte. Le plus récent contient le dernier message déposé. Cette boîte
+contient des codes temporaires. Ne jamais la publier.
+
+## Import
+
+L’import local initial utilise `php bin/import-project.php` avec un objet JSON
+sur l’entrée standard. Le test `tests/projects.php` fournit un exemple fictif.
+Les montants de départ sont dans la devise de base, exprimés en nombres entiers
+ou chaînes décimales. Les clés facultatives `base_currency` et `currencies`
+indiquent la base et les codes de saisie autorisés. Les mouvements importés
+restent sans date. L’import est transactionnel.
+Il réserve l’administrateur initial et ne transmet aucune invitation.
+
+## Devises du projet
+
+La **Configuration du projet** permet de choisir CHF, EUR ou USD. La base se verrouille
+au premier mouvement et reste toujours acceptée. On peut ensuite modifier
+les autres devises de saisie. Désactiver une devise conserve les écritures.
+
+Pour une opération en devise étrangère, MSA utilise le cours du jour du
+mouvement, de la réception du devis reçu ou de la création du devis émis.
+Si le cours manque, MSA demande à l’OFDF uniquement la journée concernée.
+Si la conversion est indisponible, **Combien** affiche « — ». La fiche
+conserve la devise et le montant saisis. Un devis reçu peut rester en attente
+jusqu’à la disponibilité du cours. Modifier la date de réception d’un devis
+accepté recalcule sa contre-valeur au cours de la nouvelle date.
+Changer la devise de base recalcule les contre-valeurs des devis reçus acceptés.
+Sans cours valide, MSA refuse la conversion. Une nouvelle tentative est possible
+après 15 minutes. Pour EUR et USD, MSA utilise les deux cours en CHF de la
+même publication et arrondit une seule fois au centime. Les montants d’origine,
+le taux appliqué et la contre-valeur sont figés à l’enregistrement.
+
+Les liquidités disponibles reprennent les entrées et les sorties de fonds
+du projet dans la devise de base, y compris les remboursements qui le concernent.
+La consultation et `php bin/rates.php` lisent uniquement
+les données locales. Aucune tâche quotidienne de téléchargement n’est nécessaire.
+
+## Vérifications avant publication
+
+Après les essais et les corrections, choisir le numéro de version dans
+`app/VERSION`, au format `0.1.0`. Puis lancer
+
+```bash
+php bin/manifest.php
+php tests/projects.php
+php tests/budget.php
+php tests/journal.php
+php tests/invitations.php
+php tests/updates.php
+```
+
+La première commande recalcule les empreintes des fichiers de `app/` dans
+`RELEASE.json`. Les tests vérifient le suivi des projets, les conversions,
+l’installation simulée et le retour arrière sur des bases temporaires.
+Ces commandes ne publient rien.
+
+Le test facultatif du site demande Node, Playwright, Chromium et les outils
+de traitement des justificatifs. Il utilise des bases temporaires et les ports
+18091, 18093, 18095, 18097, 18098 et 18099. Il contrôle le démarrage, l’activation, les
+accès, la connexion sur mobile et ordinateur et les parcours de saisie.
+
+```bash
+npx playwright test tests/site.spec.cjs --workers=1
+```
+
+Définir `MSA_TEST_OFFLINE=0` pour inclure la consultation de GitHub. Les captures sont dans `test-results/`.
+
+La publication est une étape manuelle distincte. Une fois les changements
+approuvés, inclure le code testé et son manifeste dans le même commit sur
+[main](https://github.com/antoinemelo/webeLi-msa). Toute personne autorisée
+à modifier cette branche peut livrer du code au site.
+
+## Installation sur un site
+
+Pour la première mise en ligne, copier `bootstrap.php`, `public/`, `app/`
+et `bin/` dans un répertoire dédié. Configurer la racine web sur `public/`
+avec HTTPS. Utiliser un stockage privé propre au site, hors de cette racine,
+accessible en écriture par PHP. Ne pas transférer les données de test.
+
+Le traitement des justificatifs utilise PHP Fileinfo et proc_open, ImageMagick
+(convert), Ghostscript (gs), Poppler (pdfinfo), timeout et prlimit dans
+`/usr/bin`. Les photos HEIC et AVIF dépendent des formats disponibles dans
+ImageMagick. Autoriser les requêtes PUT jusqu’à 25 Mo vers le point d’entrée
+PHP pour la réduction avant envoi du formulaire. Le répertoire temporaire
+de PHP doit rester privé et accessible en écriture.
+
+Exécuter `php bin/activation.php` avec le même accès au stockage que le site,
+puis créer le compte administrateur depuis la page de connexion.
+Laisser `MSA_DEV` désactivé sur cette installation.
+
+Sous **Administration du site → Mises à jour**, vérifier la version puis
+confirmer l’installation. MSA relit le manifeste sur le dépôt public, vérifie
+le commit et les empreintes SHA-256 des fichiers, sauvegarde SQLite et active
+la nouvelle version. Les anciennes versions restent disponibles. Seul le
+contenu de `app/` est mis à jour. Les modifications du lanceur et des outils
+demandent une intervention distincte. Les tables du projet sont mises à jour à son ouverture.
+
+Pour revenir au code précédent, utiliser le nom du dossier correspondant
+dans `storage/backups/` avec `php bin/rollback.php NOM_DU_DOSSIER`.
+Cette commande conserve la base en cours. La copie SQLite de sauvegarde
+reste disponible séparément.
