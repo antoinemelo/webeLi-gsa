@@ -48,12 +48,15 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
     ?>
     <a class="back" href="<?= $base . $back ?>">‹ <?= $backTitle ?></a>
 <?php endif; ?>
-<?php if ($error && !$inviteError && !$typeError && !$layoutError && !$budgetError && !$forecastOverlap): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
-<?php if (isset($missingDay) && in_array($page, ['quote','settings'], true)): ?>
-    <button class="refresh-rate" form="<?= $page === 'quote' ? 'document' : 'settings' ?>-form"
+<?php if ($error && !$inviteError && !$typeError && !$layoutError && !$budgetError && !$forecastOverlap): ?><p role="alert" <?= isset($missingDay) ? 'id="rate-message"' : '' ?>><?= h($error) ?></p><?php endif; ?>
+<?php if (isset($missingDay) && $page !== 'ops'): ?>
+    <button class="refresh-rate" form="<?= match ($page) { 'quote' => 'document-form', 'settings' => 'settings-form', default => 'payment' } ?>"
         type="submit" name="refresh_rate" value="<?= h($missingDay) ?>">
         <?php appIcon('arrows-clockwise'); ?> Mettre à jour le cours OFDF
     </button>
+<?php endif; ?>
+<?php if (isset($missingDay) || ($page === 'ops' && $canManage && in_array(null, array_column($listing['rows'], 'amount'), true))): ?>
+    <script src="?asset=rates-js&amp;v=<?= APP_VERSION ?>" defer></script>
 <?php endif; ?>
 <?php if ($notice): ?>
     <p role="status"><?= h($notice) ?>

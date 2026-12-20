@@ -635,7 +635,7 @@ final class Projects
                 Rates::checkDay($date);
                 $rate = (new Rates($this->db))->pair($date, $currency, $base);
                 if (!$rate) {
-                    throw new DomainException('Aucun taux OFDF valable à cette date. Réessayez plus tard.');
+                    throw new MissingRate($date);
                 }
             }
         }

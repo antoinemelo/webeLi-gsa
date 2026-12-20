@@ -692,28 +692,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['notice'] = 'Remboursement enregistré.';
             redirectProject($projectId, $fromOps ? $opsBack : 'advances');
         }
-        if ($project && $canManage && input('refresh_rate') !== ''
-            && (($page === $action && in_array($page, ['quote','settings'], true))
-                || ($page === 'ops' && $action === 'refresh-rate'))) {
-            $day = $page === 'quote' ? input('date') : input('refresh_rate');
+        if ($project && input('refresh_rate') !== ''
+            && (($page === $action && in_array($page, ['receive','spend','budget-flow'], true))
+                || ($canManage && $page === $action && in_array($page, ['quote','settings'], true))
+                || ($canManage && $page === 'ops' && $action === 'refresh-rate'))) {
+            $rateJson = ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json';
+            $fromForm = !in_array($page, ['settings', 'ops'], true);
+            $day = $fromForm ? input('date') : input('refresh_rate');
             $code = input('currency');
-            if ($page === 'quote' && ($code === $project['base_currency']
+            if ($fromForm && ($code === $project['base_currency']
                 || (!in_array($code, $project['currencies'], true) && $code !== ($document['currency'] ?? null)))) {
                 throw new DomainException('Choisissez une devise étrangère du projet.');
             }
-            session_write_close();
+            if ($rateJson || $page !== 'ops') session_write_close();
             $rates = $accounts->rates();
-            if (!$rates->forDay($day, manual: true)) throw new MissingQuoteRate($day);
+            if (!$rates->forDay($day, manual: true)) throw new MissingRate($day);
             $notice = 'Cours OFDF du ' . implode('.', array_reverse(explode('-', $day)));
-            if ($page === 'quote') {
+            if ($fromForm) {
                 $rate = $rates->pair($day, $code, $project['base_currency'], false);
                 $notice .= ' · 1 ' . $code . ' = ' . Rates::display($rate['numerator'], $rate['denominator'])
-                    . ' ' . $project['base_currency'] . '. Vérifiez le devis avant de l’enregistrer.';
+                    . ' ' . $project['base_currency'] . '. Vérifiez ' . ($page === 'quote' ? 'le devis' : 'le mouvement')
+                    . ' avant de l’enregistrer.';
             } else {
                 $notice .= $page === 'settings' ? ' disponible. Vérifiez la configuration avant de l’enregistrer.' : ' disponible.';
             }
+            if ($rateJson) {
+                header('Content-Type: application/json');
+                echo json_encode(['notice' => $notice]);
+                return;
+            }
             $rateRefreshed = true;
-            if ($page === 'ops') redirectProject($projectId, 'ops&resume=1');
+            if ($page === 'ops') {
+                $_SESSION['notice'] = $notice;
+                redirectProject($projectId, 'ops&resume=1');
+            }
             require __DIR__ . '/view.php';
             return;
         }
@@ -829,9 +841,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new DomainException('Action indisponible. Relancez la vérification.');
         }
     } catch (DomainException $exception) {
-        if ($exception instanceof MissingQuoteRate) $missingDay = $exception->day;
-        if ($exception instanceof BudgetOverlap) $forecastOverlap = $exception;
         $error = $exception->getMessage();
+        if ($exception instanceof MissingRate) {
+            $missingDay = $exception->day;
+            if ($page === 'quote') $error .= ' Vous pouvez garder le devis en attente.';
+        }
+        if (!empty($rateJson)) {
+            header('Content-Type: application/json');
+            echo json_encode(['error' => $error, 'retryIn' => $exception->retryIn ?? 0]);
+            return;
+        }
+        if (!empty($exception->retryIn)) $error .= " Réessayez dans $exception->retryIn s.";
+        if ($exception instanceof BudgetOverlap) $forecastOverlap = $exception;
     } catch (Throwable $exception) {
         error_log('GSA: ' . $exception->getMessage());
         $error = 'L’opération a échoué. Consultez le journal du serveur.';

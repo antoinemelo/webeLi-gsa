@@ -98,7 +98,9 @@ try {
     };
     check($rates->forDay($date, $fetch)['EUR'] === 95000000);
     check($rates->forDay($date, $fetch)['published_on'] === '2025-02-28' && $calls === 1);
-    check($rates->cached('2025-03-03') === null);
+    check($rates->cached('2025-03-02')['published_on'] === '2025-02-28');
+    check($rates->forDay('2025-03-03', $fetch)['EUR'] === 95000000 && $calls === 1);
+    check(!$rates->cached('2025-02-28') && !$rates->cached('2025-03-04'));
     rejects(fn () => $rates->import(str_replace('1 EUR', '100 EUR', $xml), $date));
     rejects(fn () => $rates->import('<!DOCTYPE invalid>' . $xml, $date));
     $projects->record($id, 'spend', $overview['items'][0]['id'], '10,50', $date, 'EUR', 'Repas', bin2hex(random_bytes(16)));
@@ -334,14 +336,42 @@ try {
     $today = Rates::today();
     // La liste ne contacte pas le réseau. Une relance explicite reste possible
     // après une tentative automatique infructueuse.
+    $isolated = new PDO('sqlite::memory:');
+    $retry = new Rates($isolated);
     $weekend = '2025-03-02';
-    check(!$rates->quotePair($weekend, 'EUR', 'CHF') && !in_array($weekend, $attempts(), true));
-    check(!$rates->forDay($weekend, static fn () => null));
-    check(!$rates->forDay($weekend, static fn () => $xml));
-    check($rates->forDay($weekend, static fn () => $xml, manual: true)['EUR'] === 95000000);
-    check($rates->quotePair($weekend, 'EUR', 'CHF')['numerator'] === 95000000);
-    check(!$rates->forDay('2025-03-03', static fn () => null, manual: true));
-    check(!$rates->forDay('2025-03-03', static fn () => $xml, manual: true));
+    check(!$retry->quotePair($weekend, 'EUR', 'CHF') && !$isolated->query('SELECT COUNT(*) FROM fx_attempts')->fetchColumn());
+    check(!$retry->forDay($weekend, static fn () => null));
+    check(!$retry->forDay($weekend, static fn () => $xml));
+    $requested = [];
+    $archive = static function (string $day) use (&$requested, $xml) {
+        $requested[] = $day;
+        return $day === '2025-02-28' ? $xml : null;
+    };
+    check($retry->forDay($weekend, $archive, manual: true)['EUR'] === 95000000);
+    check($requested === [$weekend, '2025-02-28']);
+    check($retry->quotePair($weekend, 'EUR', 'CHF')['numerator'] === 95000000);
+    $december = '2025-12-15';
+    $failed = static function () { throw new DomainException('Service indisponible (HTTP 503).'); };
+    try {
+        $retry->forDay($december, $failed, manual: true);
+        check(false);
+    } catch (MissingRate $e) {
+        check(str_contains($e->getMessage(), 'HTTP 503') && str_contains($e->getMessage(), '15.12.2025') && $e->retryIn > 0);
+    }
+    try {
+        $retry->forDay($december, static fn () => throw new RuntimeException('Relance prématurée'), manual: true);
+        check(false);
+    } catch (MissingRate $e) {
+        check($e->retryIn > 0 && $e->retryIn <= 30);
+    }
+    $isolated->exec('UPDATE fx_attempts SET retry_after = 0');
+    rejects(fn () => $retry->forDay($december, static fn () => $xml, manual: true));
+    check(!$retry->cached($december));
+    $isolated->exec('UPDATE fx_attempts SET retry_after = 0');
+    $publication = str_replace(['28.02.2025', '01.03.2025,02.03.2025,03.03.2025'],
+        ['12.12.2025', '13.12.2025,14.12.2025,15.12.2025'], $xml);
+    check($retry->forDay($december, static fn ($day) => $day === '2025-12-12' ? $publication : $xml, manual: true)['published_on'] === '2025-12-12');
+    check($retry->quotePair('2025-12-14', 'USD', 'CHF')['numerator'] === 80000000);
     check(!in_array($today, $attempts(), true));
     $db->prepare('INSERT INTO fx_attempts VALUES (?, ?)')->execute([$today, time() + 900]);
     $unpriced = $projects->journal($fx, 'quote', '', 0, 'EUR', 1, 10);

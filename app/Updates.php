@@ -8,7 +8,7 @@ final class Updates
         'gsa-logo.svg', 'gsa-complet.svg', 'gsa-compact.svg', 'gsa-complet-fond-fonce.svg', 'gsa-compact-fond-fonce.svg',
         'assets.php', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'chevron.svg', 'print.js',
         'navigation.php', 'navigation.js', 'viewer.js', 'pdfjs.js', 'pdf-worker.js', 'pdfjs-LICENSE.txt',
-        'Projects.php', 'ProjectSchema.php', 'Rates.php', 'project.php', 'ProjectLedger.php', 'ProjectTransfer.php',
+        'Projects.php', 'ProjectSchema.php', 'Rates.php', 'rates.js', 'project.php', 'ProjectLedger.php', 'ProjectTransfer.php',
         'documents.php', 'balances.php', 'Budget.php', 'BudgetVersions.php', 'BudgetAmounts.php',
         'Chart.php', 'ProjectChart.php', 'plan-view.php', 'types-dialog.php', 'group-view.php', 'Book.php', 'book-view.php',
         'ProjectIcons.php', 'icons.js', 'icons.json', 'Phosphor.woff2', 'Phosphor-LICENSE.txt',

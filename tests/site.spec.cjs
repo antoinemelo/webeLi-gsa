@@ -2458,21 +2458,55 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     }
     await button('Rechercher').tap();
     await expect(page.locator('.op-name')).toHaveText('AUBERGE');
+    // La relance depuis Opérations ne doit pas fermer la fiche ou effacer les filtres en cas d’échec.
+    fixture(`$db->prepare("INSERT INTO fx_attempts VALUES ('manual:2025-03-02',?)")->execute([time()+30]);`);
+    await page.locator('.op-trigger').tap();
+    await button('Mettre à jour le cours OFDF').tap();
+    await expect(page.getByRole('alert')).toContainText('02.03.2025');
+    await expect(page.locator('select[name=party]')).toHaveValue('c1');
     await page.locator('.project-nav .pencil').tap();
     await page.locator('.op-trigger').tap();
     await page.getByLabel('Montant devisé').fill('180');
     await page.getByText('Accepté',{exact:true}).tap();
     await button('Enregistrer le devis').tap();
-    await expect(page.getByRole('alert')).toContainText('Cours OFDF indisponible pour ce devis');
-    fixture(`$db->exec("INSERT INTO fx_daily VALUES ('2025-03-02','2025-02-28',95000000,80000000)");`);
+    await expect(page.getByRole('alert')).toContainText('Cours OFDF indisponible pour le 02.03.2025');
+    fixture(`$db->prepare("UPDATE fx_attempts SET retry_after=? WHERE day='manual:2025-03-02'")->execute([time()+4]);`);
+    const refresh = page.waitForRequest(r=>r.method()==='POST');
     await button('Mettre à jour le cours OFDF').tap();
-    await expect(page.getByRole('status')).toContainText('1 EUR = 0.95 CHF');
+    const sent = new URLSearchParams((await refresh).postData());
+    expect([...sent.keys()].sort()).toEqual(['action','csrf','currency','date','refresh_rate']);
+    await expect(page.getByRole('alert')).toContainText('Une demande vient déjà');
+    await expect(page.getByText(/Nouvelle tentative automatique/)).toBeVisible();
+    await expect(button('Mettre à jour le cours OFDF')).toBeDisabled();
+    // Le serveur retrouve un bulletin couvrant le dimanche avant la relance automatique.
+    fixture(`(new Rates($db))->import('<wechselkurse><datum>28.02.2025</datum><gueltigkeit>01.03.2025,02.03.2025,03.03.2025</gueltigkeit>'
+      . '<devise code="eur"><waehrung>1 EUR</waehrung><kurs>0.95</kurs></devise>'
+      . '<devise code="usd"><waehrung>1 USD</waehrung><kurs>0.80</kurs></devise></wechselkurse>', '2025-03-01');`);
+    await expect(page.getByRole('status')).toContainText('1 EUR = 0.95 CHF',{timeout:8000});
     await expect(page.getByLabel('Montant devisé')).toHaveValue('180');
     await expect(page.getByLabel('Accepté',{exact:true})).toBeChecked();
     await expect(page.getByLabel('Libellé')).toHaveValue('Séjour');
     expect(fixture('echo $p->quotes(1)[1]["status"];')).toBe('pending');
     await button('Enregistrer le devis').tap();
     await expect(page.locator('.doc-line strong')).toHaveText('171');
+    // Une dépense suit le même parcours. Changer de date annule la relance en attente.
+    fixture(`$db->prepare("INSERT INTO fx_attempts VALUES ('2025-12-15',?),('manual:2025-12-15',?)")->execute([time()+900,time()+30]);`);
+    await page.goto(url+'?p=1&page=spend&target=1');
+    await page.locator('#payment [name=label]').fill('Billet');
+    await page.locator('#payment [name=amount]').fill('12,50');
+    await page.locator('#payment [name=currency]').selectOption('EUR');
+    const day = page.locator('#payment [name=date]');
+    await day.fill('15.12.2025');
+    await button('Enregistrer la dépense').tap();
+    await expect(page.getByRole('alert')).toContainText('15.12.2025');
+    await button('Mettre à jour le cours OFDF').tap();
+    await expect(page.getByText(/Nouvelle tentative automatique/)).toBeVisible();
+    await day.fill('03.03.2025');
+    await expect(page.getByText(/Nouvelle tentative automatique/)).toHaveCount(0);
+    await button('Mettre à jour le cours OFDF').tap();
+    await expect(page.getByRole('status')).toContainText('03.03.2025 · 1 EUR = 0.95 CHF');
+    await expect(page.locator('#payment [name=amount]')).toHaveValue('12,50');
+    expect(fixture('echo $db->query("SELECT COUNT(*) FROM movements")->fetchColumn();')).toBe('0');
     for (const [title,issued,received] of [['Devis','Émis','Reçus'],['Factures','Émises','Reçues']]) {
       await link('Documents').tap();
       await link(title).tap();

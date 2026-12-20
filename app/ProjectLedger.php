@@ -311,7 +311,7 @@ trait ProjectLedger
         } else {
             $rate = (new Rates($this->db))->pair($day, $code, $base);
             if (!$rate) {
-                throw new MissingQuoteRate($day);
+                throw new MissingRate($day);
             }
         }
         $value = Rates::inBase($amount, $rate);

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 $income = $page === 'receive';
+$submitted = $error || !empty($rateRefreshed);
 $switchOrigin = $fromOps ? '&amp;from=ops' : match ($origin) {
     'overview' => '&amp;from=overview',
     'debitors' => '&amp;from=debitors&amp;person=' . ($receivedFor ?: $personId),
@@ -8,22 +9,22 @@ $switchOrigin = $fromOps ? '&amp;from=ops' : match ($origin) {
 };
 $flow = $page === 'budget-flow';
 $balanceFlow = $flow && in_array(Budget::group($flowKind), ['asset', 'liability'], true);
-$incomeItem = $error ? (int) input('income_item') : ($document['income_budget_id'] ?? (int) ($_GET['income_item'] ?? 0));
-$target = $error ? (int) input('target') : (int) ($document['participant_id'] ?? $document['budget_id'] ?? $_GET['target'] ?? $provider['budget_id'] ?? 0);
-$company = $error ? (int) input('provider') : ($document['provider_id'] ?? $providerId);
+$incomeItem = $submitted ? (int) input('income_item') : ($document['income_budget_id'] ?? (int) ($_GET['income_item'] ?? 0));
+$target = $submitted ? (int) input('target') : (int) ($document['participant_id'] ?? $document['budget_id'] ?? $_GET['target'] ?? $provider['budget_id'] ?? 0);
+$company = $submitted ? (int) input('provider') : ($document['provider_id'] ?? $providerId);
 if ($fixedParty) {
     if ($income) $target = $fixedParty['id'];
     else $company = $fixedParty['id'];
 }
-$amount = $error ? input('amount') : ($document ? units($document['amount'], true) : '');
-$label = $error ? input('label') : ($document['label'] ?? $provider['category'] ?? '');
+$amount = $submitted ? input('amount') : ($document ? units($document['amount'], true) : '');
+$label = $submitted ? input('label') : ($document['label'] ?? $provider['category'] ?? '');
 if ($income && $label === 'Participation') {
     $label = $charge;
 }
-$code = $error ? input('currency') : ($document['currency'] ?? $currency);
+$code = $submitted ? input('currency') : ($document['currency'] ?? $currency);
 $codes = array_unique([...$project['currencies'], $document['currency'] ?? $currency]);
-$match = $error ? input('match') : ($document['match'] ?? 'none');
-$payer = $error ? (int) input('payer') : (int) ($document['payer_id'] ?? 0);
+$match = $submitted ? input('match') : ($document['match'] ?? 'none');
+$payer = $submitted ? (int) input('payer') : (int) ($document['payer_id'] ?? 0);
 $bills = $flow ? [] : $projects->matching($projectId, $income, $documentId)['bills'];
 $numbers = $bills ? $projects->pieceNumbers($projectId) : [];
 $clients = array_column($project['people'], null, 'id');
@@ -39,7 +40,7 @@ if ($income) {
     $options = array_column($flow ? Budget::items($project, $flowKind) : $expenseItems, 'display_name', 'id');
 }
 $party = $income ? ($clients[$target] ?? null) : $provider;
-if (!$flow && !$document && !$error && !empty($party['due']) && !$party['archived']) {
+if (!$flow && !$document && !$submitted && !empty($party['due']) && !$party['archived']) {
     $amount = units(($_GET['overdue'] ?? '') === '1' && $party['overdue'] ? $party['overdue'] : $party['due'], true);
 }
 ?>
@@ -71,7 +72,7 @@ if (!$flow && !$document && !$error && !empty($party['due']) && !$party['archive
             <label>Sens du mouvement
                 <select name="reversal">
                     <?php foreach ([0, 1] as $reverse): ?>
-                        <option value="<?= $reverse ?>" <?= $reverse === (int) ($error ? input('reversal') : ($document['reversal'] ?? 0)) ? 'selected' : '' ?>>
+                        <option value="<?= $reverse ?>" <?= $reverse === (int) ($submitted ? input('reversal') : ($document['reversal'] ?? 0)) ? 'selected' : '' ?>>
                             <?= Budget::incoming($flowKind, (bool) $reverse) ? 'Entrée de liquidités' : 'Sortie de liquidités' ?>
                             · <?= (Budget::sign($flowKind) < 0) === (bool) $reverse ? 'augmente' : 'réduit' ?>
                             <?= Budget::group($flowKind) === 'asset' ? 'l’actif' : 'le passif' ?>
@@ -171,14 +172,14 @@ if (!$flow && !$document && !$error && !empty($party['due']) && !$party['archive
                 </select></label>
             <?php else: ?><input type="hidden" name="currency" value="<?= h($currency) ?>"><?php endif; ?>
         </div>
-        <label>Date<input type="date" name="date" value="<?= h($error ? input('date') : ($document ? (string) $document['paid_on'] : $today)) ?>"
+        <label>Date<input type="date" name="date" value="<?= h($submitted ? input('date') : ($document ? (string) $document['paid_on'] : $today)) ?>"
             max="<?= $today ?>" <?= $document && !$document['paid_on'] ? '' : 'required' ?>></label>
         <?php foreach (array_slice($codes, 1) as $choice): ?>
             <small class="fx fx-<?= $choice ?>">Conversion de <?= $choice ?> en <?= $currency ?> au taux OFDF de la date choisie.</small>
         <?php endforeach; ?>
         <?php if ($page === 'spend'): ?>
             <?php if ($project['providers']): ?>
-                <label class="deposit"><input type="checkbox" name="deposit" value="1" <?= ($error ? input('deposit') : $document['deposit'] ?? false) ? 'checked' : '' ?>>Acompte</label>
+                <label class="deposit"><input type="checkbox" name="deposit" value="1" <?= ($submitted ? input('deposit') : $document['deposit'] ?? false) ? 'checked' : '' ?>>Acompte</label>
             <?php endif; ?>
             <label>Payé par
                 <select name="payer">

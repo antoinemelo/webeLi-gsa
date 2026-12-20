@@ -1,13 +1,16 @@
 <?php
 declare(strict_types=1);
 
-final class MissingQuoteRate extends DomainException
+final class MissingRate extends DomainException
 {
-    public function __construct(public readonly string $day)
+    public function __construct(public readonly string $day, string $reason = '', public readonly int $retryIn = 0)
     {
-        parent::__construct('Cours OFDF indisponible pour ce devis. Réessayez plus tard ou gardez le devis en attente.');
+        $date = implode('.', array_reverse(explode('-', $day)));
+        parent::__construct(trim("Cours OFDF indisponible pour le $date. $reason"));
     }
 }
+
+final class OutsideRateValidity extends DomainException {}
 
 final class Rates
 {
@@ -120,7 +123,7 @@ final class Rates
         $published = self::parseDate($publication[1]);
         $days = array_map(self::parseDate(...), explode(',', $valid[1]));
         if (!in_array($day, $days, true)) {
-            throw new DomainException('Le cours reçu ne couvre pas la date du mouvement.');
+            throw new OutsideRateValidity('La publication de l’OFDF ne couvre pas cette date.');
         }
         $rates = [];
         foreach (['EUR', 'USD'] as $code) {
@@ -135,10 +138,18 @@ final class Rates
             || max($days) > (new DateTimeImmutable($published))->modify('+10 days')->format('Y-m-d')) {
             throw new DomainException('Taux ou période OFDF invalide.');
         }
-        $save = $this->db->prepare('INSERT INTO fx_daily VALUES (?, ?, ?, ?)
+        // Une même publication peut couvrir plusieurs jours, notamment le week-end.
+        // Enregistrer uniquement les dates explicites, en une seule écriture.
+        $rows = $values = [];
+        foreach (array_unique($days) as $validOn) {
+            $rows[] = '(?, ?, ?, ?)';
+            array_push($values, $validOn, $published, $rates['EUR'], $rates['USD']);
+        }
+        $save = $this->db->prepare('INSERT INTO fx_daily VALUES ' . implode(',', $rows) . '
             ON CONFLICT(valid_on) DO UPDATE SET published_on = excluded.published_on, EUR = excluded.EUR, USD = excluded.USD
             WHERE excluded.published_on >= fx_daily.published_on');
-        $save->execute([$day, $published, $rates['EUR'], $rates['USD']]);
+        $save->execute($values);
+        $this->quotePairs = [];
     }
 
     public static function download(string $day): ?string
@@ -155,7 +166,8 @@ final class Rates
             return null;
         }
         if ($status !== 200 || !is_string($xml)) {
-            throw new DomainException('Service OFDF indisponible.');
+            $detail = $status && $status !== 200 ? " (HTTP $status)" : '';
+            throw new DomainException("Le service de l’OFDF est momentanément inaccessible$detail.");
         }
         return $xml;
     }
@@ -170,22 +182,40 @@ final class Rates
         $claim = $this->db->prepare('INSERT INTO fx_attempts VALUES (?, ?)
             ON CONFLICT(day) DO UPDATE SET retry_after = excluded.retry_after WHERE retry_after <= ?');
         // One explicit retry is possible even during the automatic 15-minute backoff.
-        $claim->execute([$manual ? 'manual:' . $day : $day, time() + ($manual ? 30 : 900), time()]);
+        $key = $manual ? 'manual:' . $day : $day;
+        $until = time() + ($manual ? 30 : 900);
+        $claim->execute([$key, $until, time()]);
         if (!$claim->rowCount()) {
-            return $this->cached($day);
+            $known = $this->cached($day);
+            if ($known || !$manual) return $known;
+            $retry = $this->db->prepare('SELECT retry_after FROM fx_attempts WHERE day = ?');
+            $retry->execute([$key]);
+            throw new MissingRate($day, 'Une demande vient déjà d’être envoyée.', max(1, (int) $retry->fetchColumn() - time()));
         }
 
         $fetch ??= self::download(...);
         try {
-            $xml = $fetch($day);
-            if ($xml !== null) {
-                $this->import($xml, $day);
-                $this->quotePairs = [];
-                return $this->cached($day);
+            $dates = [$day];
+            if ($manual) {
+                // Certains jours, seule la publication du jour ouvrable précédent est accessible.
+                // Toujours vérifier la validité pour le jour demandé, jamais pour la date de recherche.
+                $dates[] = (new DateTimeImmutable($day))->modify('previous weekday')->format('Y-m-d');
             }
+            foreach ($dates as $date) {
+                $xml = $fetch($date);
+                if ($xml === null) continue;
+                try {
+                    $this->import($xml, $day);
+                    return $this->cached($day);
+                } catch (OutsideRateValidity $e) {
+                    if (!$manual || $date !== $day) throw $e;
+                }
+            }
+            if (!$manual) return null;
+            throw new DomainException('Aucune publication trouvée pour cette date.');
         } catch (DomainException $e) {
-            error_log('GSA OFDF: ' . $e->getMessage());
+            error_log("GSA OFDF $day: " . $e->getMessage());
+            throw new MissingRate($day, $e->getMessage(), $manual ? max(1, $until - time()) : 0);
         }
-        return null;
     }
 }

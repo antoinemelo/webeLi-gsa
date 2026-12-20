@@ -586,17 +586,27 @@ les autres devises de saisie. Désactiver une devise conserve les écritures.
 
 Pour une opération en devise étrangère, GSA utilise le cours du jour du
 mouvement, de la réception du devis reçu ou de la création du devis émis.
-Si le cours manque, GSA demande à l’OFDF uniquement la journée concernée.
+Si le cours manque, GSA demande à l’OFDF la journée concernée et conserve les
+cours pour toutes les dates explicitement couvertes par la publication.
 Si la conversion est indisponible, **Combien** affiche « — ». La fiche
 conserve la devise et le montant saisis. Un devis reçu peut rester en attente
 jusqu’à la disponibilité du cours. Modifier la date de réception d’un devis
 accepté recalcule sa contre-valeur au cours de la nouvelle date.
 Changer la devise de base recalcule les contre-valeurs des devis reçus acceptés.
-En cas d’indisponibilité, **Mettre à jour le cours OFDF** permet de relancer
-la recherche immédiatement, puis au plus une fois toutes les 30 secondes.
-Vérifier le taux et confirmer l’enregistrement du devis. Si un nouveau fichier
-avait été sélectionné, le joindre à nouveau. Les tentatives automatiques restent
-espacées de 15 minutes. Pour EUR et USD, GSA utilise les deux cours en CHF de la
+En cas d’indisponibilité, **Mettre à jour le cours OFDF** relance la recherche
+immédiatement. Si le bulletin manque ou indique une autre période, GSA vérifie
+aussi le bulletin du jour ouvré précédent. Seul un cours officiel valable pour
+la date demandée est accepté.
+
+En cas d’échec du bouton, GSA affiche la cause et un compte à rebours. Si la page
+reste visible, le navigateur effectue une nouvelle tentative après 30 secondes.
+Modifier la date ou la devise annule cette relance. Le bouton ne transmet pas
+le justificatif. Vérifier le taux puis confirmer l’enregistrement du devis ou
+du mouvement. Après un premier échec de l’enregistrement, joindre à nouveau
+tout fichier signalé comme manquant. Les recherches déclenchées par l’enregistrement
+restent espacées de 15 minutes par date.
+
+Pour EUR et USD, GSA utilise les deux cours en CHF de la
 même publication et arrondit une seule fois au centime. Les montants d’origine,
 le taux appliqué et la contre-valeur sont figés à l’enregistrement.
 

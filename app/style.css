@@ -1032,6 +1032,8 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
 .remember { font-size: .9rem; font-weight: 500; cursor: pointer; }
 .count-short { display: none; }
 .refresh-rate { width: auto; display: flex; align-items: center; gap: .6rem; margin-bottom: 1rem; }
+button[name="refresh_rate"]:disabled { opacity: .65; cursor: default; }
+.refresh-rate + small:not(:empty) { display: block; margin-bottom: 1rem; }
 @media screen and (min-width: 851px) {
     .with-nav { padding-left: var(--rail); }
     .with-nav .topbar { margin-left: calc(-1 * var(--rail)); padding-inline: 1.6rem; }
