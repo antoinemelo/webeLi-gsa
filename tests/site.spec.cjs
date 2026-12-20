@@ -17,6 +17,12 @@ async function headerLink(page, name) {
   await page.getByRole('link', { name, exact: true }).click();
 }
 
+async function expectSiteTools(page, available) {
+  for (const target of ['roles', 'updates']) {
+    await expect(page.locator('#tools a[href^="?page='+target+'"]')).toHaveCount(available ? 1 : 0);
+  }
+}
+
 async function actorsTab(page, name) {
   if (!await page.locator('.actor-tabs').isVisible()) {
     await page.getByRole('link', { name: 'Acteurs économiques' }).click();
@@ -80,12 +86,15 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await page.getByLabel('Mot de passe').fill(password);
     await page.getByRole('button', { name: 'Créer mon compte' }).click();
     await expect(page.getByRole('heading')).toHaveText('Mes projets');
+    await expectSiteTools(page,true);
     await checkLayout('projets-vide');
     await headerLink(page, 'Mises à jour');
     await expect(page.getByRole('heading')).toHaveText('Mises à jour');
+    await expectSiteTools(page,false);
     expect(existsSync(join(directory, 'activation'))).toBe(false);
     await checkLayout('admin-mobile');
     await openProfile();
+    await expectSiteTools(page,false);
     await checkLayout('profil-mobile');
     await page.getByLabel('Nouveau mot de passe').fill('x');
     await button('Se déconnecter').click();
@@ -490,13 +499,18 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await expect(page).toHaveURL(/page=creditors/);
     await expect(link('+ Ajouter')).toHaveCount(0);
     await checkLayout('prestataires-desktop');
-    await headerLink(page, 'Mises à jour');
-    await page.getByRole('link', { name: 'Mon projet' }).click();
+    await expectSiteTools(page,false);
     await openProjects();
+    await expectSiteTools(page,true);
+    await headerLink(page, 'Mises à jour');
+    await expect(page).toHaveURL(url+'?page=updates');
+    await expectSiteTools(page,false);
+    await link('‹ Mes projets').click();
     await expect(link('Essai association')).toHaveAccessibleDescription('4 clients · 1 fournisseur');
     await page.setViewportSize({ width: 360, height: 760 });
     await link('+ Ajouter').click();
     await page.getByLabel('Nom du projet').fill('Voyage été');
+    await expectSiteTools(page,false);
     await page.getByText('Catalogue (1512)').click();
     await page.getByLabel('Rechercher une icône').fill('montagnes');
     await button('Montagnes').click();
@@ -2570,10 +2584,15 @@ test('superadmins et rôles par projet sur ordinateur et mobile', async ({page, 
           INSERT INTO project_access VALUES(1,2,'sharing'),(1,3,'entry'),(2,3,'viewer')");
     `],{cwd,env});
     await login();
-    await expect(guest.locator('[href="?page=roles"]')).toHaveCount(0);
+    await expectSiteTools(guest,false);
+    await headerLink(guest,'Mes projets');
+    await expect(guest).toHaveURL(url+'?page=projects');
+    await expectSiteTools(guest,false);
     expect((await guest.request.get(url+'?page=roles')).status()).toBe(403);
+    await expectSiteTools(page,true);
     await headerLink(page,'Utilisateurs et rôles');
     await expect(page.locator('.account-roles')).toHaveCount(2);
+    await expectSiteTools(page,false);
     await page.screenshot({path:test.info().outputPath('roles.png'),fullPage:true});
     const search = page.getByRole('searchbox');
     await search.fill('lea randonnee');
@@ -2586,8 +2605,15 @@ test('superadmins et rôles par projet sur ordinateur et mobile', async ({page, 
     await guest.reload();
     await expect(guest.getByLabel('Mot de passe')).toBeVisible();
     await login();
+    await expectSiteTools(guest,false);
+    await headerLink(guest,'Mes projets');
+    await expect(guest).toHaveURL(url+'?page=projects');
+    await expectSiteTools(guest,true);
     await headerLink(guest,'Mises à jour');
     await expect(guest.getByRole('heading')).toHaveText('Mises à jour');
+    await expectSiteTools(guest,false);
+    await guest.getByRole('link',{name:'‹ Mes projets'}).tap();
+    await expect(guest).toHaveURL(url+'?page=projects');
     await headerLink(guest,'Utilisateurs et rôles');
     await expect(guest.locator('.account-roles')).toHaveCount(2);
     await expect(guest.getByText('Propriétaire',{exact:true})).toHaveCount(2);

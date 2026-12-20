@@ -143,7 +143,7 @@ $withNav = $currentProject && !$limitedAccess;
     </main>
 <?php else: ?>
 <main class="<?= $email ? 'admin' : 'login' ?>">
-    <?php if ($email): ?><p class="caption">Administration du site</p><?php endif; ?>
+    <?php if ($email): ?><a class="back" href="?page=projects">‹ Mes projets</a><?php endif; ?>
     <h1><?= h($title) ?></h1>
     <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
     <?php if ($codeLogin): ?>
@@ -197,7 +197,7 @@ $withNav = $currentProject && !$limitedAccess;
                 <?php actionField('install'); ?>
                 <input type="hidden" name="id" value="<?= h($candidate['id']) ?>">
                 <button type="submit">Installer la version <?= h($candidate['version']) ?></button>
-                <a class="text" href="./">Plus tard</a>
+                <a class="text" href="?page=projects">Plus tard</a>
             </form>
         <?php else: ?>
             <form method="post">

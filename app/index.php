@@ -158,7 +158,7 @@ if (!in_array($page, ['overview', 'debitors', 'participant', 'creditors', 'provi
 if ($email && !$projectId && !in_array($page, $globalPages, true)) {
     $page = 'projects';
 }
-if (in_array($page, ['projects', 'new-project', 'roles'], true)) {
+if ($page === 'projects' || in_array($page, $sitePages, true)) {
     $projectId = 0;
 }
 $archived = ($_GET['archived'] ?? '') === '1';

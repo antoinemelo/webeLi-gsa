@@ -555,8 +555,9 @@ apparaissent dans **Mes projets**.
 
 ### Utilisateurs et rôles
 
-Le superadmin ouvre **Utilisateurs et rôles** dans l’en-tête ou le menu du
-téléphone. La recherche accepte un nom, un courriel, un identifiant, un projet
+Les raccourcis **Utilisateurs et rôles** et **Mises à jour** apparaissent uniquement
+sur **Mes projets** pour les superadmins, dans l’en-tête sur ordinateur ou dans le
+menu sur téléphone. La recherche des utilisateurs accepte un nom, un courriel, un identifiant, un projet
 ou un rôle. Sur la fiche d’un autre compte, sélectionner le rôle du projet et
 choisir **Appliquer**. Le propriétaire et les rôles des projets archivés sont
 affichés en lecture seule.
@@ -760,7 +761,7 @@ Exécuter `php bin/activation.php` avec le même accès au stockage que le site,
 puis créer le compte administrateur depuis la page de connexion.
 Laisser `MSA_DEV` désactivé sur cette installation.
 
-Sous **Administration du site → Mises à jour**, vérifier la version puis
+Sous **Mes projets → Mises à jour**, vérifier la version puis
 confirmer l’installation. GSA relit le manifeste sur le dépôt public, vérifie
 le commit et les empreintes SHA-256 des fichiers, sauvegarde SQLite et active
 la nouvelle version. Les anciennes versions restent disponibles. Seul le
