@@ -22,16 +22,11 @@ if (!empty($expenseEdit['currency']) && !in_array($expenseEdit['currency'], $exp
 $expenseCode = $adding ? input('currency') : ($expenseEdit['currency'] ?? $group['base_currency']);
 $sharingUrl = '?p=' . $projectId . '&amp;page=sharing';
 ?>
-<div class="report-tools">
-    <?php if ($group['role'] === 'sharing'): ?>
-        <span><?= h($group['name']) ?></span>
-    <?php else: ?>
-        <a class="back" href="?p=<?= $projectId ?>">‹ <?= h($group['name']) ?></a>
-    <?php endif; ?>
+<h1>Partage des frais</h1>
+<div class="group-summary">
+    <p class="group-subtitle"><span><?= h($group['name']) ?> · </span><?= countLabel(count($activeMembers), 'personne') ?> · Base <?= $currency ?><?php if ($readOnly): ?><span> · Archivé</span><?php endif; ?></p>
     <button type="button" class="text" data-print><?php printLabel(); ?></button>
 </div>
-<h1>Partage des frais</h1>
-<p class="group-subtitle"><span><?= h($group['name']) ?> · </span><?= countLabel(count($activeMembers), 'personne') ?> · <?= $currency ?><?= $readOnly ? ' · Archivé' : '' ?></p>
 <?php if (!$readOnly && ($group['site_admin'] || !$group['participates'])): ?>
     <form method="post" action="<?= $sharingUrl ?>" class="share-participation">
         <?php actionField('share-participation'); ?>

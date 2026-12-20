@@ -724,7 +724,8 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await link('Partage').click();
     await expect(page.locator('.group tbody tr')).toHaveCount(1);
     await expect(page.locator('.group')).not.toContainText('Louise');
-    await page.locator('.back').click();
+    await expect(page.locator('.group .back')).toHaveCount(0);
+    await link('Aperçu').click();
     await link('Dépense').click();
     await page.locator('select[name=match]').selectOption('1');
     await expect(page.locator('select[name=provider]')).toHaveValue('1');
@@ -2577,6 +2578,22 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await expect(participation).toBeChecked();
     await guest.reload();
     await expect(guest.locator('nav,.group-invite,[name=payer],.cash h2')).toHaveCount(0);
+    for (const [client,width] of [[page,1280],[guest,320],[guest,360]]) {
+      await client.setViewportSize({width, height:790});
+      await expect(client.locator('.group .back')).toHaveCount(0);
+      await expect(client.locator('.group-subtitle')).toHaveText('2 personnes · Base CHF', {useInnerText:true});
+      const summary = client.locator('.group-summary');
+      await expect(summary.getByRole('button',{name:'Imprimer'})).toBeVisible();
+      expect(await summary.evaluate(row => {
+        const p = row.querySelector('p');
+        const text = p.getBoundingClientRect();
+        const print = row.querySelector('[data-print]').getBoundingClientRect();
+        return text.height <= parseFloat(getComputedStyle(p).lineHeight) + 1
+          && text.right < print.left && Math.abs(print.right - row.getBoundingClientRect().right) < 1
+          && Math.abs(text.top + text.height / 2 - print.top - print.height / 2) < 1;
+      }), 'En-tête du partage à ' + width + ' px').toBe(true);
+      await client.screenshot({path:test.info().outputPath('entete-partage-' + width + '.png')});
+    }
     await expect(guest.locator('body')).not.toContainText(/noe@example|comptabilité|Prestataires|Documents/);
     for (const route of ['ops','settings','documents&report=journal','spend','debitors','advances','settlement','invoice&attachment=1']) {
       expect((await guest.request.get(url+'?p=1&page='+route)).status(),route).toBe(403);
@@ -2728,8 +2745,10 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await expect(guest.getByRole('link',{name:'Modifier ma dépense'})).toBeVisible();
     await guest.emulateMedia({media:'print'});
     await expect(guest.locator('.group-actions')).toBeHidden();
+    await expect(guest.locator('.group-summary [data-print]')).toBeHidden();
+    await expect(guest.locator('.group-subtitle')).toHaveText('Week-end à Lausanne · 3 personnes · Base CHF', {useInnerText:true});
     await expect(guest.getByText('Décompte final',{exact:true})).toBeVisible();
-    await page.locator('.back').click();
+    await page.getByRole('link',{name:'Aperçu',exact:true}).click();
     await expect(page.locator('.cash h2')).toHaveText('0.-');
     await expect(page.locator('.movement')).toHaveCount(0);
     await page.goto(url+'?p=1&page=settings');
