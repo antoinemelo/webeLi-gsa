@@ -50,6 +50,9 @@ final class Chart
             'unapplied' => [$liability, Budget::SOURCES['unapplied']],
             'called' => [$income, Budget::sourceLabel('called', $project['debtors'])],
             'shared' => [Budget::defaultNumber($types, 'expense'), 'Frais pris en charge par le groupe'],
+            'discount_granted' => [Budget::defaultNumber($types, 'expense'), 'Réductions accordées'],
+            'discount_received' => [$income, 'Réductions obtenues'],
+            'exchange' => [$income, 'Variation de change'],
         ];
         foreach ($project['sharing']['people'] as $person) {
             $position = $person['project'] - ($project['manual_net']['advance' . $person['id']] ?? 0);
@@ -63,7 +66,8 @@ final class Chart
             [$number, $name] = $account;
             $code = $project['codes'][$key] ?? '';
             $fallback = match ($key) {
-                'cash','receivables','prepaid' => 'asset', 'called' => 'income', 'shared' => 'expense',
+                'cash','receivables','prepaid' => 'asset', 'called','discount_received','exchange' => 'income',
+                'shared','discount_granted' => 'expense',
                 'payables','unapplied' => 'liability', default => 'liability',
             };
             $rows[$key] = ['name' => $name, 'type' => $number, 'family' => $types[$number]['family'] ?? $fallback,
@@ -74,12 +78,47 @@ final class Chart
         return $rows;
     }
 
-    public static function text(array $accounts): string
+    public static function openingSign(string $family): int
+    {
+        return $family === 'liability' ? -1 : 1;
+    }
+
+    public static function parseAccount(string $line, int $i, array $names): array
+    {
+        if (!preg_match('/^([1-9][0-9]{0,11})?\s*[-–]\s*(.+)$/uD', $line, $match)) {
+            throw new DomainException("Comptes, ligne $i. Utilisez la forme « 1000 - Liquidité : 500 ».");
+        }
+        [, $code, $name] = $match;
+        $initial = null;
+        $colon = strrpos($name, ':');
+        // Préserver les anciens libellés contenant déjà deux-points.
+        if ($colon !== false && !isset($names[mb_strtolower($name)])) {
+            $input = trim(substr($name, $colon + 1));
+            $name = rtrim(substr($name, 0, $colon));
+            $negative = preg_match('/^[-−]/u', $input);
+            $value = preg_replace('/^[-−+]\s*/u', '', $input);
+            try {
+                $initial = preg_match('/^0+(?:[.,]0{1,2}|\.-)?$/D', $value) ? 0 : Projects::cents($value) * ($negative ? -1 : 1);
+            } catch (DomainException) {
+                throw new DomainException("Comptes, ligne $i. Vérifiez le solde initial après « : ».");
+            }
+        }
+        if ($name === '' || mb_strlen($name) > 100) {
+            throw new DomainException("Comptes, ligne $i. Indiquez un nom de 1 à 100 caractères.");
+        }
+        return [$code, $name, $initial];
+    }
+
+    public static function text(array $accounts, array $balances = []): string
     {
         $lines = [];
-        foreach ($accounts as $row) {
+        foreach ($accounts as $key => $row) {
             if ($row['item']) {
-                $lines[] = ltrim($row['code'] . ' - ' . $row['name']);
+                $line = ltrim($row['code'] . ' - ' . $row['name']);
+                if (isset($balances[$key])) {
+                    $line .= ' : ' . units($balances[$key] * self::openingSign($row['family']), true);
+                }
+                $lines[] = $line;
             }
         }
         return implode("\n", $lines);
@@ -87,7 +126,8 @@ final class Chart
 
     public static function revision(array $project): string
     {
-        return hash('sha256', serialize([self::accounts($project), $project['groups_text'], $project['budget_types']]));
+        return hash('sha256', serialize([self::accounts($project), $project['groups_text'], $project['budget_types'],
+            $project['opening'], $project['base_currency'], $project['fiscal_start']]));
     }
 
     public static function layout(array $project, string $report): array
@@ -118,6 +158,7 @@ final class Chart
 
     public static function lines(string $text): Generator
     {
+        $text = preg_replace('/^\x{FEFF}/u', '', $text) ?? $text;
         foreach (preg_split('/\R/u', $text) ?: [] as $i => $line) {
             $line = trim($line);
             if ($line !== '' && !str_starts_with($line, '#')) {

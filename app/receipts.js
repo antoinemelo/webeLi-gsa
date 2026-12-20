@@ -125,6 +125,14 @@
         dialog.querySelectorAll('button').forEach(button => button.disabled = true);
         try {
             const doc = await retrieve(form.getAttribute('action'), { method: 'POST', body });
+            const gap = doc.querySelector('.payment-gap');
+            if (gap) {
+                warn('');
+                form.querySelector('.payment-gap')?.remove();
+                form.append(gap);
+                setupPaymentGap(form);
+                return;
+            }
             const next = doc.getElementById('debtor-table');
             if (!next) throw new Error('Enregistrement à vérifier. Rechargez le tableau.');
             const position = table.querySelector('.ledger-table')?.scrollLeft || 0;

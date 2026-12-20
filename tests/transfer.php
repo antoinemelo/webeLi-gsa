@@ -56,7 +56,8 @@ try {
         currency:'USD', receivedOn:$date);
     $p->saveClaim($id, 1, 0, 'quote', '100', 'Prix', '', 'pending', $key(), 'USD', 2);
     $p->record($id, 'receive', 1, '75', $date, 'CHF', 'Premier', $key(), match:'1', incomeItem:2);
-    $p->record($id, 'spend', 1, '50', $date, 'CHF', 'Billets', $key(), $vendor, match:'1');
+    $p->record($id, 'spend', 1, '50', $date, 'CHF', 'Billets', $key(), $vendor, match:'1',
+        resolution:['snapshot'=>'f-1-8000-5000','partial'=>'no','reduction'=>'yes','discount'=>'25','account'=>'1']);
     $db->exec("INSERT INTO users(email,password_hash) VALUES ('invite@example.invalid','');
         INSERT INTO project_access VALUES(1,2,'admin')");
     new Rates($db);
@@ -85,7 +86,8 @@ try {
     // Une référence à un autre projet, même avec une somme de contrôle valide, doit faire échouer toute l’opération.
     $body = substr($data, 0, -65);
     foreach (['"claim_id":1'=>'"claim_id":99', '"credit":"advance1"'=>'"credit":"advance99"',
-        '"version":5'=>'"version":6', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501',
+        '"version":6'=>'"version":7', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501',
+        '"discount_item":1'=>'"discount_item":99', '"exchange_difference":500'=>'"exchange_difference":510',
         '"original_amount":2006'=>'"original_amount":4400', '"base_amount":8000'=>'"base_amount":8001',
         '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
         $broken = str_replace($from, $to, $body);
@@ -106,7 +108,8 @@ try {
     check($view['codes'][3] === '6001' && $view['codes'][4] === '3001');
     check($view['manual'][0]['debit'] === '3' && $view['manual'][0]['credit'] === 'advance3');
     check($view['sharing']['parts'][6] === [3=>751, 4=>750]);
-    check($p->matching($copy, true)['links'][4][3] === 7500 && $p->matching($copy, false)['links'][5][2] === 5000);
+    check($p->matching($copy, true)['links'][4][3] === 7500 && $p->matching($copy, false)['links'][5][2] === 8000);
+    check($p->movement($copy,5)['discount_item'] === 3 && $p->movement($copy,5)['exchange_difference'] === 500);
     $bill = $p->invoices($copy, array_key_first($view['providers']))[2];
     check($bill['currency'] === 'USD' && $bill['amount'] === 16000 && $bill['base_amount'] === 8000);
     check($p->attachment($copy, 'quote', 2, true)['content'] === $image);
@@ -119,7 +122,11 @@ try {
     rejects(fn () => $p->addSharedExpense($copy, 'Nouveau', '10', $date, [3,4], $key()));
     check(reset($group['expenses'])['cancellation'] === 'blocked');
     check(reset($group['expenses'])['currency'] === 'USD' && reset($group['expenses'])['original_amount'] === 2006);
-    $version4 = str_replace('"version":5','"version":4',substr($body,0,strpos($body,'"shared_exchange"')));
+    $version5 = str_replace('"version":6','"version":5',preg_replace('/,"discount_amount":\d+,"discount_item":(null|\d+),"exchange_difference":-?\d+/', '', $body));
+    $version5 = str_replace("\"project_openings\"\nnull\n\"opening_balances\"\nnull\n", '', $version5);
+    $fifth = $p->restoreProject(streamOf($version5 . hash('sha256', $version5) . "\n"), 'Version 5');
+    check(array_values($p->matching($fifth,false)['bills'])[0]['open'] === 3000);
+    $version4 = str_replace('"version":5','"version":4',substr($version5,0,strpos($version5,'"shared_exchange"')));
     $version4 = preg_replace('/,"currency":"USD","received_on":"2025-05-01","base_amount":8000,[^}]+/', '', $version4);
     $version4 = str_replace('"amount":16000,"label":"Billet"', '"amount":8000,"label":"Billet"', $version4);
     $fourth = $p->restoreProject(streamOf($version4 . hash('sha256', $version4) . "\n"), 'Version 4');
@@ -133,6 +140,19 @@ try {
     $legacy = str_replace('"version":2','"version":1',substr($version2,0,strpos($version2,'"shared_expenses"')));
     $old = $p->restoreProject(streamOf($legacy . hash('sha256', $legacy) . "\n"), 'Version 1');
     check(!$p->expenseGroup($old)['expenses'] && $p->read($old)['cash'] === $original['cash']);
+    $p->archiveProject($id, false);
+    $p->saveChart($id, "1000 - Liquidité : 500\n2800 - Capital : 500", '', [], Chart::revision($p->read($id)));
+    $archive = streamOf('');
+    $p->exportProject($id, $archive);
+    rewind($archive);
+    $withOpening = stream_get_contents($archive);
+    $restored = $p->restoreProject(streamOf($withOpening), 'Ouverture');
+    $balances = $p->read($restored)['opening']['balances'];
+    $capital = array_column($p->read($restored)['items'], 'id', 'name')['Capital'];
+    check($balances === ['cash'=>50000, $capital=>-50000]);
+    check(array_column($p->entries($id), 'number') === array_column($p->entries($restored), 'number'));
+    $broken = str_replace('"balance":50000', '"balance":50001', substr($withOpening, 0, -65));
+    rejects(fn () => $p->restoreProject(streamOf($broken . hash('sha256', $broken) . "\n"), 'Déséquilibré'));
     check($db->query('PRAGMA foreign_key_check')->fetch() === false);
     echo "OK — transfert privé, pièces, lettrage, avances, budgets, doublons et annulation intégrale.\n";
 } finally {

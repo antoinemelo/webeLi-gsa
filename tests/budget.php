@@ -446,6 +446,53 @@ try {
     echo "OK — suppression des comptes inutilisés et protection des comptes liés.\n";
     echo "OK — versions, prévisions, périodes, reports de soldes et conservation du journal.\n";
     echo "OK — plan, numéros, regroupements, comptes sans budget et compositions.\n";
+    $init = $service->createProject('Ouverture', fiscalStart:'2024-01-01', fiscalEnd:'2024-12-31');
+    $write = fn (string $text, ?string $date = null) => $service->saveChart($init, $text, '', [],
+        Chart::revision($service->read($init)), $date);
+    foreach (['3000 - Produit : 50', '6400 - Dépense : 50', '9000 - Divers : 50',
+        '1000 - Caisse : 49.99', '1000 - Caisse : 50.003', '1000 - Caisse : rien'] as $line) {
+        rejects(fn () => $write($line . "\n2800 - Capital : 50"));
+        check(!$service->read($init)['items'] && !$service->pieceNumbers($init));
+    }
+    $write("\u{feff}1000 - Liquidité : 500\r\n1020 - Banque : 500,30\n2000 - Dettes : 100.30\n2800 - Capital : 900");
+    $plan = $service->read($init);
+    $rev = Chart::revision($plan);
+    $ids = array_column($plan['items'], 'id', 'name');
+    $open = $plan['opening'];
+    $entry = 'o' . $open['id'];
+    check($plan['locked'] && $plan['cash'] === 50000 && !$plan['received'] && !$plan['spent']);
+    check($open['paid_on'] === '2024-01-01' && $open['amount'] === 100030);
+    check($open['balances'] === ['cash'=>50000, $ids['Banque']=>50030, $ids['Dettes']=>-10030, $ids['Capital']=>-90000]);
+    check($service->pieceNumbers($init) === [$entry=>100000]);
+    $book = $service->entries($init);
+    check(count($book) === 1 && count($book[$entry]['postings']) === 3);
+    $operations = $service->journal($init, 'entries', '', $ids['Capital'], 'Banque', 1, 0);
+    check($operations['count'] === 1 && $operations['rows'][0]['number'] === 100000 && $operations['rows'][0]['amount'] === 100030);
+    $trial = Reports::trialBalance($service, $plan, '2024-01-01', '2024-12-31', true);
+    check(!$trial['credit'] && !$trial['debit'] && $trial['sections'][1]['cash']['opening'] === 50000);
+    check($trial['sections'][2][$ids['Capital']]['opening'] === -90000);
+    check(!Reports::trialBalance($service, $plan, null, '2023-12-31')['sections']);
+    check(Reports::statement($service, $plan, 'cash')['rows'][0][2] === 50000);
+    $figures = Reports::financials($plan);
+    check(!$figures['result'] && array_sum($figures['assets']) === 100030 && array_sum($figures['liabilities']) === 100030);
+    rejects(fn () => $service->correctEntry($init, $entry, $book[$entry]['version'], '2024-01-02', '50', 'Autre'));
+    rejects(fn () => $service->deleteAccount($init, $ids['Capital'], $rev));
+    rejects(fn () => $write("1020 - Autre banque : 501\n6000 - Nouveau"));
+    check(Chart::revision($service->read($init)) === $rev);
+    $write(Chart::text(Chart::accounts($plan), $open['balances']));
+    check($service->entries($init) === $book);
+    $write("1000 - Liquidité : -50\n2800 - Capital : 350", '2024-01-02');
+    rejects(fn () => $service->saveChart($init, '', '', [], $rev));
+    $changed = $service->read($init);
+    check($changed['cash'] === -5000 && $changed['opening']['paid_on'] === '2024-01-02');
+    check($service->pieceNumbers($init) === [$entry=>100000] && count($service->entries($init)) === 1);
+    $service->manualEntry($init, 'cash', (string) $ids['Banque'], '2024-01-03', '10', 'Retrait', $key());
+    $write("1000 - Liquidité : 0\n1020 - Banque : 0\n2000 - Dettes : 0\n2800 - Capital : 0");
+    check(count($service->entries($init)) === 1 && $service->read($init)['cash'] === 1000);
+    $write("1000 - Liquidité : 500\n2800 - Capital : 500");
+    check(count($service->entries($init)) === 2 && $service->entries($init)[$entry]['number'] === 100000);
+    check($service->read($init)['cash'] === 51000);
+    echo "OK — soldes initiaux, équilibre, pièce groupée unique, correction, période et remise à zéro.\n";
     echo "OK — neuf types, configuration, caisse, bilan, balance, affectation et corrections.\n";
 } finally {
     foreach (glob("$dir/*") as $path) unlink($path);

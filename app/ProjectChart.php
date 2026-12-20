@@ -101,14 +101,68 @@ trait ProjectChart
         });
     }
 
-    public function saveChart(int $id, string $text, string $groups, array $automatic, string $revision): void
+    private function openingEntry(int $id): array
     {
-        $this->updateLedger($id, function () use ($id, $text, $groups, $automatic, $revision) {
+        $rows = $this->query('SELECT o.id, o.paid_on, b.account_key, b.balance FROM project_openings o
+            JOIN opening_balances b ON b.project_id=o.project_id WHERE o.project_id=? ORDER BY b.rowid', [$id])->fetchAll();
+        $balances = array_column($rows, 'balance', 'account_key');
+        if (array_sum($balances) !== 0) throw new DomainException('Les soldes initiaux ne sont pas équilibrés.');
+        return ['id'=>$rows[0]['id'] ?? null, 'paid_on'=>$rows[0]['paid_on'] ?? null, 'balances'=>$balances,
+            'amount'=>array_sum(array_filter($balances, static fn ($value) => $value > 0))];
+    }
+
+    // Ventiler une pièce composée sans créer de compte intermédiaire ni de paiement.
+    private static function openingPostings(array $balances): array
+    {
+        $credits = array_filter($balances, static fn ($value) => $value < 0);
+        $lines = [];
+        foreach ($balances as $debit => $left) {
+            while ($left > 0) {
+                $credit = array_key_first($credits);
+                $amount = min($left, -$credits[$credit]);
+                $lines[] = [$debit, $credit, $amount];
+                $left -= $amount;
+                $credits[$credit] += $amount;
+                if (!$credits[$credit]) unset($credits[$credit]);
+            }
+        }
+        return $lines;
+    }
+
+    private function writeOpening(array $project, array $balances, ?string $date): void
+    {
+        $id = $project['id'];
+        $previous = $project['opening'];
+        $date ??= $previous['paid_on'] ?? $project['fiscal_start'];
+        if ($balances === $previous['balances'] && (!$balances || $date === $previous['paid_on'])) return;
+        $debit = array_sum(array_filter($balances, static fn ($value) => $value > 0));
+        $credit = $debit - array_sum($balances);
+        if ($debit !== $credit) {
+            throw new DomainException('Soldes initiaux déséquilibrés. Débit ' . tableAmount($debit) . ', crédit '
+                . tableAmount($credit) . '. Il manque ' . tableAmount(abs($debit - $credit)) . ' ' . $project['base_currency']
+                . ($debit > $credit ? ' au crédit.' : ' au débit.'));
+        }
+        if ($balances) {
+            Rates::checkDay($date);
+            $this->query('INSERT INTO project_openings(project_id, paid_on, actor) VALUES (?, ?, ?)
+                ON CONFLICT(project_id) DO UPDATE SET paid_on=excluded.paid_on, actor=excluded.actor', [$id, $date, $this->owner]);
+        }
+        // Conserver la pièce et son numéro, même si tous les soldes reviennent à zéro.
+        $this->query('DELETE FROM opening_balances WHERE project_id=?', [$id]);
+        foreach ($balances as $key => $value) {
+            $this->query('INSERT INTO opening_balances(project_id, account_key, balance) VALUES (?, ?, ?)', [$id, $key, $value]);
+        }
+    }
+
+    public function saveChart(int $id, string $text, string $groups, array $automatic, string $revision, ?string $date = null): void
+    {
+        $this->updateLedger($id, function () use ($id, $text, $groups, $automatic, $revision, $date) {
             $project = $this->read($id);
             if ($revision !== Chart::revision($project)) {
                 throw new DomainException('Le plan a changé. Rouvrez-le avant de poursuivre.');
             }
             $accounts = Chart::accounts($project);
+            $balances = $project['opening']['balances'];
             $codes = $project['codes'];
             $names = [];
             foreach ($accounts as $key => $account) {
@@ -121,11 +175,7 @@ trait ProjectChart
             $original = array_flip($project['codes']);
             $used = $labels = [];
             foreach (Chart::lines($text) as $i => $line) {
-                if (!preg_match('/^([1-9][0-9]{0,11})?\s*[-–]\s*(.+)$/uD', $line, $match)
-                    || mb_strlen($match[2]) > 100) {
-                    throw new DomainException("Comptes, ligne $i. Utilisez la forme « 1000 - Caisse ».");
-                }
-                [, $code, $name] = $match;
+                [$code, $name, $initial] = Chart::parseAccount($line, $i, $names);
                 $folded = mb_strtolower($name);
                 $key = $names[$folded] ?? null;
                 if (isset($labels[$folded])) {
@@ -139,6 +189,7 @@ trait ProjectChart
                 if ($key === null && isset($original[$code]) && $accounts[$original[$code]]['item']) {
                     $key = $original[$code];
                 }
+                $family = $accounts[$key]['family'] ?? null;
                 if ($key === null) {
                     $type = Chart::typeFor($code, $project['budget_types']);
                     if (!$type) {
@@ -146,7 +197,7 @@ trait ProjectChart
                     }
                     $family = $project['budget_types'][$type]['family'];
                     $source = match ([$family, $folded]) {
-                        ['asset', 'caisse'], ['asset', 'liquidités disponibles'] => 'cash',
+                        ['asset', 'caisse'], ['asset', 'liquidité'], ['asset', 'liquidités'], ['asset', 'liquidités disponibles'] => 'cash',
                         ['asset', 'créances ouvertes'] => 'receivables',
                         ['asset', 'versements non affectés'] => 'prepaid',
                         ['liability', 'factures à payer'], ['liability', 'dettes ouvertes'] => 'payables',
@@ -168,8 +219,16 @@ trait ProjectChart
                 }
                 $used[$key] = true;
                 $codes[$key] = $code;
+                if ($initial !== null) {
+                    if (!in_array($family, ['asset','liability'], true)) {
+                        throw new DomainException("Comptes, ligne $i. Seuls les comptes d’actif et de passif acceptent un solde initial.");
+                    }
+                    if ($initial) $balances[$key] = $initial * Chart::openingSign($family);
+                    else unset($balances[$key]);
+                }
             }
             Chart::groups($groups, $codes);
+            $this->writeOpening($project, $balances, $date);
             $this->writeCodes($id, $codes);
             $this->query('INSERT INTO project_charts(project_id, group_text) VALUES (?, ?)
                 ON CONFLICT(project_id) DO UPDATE SET group_text = excluded.group_text', [$id, trim($groups)]);

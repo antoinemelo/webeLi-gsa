@@ -263,6 +263,60 @@ try {
     $trial = Reports::trialBalance($service, $service->read($school), '2025-01-01', '2025-12-31', true);
     check(!$trial['openings'] && $trial['sections'][1]['receivables']['balance'] === 142500);
     check($trial['sections'][1]['receivables']['debit'] === 765000);
+    // Deux factures de 100. Les liquidités restent au montant réellement payé.
+    $case = $service->createProject('Soldes et change', '100');
+    $service->saveParticipant($case, 0, 'Lou', 'lou2@example.invalid');
+    $service->addBudgetItem($case, 'Repas', '100');
+    $service->addBudgetItem($case, 'Rabais', '', accountNumber:'6900');
+    $view = $service->read($case);
+    $buyer = $view['people'][0]['id'];
+    $items = array_column($view['items'],'id','name');
+    $seller = $service->saveProvider($case, 0, 'Café', '100', $items['Repas']);
+    $claim = array_key_first($service->matching($case,true)['bills']);
+    $invoice = array_key_first($service->invoices($case,$seller));
+    $collect = fn ($price,$answer) => $service->record($case,'receive',$buyer,$price,$date,'CHF','Paiement',$key(),
+        match:(string)$claim,resolution:$answer);
+    try {
+        $collect('25',[]);
+        check(false);
+    } catch (PaymentGap $gap) {
+        check($gap->due === 10000 && $gap->paid === 2500 && !$service->payments($case,$buyer,true));
+        $partial = ['snapshot'=>$gap->snapshot,'partial'=>'yes'];
+    }
+    $collect('25',$partial);
+    check($service->read($case)['people'][0]['due'] === 7500);
+    rejects(fn () => $collect('25',$partial));
+    $answer = ['snapshot'=>"d-$claim-7500-6500",'partial'=>'no','reduction'=>'yes','discount'=>'8'];
+    rejects(fn () => $collect('65',$answer));
+    rejects(fn () => $collect('65',$answer + ['account'=>'1']));
+    $collect('65',$answer + ['account'=>(string)$items['Rabais']]);
+    $service->record($case,'spend',$items['Repas'],'95',$date,'CHF','Repas',$key(),$seller,match:(string)$invoice,
+        resolution:['snapshot'=>"f-$invoice-10000-9500",'partial'=>'no','reduction'=>'no']);
+    $view = $service->read($case);
+    check($view['cash'] === -500 && $view['received'] === 9000 && $view['applied'] === 10000);
+    check($view['people'][0]['due'] === 0 && $view['providers'][$seller]['due'] === 0);
+    check($view['providers'][$seller]['paid'] === 9500 && $view['providers'][$seller]['applied'] === 10000);
+    $trial = Reports::trialBalance($service,$view);
+    check($trial['debit'] === $trial['credit'] && $trial['sections'][1]['receivables']['balance'] === 0);
+    check($trial['sections'][2]['payables']['balance'] === 0 && $trial['sections'][3]['exchange']['balance'] === -300);
+    check($trial['sections'][6][$items['Rabais']]['debit'] === 800);
+    check(Reports::financials($view)['result'] === -500);
+    foreach (['d'.$buyer,'c'.$seller] as $account) {
+        $statement = Reports::statement($service,$view,$account);
+        check(array_sum(array_column($statement['rows'],2)) === 0 && $statement['unassigned'] === 0);
+    }
+    $payment = array_key_first($service->payments($case,$seller));
+    $service->record($case,'spend',$items['Repas'],'105',$date,'CHF','Repas',$key(),$seller,match:(string)$invoice,
+        edit:$payment,resolution:['snapshot'=>"f-$invoice-10000-10500",'partial'=>'no','reduction'=>'no']);
+    $view = $service->read($case);
+    check($view['cash'] === -1500 && $view['providers'][$seller]['due'] === 0);
+    check(Reports::trialBalance($service,$view)['sections'][3]['exchange']['balance'] === 700);
+    $service->record($case,'spend',$items['Repas'],'90',$date,'CHF','Repas',$key(),$seller,match:(string)$invoice,
+        edit:$payment,resolution:['snapshot'=>"f-$invoice-10000-9000",'partial'=>'no','reduction'=>'yes','account'=>'discount_received','discount'=>'10']);
+    $view = $service->read($case);
+    check($view['cash'] === 0 && Reports::trialBalance($service,$view)['sections'][3]['discount_received']['credit'] === 1000);
+    check($service->movement($case,$payment)['exchange_difference'] === 0);
+    echo "OK — paiements partiels, réductions, écarts de change, excédent et corrections.\n";
     echo "OK — solde initial et encaissements lettrés du compte 1100.\n";
     echo "OK — rapports, documents, lettrage manuel, postes, avances, partage égal et remboursements.\n";
 } finally {

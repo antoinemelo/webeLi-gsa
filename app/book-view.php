@@ -8,6 +8,7 @@ $editing = $canManage && $editing;
 $journalUrl = $base . 'documents&amp;report=journal' . h($periodQuery);
 $adding = $canManage && (($_GET['new'] ?? '') === '1' || ($error && input('action') === 'manual-entry'));
 $selected = $editing && is_string($_GET['entry'] ?? null) ? ($entries[$_GET['entry']] ?? null) : null;
+if (($selected['key'][0] ?? '') === 'o') $selected = null;
 $batch = $editing && $undatedOnly && !$selected && !$adding && $entries;
 ?>
 <div class="balance-heading">
@@ -92,11 +93,13 @@ $batch = $editing && $undatedOnly && !$selected && !$adding && $entries;
         <?php foreach ($entries as $key => $entry):
             $details = implode(' · ', array_filter(array_unique([$entry['party'], $entry['label']])));
         ?>
-        <tbody>
+        <tbody<?= $key[0] === 'o' ? ' id="opening"' : '' ?>>
         <?php foreach ($entry['postings'] as $index => $part): ?>
             <tr>
                 <th scope="row">
-                    <?php if ($editing): ?>
+                    <?php if ($editing && $key[0] === 'o'): ?>
+                        <?php if (!$index): ?><a class="pencil" aria-label="Modifier les soldes initiaux" href="<?= $base ?>settings&amp;report=plan&amp;edit=1#accounts-source"><?php pencil(); ?></a><?php endif; ?>
+                    <?php elseif ($editing): ?>
                         <a class="pencil" aria-label="Corriger <?= h($entry['title'] . ' ' . $entry['number']) ?>" href="<?= $journalUrl ?>&amp;edit=1&amp;entry=<?= h($key) ?>#correction"><?php pencil(); ?></a>
                     <?php endif; ?>
                     <?php if ($batch && !$index): ?>

@@ -132,7 +132,7 @@ trait Journal
                     : 'Cours OFDF indisponible';
             }
             $prefix = match ($type) {
-                'invoice' => $client ? 'd' : 'f', 'settlement' => 's', 'manual' => 'j', 'budget', 'quote' => '', default => 'm',
+                'invoice' => $client ? 'd' : 'f', 'settlement' => 's', 'manual' => 'j', 'opening' => 'o', 'budget', 'quote' => '', default => 'm',
             };
             $number = $type === 'quote' ? $doc['id'] : ($numbers[$prefix . $doc['id']] ?? null);
             if ($words) {
@@ -209,6 +209,11 @@ trait Journal
                 }
             }
             $extra = $row['deposit'] ? ['Acompte'] : [];
+            if ($row['discount_amount']) {
+                $extra[] = ($receipt ? 'Réduction accordée ' : 'Réduction obtenue ') . tableAmount($row['discount_amount'])
+                    . ($row['discount_item'] ? ' · ' . $items[$row['discount_item']] : '');
+            }
+            if ($row['exchange_difference']) $extra[] = 'Variation de change ' . tableAmount($row['exchange_difference']);
             if ($receipt && $row['label'] === 'Participation') {
                 $row['label'] = $charge;
             }
@@ -219,7 +224,7 @@ trait Journal
             // Une pièce peut concerner à la fois le poste saisi et un compte automatique.
             if ($receipt && $row['unassigned'] && $item === ($sources['unapplied'] ?? null)) {
                 $row['budget_id'] = $item;
-            } elseif ($row['provider_id'] && $item === ($sources['prepaid'] ?? null) && array_sum($links) < $row['base_amount']) {
+            } elseif ($row['provider_id'] && $item === ($sources['prepaid'] ?? null) && array_sum($links) < $row['settled_amount']) {
                 $row['budget_id'] = $item;
             }
             foreach ($links as $number => $paid) {
@@ -240,6 +245,17 @@ trait Journal
             $state = $links ? 'Lettré' : ($receipt || $row['provider_id'] ? 'Non affecté' : '');
             $add($row, $type, $title, '', $movementPage . '&doc=' . $row['id'], $state,
                 implode(' · ', $extra), $people);
+        }
+        $opening = $project['opening'];
+        if (!$onlyDocuments && $opening['balances']) {
+            $details = [];
+            foreach (Chart::accounts($project) as $key => $account) {
+                if (!isset($opening['balances'][$key])) continue;
+                if ($item && $account['item'] === $item) $opening['budget_id'] = $item;
+                $balance = $opening['balances'][$key];
+                $details[] = $account['label'] . ' · ' . tableAmount(abs($balance)) . ($balance > 0 ? ' D' : ' C');
+            }
+            $add($opening, 'opening', 'Ouverture', 'Soldes initiaux', 'settings&report=plan', '', implode(' · ', $details));
         }
         if (!$onlyDocuments && $project['manual']) {
             $accounts = Chart::accounts($project);

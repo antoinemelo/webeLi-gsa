@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Archives MSA v5, avec lecture des versions 1 à 4. Une ligne JSON par enregistrement, y compris pour les justificatifs.
+// Archives MSA v6, avec lecture des versions 1 à 5. Une ligne JSON par enregistrement, y compris pour les justificatifs.
 // Les tables, les colonnes et l’ordre d’insertion sont exclusivement définis ici.
 trait ProjectTransfer
 {
@@ -20,6 +20,8 @@ trait ProjectTransfer
         'expense_shares' => 'movement_id,member_id,amount',
         'settlements' => 'id,sender,recipient,amount,paid_on,label',
         'manual_entries' => 'id,paid_on,debit,credit,label,amount',
+        'project_openings' => 'id,paid_on',
+        'opening_balances' => 'account_key,balance',
         'project_account_codes' => 'account_key,code',
         'project_charts' => 'group_text',
         'report_layouts' => 'report,group_text,first_title,second_title',
@@ -33,14 +35,15 @@ trait ProjectTransfer
     private const EXTRA_COLUMNS = ['share_members'=>',sharing_state', 'shared_expenses'=>',author_id',
         'shared_refunds'=>',author_id', 'movements'=>',rate_valid_on', 'quotes'=>',rate_valid_on'];
     private const INVOICE_COLUMNS = ',currency,received_on,base_amount,rate_numerator,rate_denominator,published_on,rate_valid_on';
+    private const PAYMENT_COLUMNS = ',discount_amount,discount_item,exchange_difference';
     private const ARCHIVE_REFS = [
-        'author_id' => 'share_members',
+        'author_id' => 'share_members', 'discount_item' => 'budget',
         'version_id' => 'budget_versions', 'item_id' => 'budget', 'budget_id' => 'budget', 'income_budget_id' => 'budget',
         'participant_id' => 'participants', 'provider_id' => 'providers', 'claim_id' => 'debtor_documents',
         'invoice_id' => 'invoices', 'quote_id' => 'quotes', 'movement_id' => 'movements', 'expense_id' => 'shared_expenses',
         'member_id' => 'share_members', 'payer_id' => 'share_members', 'sender' => 'share_members', 'recipient' => 'share_members',
     ];
-    private const ARCHIVE_ENTRIES = ['m'=>'movements', 'd'=>'debtor_documents', 'f'=>'invoices', 's'=>'settlements', 'j'=>'manual_entries'];
+    private const ARCHIVE_ENTRIES = ['m'=>'movements', 'd'=>'debtor_documents', 'f'=>'invoices', 's'=>'settlements', 'j'=>'manual_entries', 'o'=>'project_openings'];
     private const ARCHIVE_FIELDS = ['name','fee','base_currency','currencies','debtors','creditors','icon','fiscal_start','fiscal_end'];
 
     public function exportProject(int $id, $stream): void
@@ -58,11 +61,12 @@ trait ProjectTransfer
             $project = $this->settings($id, true);
             if ($project['role'] !== 'owner') throw new DomainException('Export réservé au propriétaire du projet.');
             $data = array_intersect_key($project, array_flip(self::ARCHIVE_FIELDS));
-            $write(['format'=>'MSA', 'version'=>5, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
+            $write(['format'=>'MSA', 'version'=>6, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
             foreach (self::ARCHIVE_TABLES as $table => $columns) {
                 $columns .= self::EXTRA_COLUMNS[$table] ?? '';
                 if ($table === 'shared_expenses') $columns .= ',cancellation';
                 if ($table === 'invoices') $columns .= self::INVOICE_COLUMNS;
+                if ($table === 'movements') $columns .= self::PAYMENT_COLUMNS;
                 $write($table);
                 if ($table === 'share_members') {
                     // Ne conserver qu'un nom lisible. Aucun identifiant de connexion ne voyage.
@@ -142,7 +146,7 @@ trait ProjectTransfer
                 && (!$row['payer_id'] || $row['budget_id']));
         }
         if ($table === 'journal_numbers') {
-            self::checkArchive((bool) preg_match('/^([mdfsj])([1-9][0-9]*)$/D', $row['entry_key'], $match));
+            self::checkArchive((bool) preg_match('/^([mdfsjo])([1-9][0-9]*)$/D', $row['entry_key'], $match));
             $newId = $ids[self::ARCHIVE_ENTRIES[$match[1]]][$match[2]] ?? null;
             self::checkArchive($newId !== null);
             $row['entry_key'] = $match[1] . $newId;
@@ -188,7 +192,7 @@ trait ProjectTransfer
         try {
             $header = $read();
             $data = $header['project'] ?? null;
-            self::checkArchive(($header['format'] ?? '') === 'MSA' && in_array($header['version'] ?? 0, [1,2,3,4,5], true)
+            self::checkArchive(($header['format'] ?? '') === 'MSA' && in_array($header['version'] ?? 0, [1,2,3,4,5,6], true)
                 && is_int($header['budget'] ?? null) && is_array($data) && count($data) === count(self::ARCHIVE_FIELDS)
                 && !array_diff(self::ARCHIVE_FIELDS, array_keys($data))
                 && is_int($data['fee']) && $data['fee'] >= 0 && $data['fee'] <= 9999999999
@@ -205,6 +209,7 @@ trait ProjectTransfer
             $this->query('DELETE FROM share_members WHERE project_id=?', [$id]);
             $ids = [];
             foreach (self::ARCHIVE_TABLES as $table => $columns) {
+                if ($header['version'] < 6 && in_array($table, ['project_openings','opening_balances'], true)) continue;
                 if ($header['version'] === 1 && $table === 'shared_expenses') break;
                 if ($header['version'] < 5 && $table === 'shared_exchange') break;
                 self::checkArchive($read() === $table);
@@ -212,6 +217,7 @@ trait ProjectTransfer
                 if ($header['version'] >= 3) $columns .= self::EXTRA_COLUMNS[$table] ?? '';
                 if ($header['version'] >= 4 && $table === 'shared_expenses') $columns .= ',cancellation';
                 if ($header['version'] >= 5 && $table === 'invoices') $columns .= self::INVOICE_COLUMNS;
+                if ($header['version'] >= 6 && $table === 'movements') $columns .= self::PAYMENT_COLUMNS;
                 $keys = explode(',', $columns);
                 if ($table === 'journal_numbers') {
                     $expected = $this->pieceNumbers($id);
@@ -292,6 +298,15 @@ trait ProjectTransfer
                     'denominator'=>$expense['rate_denominator']]) === $expense['amount']);
         }
         $accounts = Chart::accounts($project);
+        foreach ($this->query('SELECT * FROM movements WHERE project_id=? AND
+            (discount_amount<>0 OR discount_item IS NOT NULL OR exchange_difference<>0)', [$id]) as $row) {
+            self::checkArchive(($row['invoice_id'] || $row['claim_id']) && $row['discount_amount'] < $row['settled_amount']
+                && (!$row['discount_item'] || ($row['discount_amount'] > 0
+                    && in_array($accounts[$row['discount_item']]['family'] ?? '', ['income','expense'], true))));
+        }
+        foreach ($project['opening']['balances'] as $key => $amount) {
+            self::checkArchive(in_array($accounts[$key]['family'] ?? null, ['asset','liability'], true));
+        }
         foreach ($project['manual'] as $row) {
             foreach (['debit','credit'] as $side) {
                 $account = $accounts[$row[$side]] ?? null;

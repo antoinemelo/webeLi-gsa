@@ -109,6 +109,41 @@ function setupBillPicker(form, bill) {
     });
 }
 
+function setupPaymentGap(form) {
+    const panel = form.querySelector('.payment-gap');
+    if (!panel) return;
+    const fields = form.elements;
+    const output = panel.querySelector('output');
+    const fallback = output.textContent;
+    function preview() {
+        const final = !!panel.querySelector('[name=partial][value=no]:checked');
+        const reduce = final && fields.reduction.value === 'yes';
+        for (const option of panel.querySelectorAll('[name=reduction]')) option.required = final;
+        fields.discount.required = fields.discount_account.required = reduce;
+        const amount = reduce ? fields.discount.value.trim().replace(/['’]/g, '').replace(/\.-$/, '').replace(',', '.') : '0';
+        if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(amount)) {
+            output.textContent = fallback;
+            return;
+        }
+        const gap = Number(panel.dataset.gap) - Math.round(Number(amount) * 100);
+        const shown = (Math.abs(gap) / 100).toFixed(2) + ' ' + panel.dataset.base;
+        const gain = (gap > 0) === (fields.action.value === 'spend');
+        output.textContent = gap ? 'Variation de change · ' + (gain ? 'gain de ' : 'perte de ') + shown
+            : 'Aucune variation de change.';
+    }
+    panel.addEventListener('input', preview);
+    panel.addEventListener('change', event => {
+        if (['reduction','discount_account'].includes(event.target.name)) {
+            output.scrollIntoView({block:'nearest'});
+        }
+    });
+    preview();
+    requestAnimationFrame(() => {
+        panel.focus({preventScroll:true});
+        panel.scrollIntoView({block:'center'});
+    });
+}
+
 function setupPayment(form) {
     const fields = form.elements;
     const income = fields.action.value === 'receive';
@@ -122,6 +157,7 @@ function setupPayment(form) {
             : (bill.value === 'auto' ? 'Affectation historique conservée.' : original);
     }
     function selectBill() {
+        form.querySelector('.payment-gap')?.remove();
         const info = bill.selectedOptions[0].dataset;
         if (info.party) {
             if (party.type !== 'hidden') party.value = info.party;
@@ -132,6 +168,12 @@ function setupPayment(form) {
         updateHint();
     }
     bill.addEventListener('change', selectBill);
+    setupPaymentGap(form);
+    form.addEventListener('input', event => {
+        if (['amount','match','currency','date','target','provider'].includes(event.target.name)) {
+            form.querySelector('.payment-gap')?.remove();
+        }
+    });
     setupBillPicker(form, bill);
     party?.addEventListener('change', () => {
         if (bill.selectedOptions[0].dataset.party !== party.value) bill.value = 'none';

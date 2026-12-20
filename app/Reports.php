@@ -46,11 +46,13 @@ final class Reports
         if ($shared) {
             $expenses['Frais pris en charge par le groupe'] = -$shared;
         }
+        if ($project['receipt_adjustments']) $expenses['Écarts sur encaissements'] = $project['receipt_adjustments'];
+        if ($project['payment_adjustments']) $income['Écarts sur versements'] = $project['payment_adjustments'];
         $result = array_sum($income) - array_sum($expenses);
         $assets = [
             'Liquidités disponibles' => max(0, $project['cash']),
             'Créances ouvertes' => $project['expected'] - $project['applied'] + ($nets['receivables'] ?? 0),
-            'Versements non affectés' => $paid - ($billed - $open) + ($nets['prepaid'] ?? 0),
+            'Versements non affectés' => $paid + $project['payment_adjustments'] - ($billed - $open) + ($nets['prepaid'] ?? 0),
         ];
         if ($recoverable) {
             $assets['Avances à récupérer'] = $recoverable;
@@ -60,7 +62,7 @@ final class Reports
         }
         $liabilities = [
             'Factures à payer' => $open - ($nets['payables'] ?? 0),
-            'Encaissements non affectés' => $project['received'] - $project['applied'] - ($nets['unapplied'] ?? 0),
+            'Encaissements non affectés' => $project['received'] + $project['receipt_adjustments'] - $project['applied'] - ($nets['unapplied'] ?? 0),
             'Avances à rembourser' => $advanced,
         ];
         if ($project['budget']['liability']['direct']) {
@@ -94,7 +96,8 @@ final class Reports
                 ++$openings;
             }
             if ($end !== null && $entry['date'] > $end) continue;
-            $before = $start !== null && $entry['date'] < $start;
+            $before = $start !== null && ($entry['date'] < $start
+                || ($carry && $entry['key'][0] === 'o' && $entry['date'] === $start));
             if ($before && !$carry) continue;
             foreach ($entry['postings'] as $line) {
                 $d = $line['debit'];
@@ -171,6 +174,12 @@ final class Reports
         $numbers = $projects->pieceNumbers($id);
         if ($account === 'cash') {
             $title = 'Liquidités';
+            $opening = $project['opening'];
+            if (isset($opening['balances']['cash'])) {
+                $key = 'o' . $opening['id'];
+                $rows[] = [$opening['paid_on'], 'N° ' . $numbers[$key] . ' · Solde initial',
+                    $opening['balances']['cash'], $opening['id'], null, $key];
+            }
             foreach ($project['manual'] as $row) {
                 if ($row['debit'] === 'cash' || $row['credit'] === 'cash') {
                     $rows[] = [$row['paid_on'], 'N° ' . $numbers['j' . $row['id']] . ' · ' . $row['label'],
@@ -227,9 +236,15 @@ final class Reports
                     $label .= ' · non affecté';
                 }
                 $rows[] = [$payment['paid_on'], $label, -$payment['base_amount'], $payment['id'], $debtor ? 'receive' : 'spend'];
+                foreach (['discount_amount' => $debtor ? 'Réduction accordée' : 'Réduction obtenue',
+                    'exchange_difference' => 'Variation de change'] as $field => $caption) {
+                    if ($payment[$field]) $rows[] = [$payment['paid_on'], $caption . ' · n° ' . $numbers['m' . $payment['id']],
+                        -$payment[$field], $payment['id'], $debtor ? 'receive' : 'spend'];
+                }
             }
         }
-        usort($rows, static fn ($a, $b) => [$a[0], $a[2] < 0, $a[3]] <=> [$b[0], $b[2] < 0, $b[3]]);
+        $order = static fn ($row) => [$row[0], ($row[5][0] ?? '') !== 'o', $row[2] < 0, $row[3]];
+        usort($rows, static fn ($a, $b) => $order($a) <=> $order($b));
         return compact('title', 'info', 'rows', 'unassigned', 'archived');
     }
 }

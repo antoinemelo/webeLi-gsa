@@ -14,7 +14,11 @@ final class DocumentMail
         $number = $quote ? $doc : ($projects->pieceNumbers($id)['d' . $doc] ?? null);
         $price = $document['amount'];
         $currency = $document['currency'] ?? $project['base_currency'];
-        $open = $quote ? $price : $projects->matching($id, true)['bills'][$doc]['open'];
+        $bill = $quote ? [] : $projects->matching($id, true)['bills'][$doc];
+        $open = $bill['open'] ?? $price;
+        $discount = $bill['discount'] ?? 0;
+        $exchange = $bill['exchange'] ?? 0;
+        $paid = $price - $open - $discount - $exchange;
         $date = static fn ($day) => $day ? implode('.', array_reverse(explode('-', $day))) : '';
         $status = ['accepted'=>'Accepté', 'refused'=>'Refusé', 'pending'=>'En attente'];
         $data = [
@@ -23,12 +27,14 @@ final class DocumentMail
             'issuer' => $project['name'], 'contact' => $contact['name'], 'info' => $contact['public_info'],
             'caption' => $document['label'] !== '' ? $document['label'] : Projects::DEBTORS[$project['debtors']][1],
             'total' => tableAmount($price) . ' ' . $currency,
-            'paid' => $open < $price ? tableAmount($price - $open) . ' ' . $currency : '',
+            'paid' => $paid ? tableAmount($paid) . ' ' . $currency : '',
+            'discount' => $discount ? tableAmount($discount) . ' ' . $currency : '',
+            'exchange' => $exchange ? str_replace('−', '-', tableAmount($exchange)) . ' ' . $currency : '',
             'due' => $open < $price ? tableAmount($open) . ' ' . $currency : '',
             'note' => $quote ? $status[$document['status']] : ($document['due_on'] ? 'Échéance du ' . $date($document['due_on']) : ''),
         ];
         return [
-            'number' => $number, 'paid' => $price - $open,
+            'number' => $number, 'paid' => $paid, 'discount'=>$discount, 'exchange'=>$exchange,
             'recipient' => $projects->claimRecipient($id, $doc, $contact['id']),
             'filename' => ($quote ? 'devis-' : 'facture-') . ($number ?: $doc) . '.pdf',
             'data' => $data, 'pdf' => DocumentPdf::supported($data),
@@ -51,7 +57,9 @@ final class DocumentMail
         $text = $message . "\n\n" . $d['title'] . ' · ' . $d['date'] . "\n" . $d['issuer']
             . "\n\nDestinataire\n" . $d['contact'] . "\n" . $d['info'] . "\n\n" . $d['caption']
             . "\nTotal · " . $d['total'];
-        if ($d['paid'] !== '') $text .= "\nDéjà réglé · " . $d['paid'] . "\nReste à payer · " . $d['due'];
+        foreach (['paid'=>'Déjà réglé','discount'=>'Réduction accordée','exchange'=>'Variation de change','due'=>'Reste à payer'] as $key => $label) {
+            if ($d[$key] !== '') $text .= "\n$label · " . $d[$key];
+        }
         $text = trim($text . "\n" . $d['note']);
         $body = chunk_split(base64_encode(preg_replace('/\R/u', "\r\n", $text)));
         $headers = ['From' => 'GSA <' . $from . '>', 'MIME-Version' => '1.0'];

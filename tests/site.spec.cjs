@@ -194,8 +194,10 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await page.keyboard.press('Escape');
     await page.getByLabel('Montant',{exact:true}).fill('451');
     await button('Enregistrer la modification').click();
-    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(dialog.locator('.payment-gap')).toContainText('Excédent');
     await page.getByLabel('Montant',{exact:true}).fill('445');
+    await button('Enregistrer la modification').click();
+    await page.getByLabel('Oui, garder le solde').check();
     await button('Enregistrer la modification').click();
     await expect(dialog).toBeHidden();
     await expect(samReceipt).toHaveText("445");
@@ -371,6 +373,8 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await button('Aujourd’hui').click();
     await page.locator('[name=match]').selectOption('2');
     await button('Enregistrer la modification').click();
+    await page.getByLabel('Oui, garder le solde').check();
+    await button('Enregistrer la modification').click();
     await expect(page.locator('tfoot td')).toHaveText(["100", "1'700", "1'600", "100"]);
     await editSuppliers.click();
     await link('Factures de AUBERGE DU LAC').click();
@@ -388,6 +392,8 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await page.locator('.doc-line').first().click();
     await expect(page.locator('[name=date]')).not.toHaveValue('');
     await page.getByLabel('Montant').fill('120');
+    await button('Enregistrer la modification').click();
+    await page.getByLabel('Oui, garder le solde').check();
     await button('Enregistrer la modification').click();
     await actorsTab(page, 'Prestataires');
     await expect(page.locator('tbody td')).toHaveText(["120", "1'750", "1'630", "130"]);
@@ -407,6 +413,8 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await button('‹ Liste').click();
     await page.locator('.doc-line').first().click();
     await dialog.getByLabel('Montant',{exact:true}).fill('230');
+    await button('Enregistrer la modification').click();
+    await page.getByLabel('Oui, garder le solde').check();
     await button('Enregistrer la modification').click();
     await expect(dialog).toBeHidden();
     await expect(link('Encaissements de Lou')).toHaveText("430");
@@ -711,6 +719,8 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await page.getByLabel('Montant').fill('50');
     await page.getByLabel('Payé par').selectOption('1');
     await expect(page.locator('[name="shares[]"]')).toHaveCount(0);
+    await button('Enregistrer la dépense').click();
+    await page.getByLabel('Oui, garder le solde').check();
     await button('Enregistrer la dépense').click();
     await expect(page.locator('.cash h2')).toHaveText("575.-");
     await page.locator('.share-link').click();
@@ -1171,6 +1181,40 @@ test('plan comptable, regroupements, journal et extourne manuelle', async ({ pag
     await link('Bus').click();
     await expect(page.locator('.withdraw')).toContainText('Suppression impossible');
     await expect(page.locator('[name=action][value=delete-account]')).toHaveCount(0);
+    await page.goto(url + '?p=1&page=settings&report=plan&edit=1');
+    const chartText = page.locator('#accounts-source');
+    const upload = page.locator('[data-editor=accounts-source] input[type=file]');
+    const planFile = '1000 - Liquidité : 500\n2800 - Capital : 500';
+    await upload.setInputFiles({name:'plan.txt', mimeType:'text/plain', buffer:Buffer.from(planFile)});
+    await expect(chartText).toHaveValue(planFile);
+    await chartText.fill(planFile + '\n6010 - Bus : 20');
+    await button('Enregistrer le plan').click();
+    await expect(page.getByRole('alert')).toContainText('ligne 3');
+    await chartText.fill(planFile.replace('Capital : 500','Capital : 499.99'));
+    await button('Enregistrer le plan').click();
+    await expect(page.getByRole('alert')).toContainText('0.01 CHF au crédit');
+    await chartText.fill(planFile);
+    await button('Enregistrer le plan').click();
+    await expect(account('Liquidité').locator('.initial-amount')).toHaveText('500 D');
+    await expect(account('Capital').locator('.initial-amount')).toHaveText('500 C');
+    const piece = page.locator('.opening-summary a');
+    const reference = await piece.textContent();
+    await page.setViewportSize({width:320,height:760});
+    await check('plan-initial-320');
+    await page.setViewportSize({width:1280,height:850});
+    await check('plan-initial-desktop');
+    await piece.click();
+    await expect(page.locator('#opening')).toContainText('Soldes initiaux');
+    await expect(page.locator('#opening')).toContainText('2800 · Capital');
+    await page.goto(url + '?p=1&page=settings&report=plan&edit=1');
+    const originalPlan = await chartText.inputValue();
+    expect(originalPlan).toContain(planFile.split('\n')[0]);
+    await chartText.fill(originalPlan.replaceAll(': 500', ': 600'));
+    await button('Enregistrer le plan').click();
+    await expect(piece).toHaveText(reference);
+    await expect(account('Capital').locator('.initial-amount')).toHaveText('600 C');
+    await page.goto(url + '?p=1&page=ops');
+    await expect(page.locator('.doc-line').filter({hasText:'Soldes initiaux'})).toHaveCount(1);
     expect(errors).toEqual([]);
     expect(readFileSync(join(directory,'server-' + port + '.log'),'utf8')).not.toMatch(/PHP (?:Warning|Notice|Fatal error|Parse error)/);
   } finally {
@@ -1228,6 +1272,8 @@ test('encaissements sur une liste filtrée, pagination et défilement', async ({
     await expect(page.locator('#debtor-form [name=match]')).toHaveValue('37');
     await page.getByLabel('Montant',{exact:true}).fill('90');
     await button('Enregistrer la modification').click();
+    await page.getByLabel('Oui, garder le solde').check();
+    await button('Enregistrer la modification').click();
     await expect(source).toHaveText("90");
     await expect(page.locator('tfoot td')).toHaveText(["4'190","6'300","2'110","0"]);
     await expect(page.getByRole('searchbox')).toHaveValue('equipe');
@@ -1257,6 +1303,8 @@ test('encaissements sur une liste filtrée, pagination et défilement', async ({
     await receive.click();
     await page.locator('select[name=match]').selectOption('37');
     await page.getByLabel('Montant',{exact:true}).fill('20');
+    await button('Enregistrer l’encaissement').click();
+    await page.getByLabel('Oui, garder le solde').check();
     await button('Enregistrer l’encaissement').click();
     await expect(receive).toHaveText("40");
     await expect(page.getByRole('searchbox')).toHaveValue('equipe');
@@ -1942,6 +1990,8 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await page.locator('#bill-match').selectOption('11');
     await page.getByLabel('Montant',{exact:true}).fill('120');
     await button('Enregistrer l’encaissement').click();
+    await page.getByLabel('Oui, garder le solde').check();
+    await button('Enregistrer l’encaissement').click();
     await goto('documents&report=budget');
     await expect(page.locator('.budget tfoot td')).toHaveText(["120","0","5'000","4'880","0","143","500","500"]);
     await link('Collecté pour 3000 · Séjours').click();
@@ -2250,6 +2300,8 @@ test('versions du budget, exercice et consultation des pièces depuis un extrait
     await link('Modifier').click();
     await field('Montant').fill('40');
     await button('Enregistrer la modification').click();
+    await page.getByLabel('Oui, garder le solde').check();
+    await button('Enregistrer la modification').click();
     await expect(page).toHaveURL(/report=statement&account=d1/);
     await expect(page.locator('.statement tfoot td')).toHaveText("140");
     await report('statement&account=c1');
@@ -2260,6 +2312,8 @@ test('versions du budget, exercice et consultation des pièces depuis un extrait
     await expect(page.locator('#paper-title')).toContainText('Versement n°');
     await link('Modifier').click();
     await field('Montant').fill('35');
+    await button('Enregistrer la modification').click();
+    await page.getByLabel('Oui, garder le solde').check();
     await button('Enregistrer la modification').click();
     await expect(page.locator('.statement tfoot td')).toHaveText("65");
     execFileSync('php',['-r',[
@@ -2975,5 +3029,70 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
   } finally {
     await page.close();
     try { run('stop'); } finally { rmSync(directory,{force:true,recursive:true}); }
+  }
+});
+
+test('règlement des écarts de facture sur mobile et ordinateur', async ({page}, info) => {
+  test.setTimeout(90000);
+  page.setDefaultTimeout(8000);
+  const directory = mkdtempSync(join(tmpdir(), 'gsa-reglement-'));
+  const cwd = join(__dirname, '..');
+  const env = {...process.env, MSA_PORT:'18144', MSA_STORAGE_DIR:directory, MSA_MAIL_TEST:'1'};
+  const run = command => execFileSync(join(cwd, 'server', command + '.sh'), {env, encoding:'utf8'});
+  const url = 'http://127.0.0.1:18144/';
+  const button = name => page.getByRole('button', {name, exact:true});
+  const goto = route => page.goto(url + '?p=1&page=' + route);
+  try {
+    const code = run('start').match(/[a-f0-9]{24}/)[0];
+    await page.setViewportSize({width:320, height:760});
+    await page.goto(url);
+    await page.getByLabel('Code d’activation').fill(code);
+    await page.getByLabel('Adresse courriel').fill('admin@example.invalid');
+    await page.getByLabel('Mot de passe').fill('Test!123');
+    await button('Créer mon compte administrateur').click();
+    await expect(page.getByRole('heading',{name:'Mes projets'})).toBeVisible();
+    execFileSync('php',['-r',`
+      require 'bootstrap.php'; require 'app/Accounts.php'; require 'app/Projects.php'; require 'app/Rates.php';
+      $p = (new Accounts($storage))->projects(1);
+      $p->createProject('Test', '100');
+      $p->saveParticipant(1, 0, 'Lou', 'lou@example.invalid');
+      $p->addBudgetItem(1, 'Repas', '120');
+      $p->addBudgetItem(1, 'Rabais', '', accountNumber:'6900');
+      $p->saveProvider(1, 0, 'Café', '100', 1);
+    `],{cwd,env});
+    const panel = page.locator('.payment-gap');
+    await goto('spend&provider=1');
+    await page.locator('#bill-match').selectOption('1');
+    await page.locator('#payment [name=amount]').fill('90');
+    await page.locator('#payment [name=label]').fill('Dîner');
+    await button('Enregistrer la dépense').click();
+    await expect(panel).toContainText('Reste à régler · 10 CHF');
+    await panel.getByLabel('Non, solder la facture').check();
+    await panel.locator('[name=reduction][value=yes]').check();
+    await panel.locator('[name=discount]').fill('8');
+    await panel.getByLabel('Compte de réduction').selectOption('2');
+    await expect(panel.locator('output')).toContainText('gain de 2.00 CHF');
+    await panel.screenshot({path:info.outputPath('reglement.png')});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await button('Enregistrer la dépense').click();
+    await expect(panel).toHaveCount(0);
+    await goto('invoice&provider=1&doc=1&print=1');
+    await expect(page.locator('.paper')).toContainText('Réduction obtenue');
+    await expect(page.locator('.paper')).toContainText('Variation de change');
+    await page.setViewportSize({width:1280, height:850});
+    await goto('receive&target=1');
+    await page.locator('#bill-match').selectOption('1');
+    await page.locator('#payment [name=amount]').fill('95');
+    await button('Enregistrer l’encaissement').click();
+    await panel.getByLabel('Non, solder la facture').check();
+    await panel.locator('[name=reduction][value=no]').check();
+    await expect(panel.locator('output')).toContainText('perte de 5.00 CHF');
+    await button('Enregistrer l’encaissement').click();
+    await expect(panel).toHaveCount(0);
+    await goto('claim&person=1&doc=1&print=1');
+    await expect(page.locator('.paper')).toContainText('Variation de change');
+    await expect(page.locator('.paper')).not.toContainText('Réduction accordée');
+  } finally {
+    try {run('stop')} finally {rmSync(directory, {force:true,recursive:true})}
   }
 });

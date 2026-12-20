@@ -46,10 +46,11 @@ final class DocumentPdf
         $pdf->block($data, 'ÉMETTEUR', $data['issuer']);
         $pdf->block($data, 'DESTINATAIRE', trim($data['contact'] . "\n" . $data['info']));
         $pdf->block($data, 'LIBELLÉ', $data['caption']);
-        if ($pdf->y < 235) $pdf->page($data);
+        if ($pdf->y < 323) $pdf->page($data);
         $pdf->draw('0.88 0.97 0.95 rg 48 ' . ($pdf->y - 16) . ' 499 44 re f');
-        foreach (['total'=>'Total', 'paid'=>'Déjà réglé', 'due'=>'Reste à payer'] as $key => $label) {
-            if ($data[$key] === '') continue;
+        foreach (['total'=>'Total', 'paid'=>'Déjà réglé', 'discount'=>'Réduction accordée',
+            'exchange'=>'Variation de change', 'due'=>'Reste à payer'] as $key => $label) {
+            if (($data[$key] ?? '') === '') continue;
             $pdf->text(62, $pdf->y, $label, 14, true, self::TEAL);
             $pdf->text(349, $pdf->y, $data[$key], 14, true, self::TEAL);
             $pdf->y -= 44;

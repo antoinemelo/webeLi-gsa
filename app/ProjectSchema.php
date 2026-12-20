@@ -194,6 +194,38 @@ final class ProjectSchema
                     ALTER TABLE invoices ADD COLUMN published_on TEXT;
                     ALTER TABLE invoices ADD COLUMN rate_valid_on TEXT;");
             }
+            if (!$db->query("SELECT 1 FROM pragma_table_info('movements') WHERE name = 'discount_amount'")->fetchColumn()) {
+                // Le montant encaissé ou versé reste intact. Seul le lettrage inclut les écarts.
+                $db->exec("ALTER TABLE movements ADD COLUMN discount_amount INTEGER NOT NULL DEFAULT 0 CHECK(discount_amount BETWEEN 0 AND 9999999999);
+                    ALTER TABLE movements ADD COLUMN discount_item INTEGER REFERENCES budget(id);
+                    ALTER TABLE movements ADD COLUMN exchange_difference INTEGER NOT NULL DEFAULT 0;
+                    ALTER TABLE movements ADD COLUMN settled_amount INTEGER GENERATED ALWAYS AS (base_amount + discount_amount + exchange_difference) VIRTUAL;
+                    DROP VIEW debtor_balances;
+                    CREATE VIEW debtor_balances AS SELECT c.id, c.project_id, c.name, c.archived,
+                        COALESCE((SELECT SUM(amount) FROM debtor_documents WHERE participant_id=c.id AND kind <> 'quote'),0) AS fee,
+                        COALESCE((SELECT SUM(base_amount) FROM movements WHERE project_id=c.project_id AND participant_id=c.id),0) AS received,
+                        COALESCE((SELECT SUM(settled_amount) FROM movements WHERE project_id=c.project_id AND participant_id=c.id AND unassigned=0),0) AS applied
+                        FROM participants c;");
+            }
+            if (!$db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_openings'")->fetchColumn()) {
+                $db->exec("CREATE TABLE project_openings (
+                    id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL UNIQUE REFERENCES projects(id),
+                    paid_on TEXT NOT NULL, actor INTEGER NOT NULL REFERENCES users(id)
+                );
+                CREATE TABLE opening_balances (
+                    project_id INTEGER NOT NULL REFERENCES project_openings(project_id),
+                    account_key TEXT NOT NULL, balance INTEGER NOT NULL CHECK(balance <> 0 AND balance BETWEEN -9999999999 AND 9999999999),
+                    PRIMARY KEY(project_id, account_key)
+                );
+                CREATE TRIGGER number_project_openings AFTER INSERT ON project_openings BEGIN
+                    INSERT INTO journal_numbers(project_id,entry_key,number)
+                    SELECT NEW.project_id, 'o' || NEW.id, COALESCE(MAX(number),99999) + 1
+                    FROM journal_numbers WHERE project_id = NEW.project_id;
+                END;
+                CREATE TRIGGER lock_opening_currency BEFORE UPDATE OF base_currency ON projects
+                    WHEN NEW.base_currency <> OLD.base_currency AND EXISTS (SELECT 1 FROM opening_balances WHERE project_id = OLD.id)
+                    BEGIN SELECT RAISE(ABORT, 'Devise de base verrouillée'); END;");
+            }
             // Les parts et les soldes restent toujours dans la devise de base.
             $db->exec("CREATE TABLE IF NOT EXISTS shared_exchange (
                 project_id INTEGER NOT NULL, expense_id INTEGER PRIMARY KEY,
@@ -222,8 +254,10 @@ final class ProjectSchema
         return (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'budget_automatic_source'
             AND EXISTS (SELECT 1 FROM pragma_table_info('shared_expenses') WHERE name = 'cancellation')
             AND EXISTS (SELECT 1 FROM pragma_table_info('share_members') WHERE name = 'participates')
+            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='opening_balances')
             AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='shared_exchange')
             AND EXISTS (SELECT 1 FROM pragma_table_info('invoices') WHERE name = 'currency')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('movements') WHERE name = 'discount_amount')
             AND EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'project_access' AND sql LIKE '%viewer%')
             AND EXISTS (SELECT 1 FROM pragma_table_info('quotes') WHERE name = 'received_on')
             AND EXISTS (SELECT 1 FROM pragma_table_info('budget_amounts') WHERE name = 'created_on')

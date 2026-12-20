@@ -4,6 +4,8 @@ declare(strict_types=1);
 $url = $base . 'settings';
 $chart = Chart::accounts($project);
 $editingChart = $canManage && ($editing || ($error && input('action') === 'chart'));
+$opening = $project['opening'];
+$balances = $opening['balances'];
 $groups = Chart::groups($project['groups_text'], $project['codes']);
 ?>
 <div class="balance-heading">
@@ -23,11 +25,19 @@ $groups = Chart::groups($project['groups_text'], $project['codes']);
     <div>
         <label>Comptes
             <textarea id="accounts-source" class="source-text" name="chart" spellcheck="false" rows="9"
-                placeholder="1000 - Caisse&#10;6000 - Logement"><?= h($submitted ? input('chart') : Chart::text($chart)) ?></textarea>
+                placeholder="1000 - Liquidité : 500&#10;2800 - Capital : 500&#10;6000 - Logement"><?= h($submitted ? input('chart') : Chart::text($chart, $balances)) ?></textarea>
         </label>
         <div class="file-tools" data-editor="accounts-source" data-file="plan_comptable"></div>
-        <small>Une ligne par compte, par exemple <b>6000 - Logement</b>. Ajoutez un numéro devant le tiret d’un poste existant. Retirez seulement le numéro pour l’effacer. Les lignes omises restent inchangées.</small>
-        <small>Le début du numéro détermine le type des nouveaux comptes. Ils sont créés sans budget. « Caisse » suit les liquidités du projet.</small>
+        <small>Une ligne par compte. Le numéro détermine le type des nouveaux comptes. Les lignes omises restent inchangées.</small>
+    </div>
+    <div class="opening-help">
+        <strong>Soldes initiaux · <?= h($currency) ?></strong>
+        <small>Dans le même fichier, indiquez le montant après le nom du compte.</small>
+        <code>1000 - Liquidité : 500<br>2800 - Capital : 500</code>
+        <small>Uniquement pour les comptes d’actif et de passif. Un montant positif débite un actif ou crédite un passif. Un montant négatif inverse le sens. Les deux totaux doivent être égaux.</small>
+        <small>Sans montant, le solde existant est conservé. Utilisez <b>: 0</b> pour l’effacer.</small>
+        <label>Date d’ouverture<input type="date" name="opening_date" max="<?= $today ?>"
+            value="<?= h($submitted ? input('opening_date') : ($opening['paid_on'] ?? min($today, $project['fiscal_start']))) ?>"></label>
     </div>
     <details class="chart-reference">
         <summary>Numéroter les comptes automatiques</summary>
@@ -67,21 +77,26 @@ $groups = Chart::groups($project['groups_text'], $project['codes']);
             <?php endforeach; ?>
         </dl>
     <?php endif; ?>
-    <table class="balance chart-table" aria-labelledby="report-title">
-        <thead><tr><th>N°</th><th>Compte</th><th>Type</th></tr></thead>
+    <?php if ($balances): ?>
+        <small class="opening-summary">Soldes initiaux au <?= dayLabel($opening['paid_on']) ?> · <?= h($currency) ?> ·
+            <a href="<?= $base ?>documents&amp;report=journal&amp;start=<?= $opening['paid_on'] ?>&amp;end=<?= $opening['paid_on'] ?>#opening">Écriture n° <?= $projects->pieceNumbers($projectId)['o' . $opening['id']] ?></a>
+        </small>
+    <?php endif; ?>
+    <table class="balance chart-table<?= $balances ? ' with-opening' : '' ?>" aria-labelledby="report-title">
+        <thead><tr><th>N°</th><th>Compte</th><?php if ($balances): ?><th class="initial-amount">Solde initial</th><?php endif; ?><th>Type</th></tr></thead>
         <tbody>
         <?php foreach ($chart as $key => $account): ?>
-            <tr><th scope="row"><?= h($account['code'] ?: '—') ?></th>
+            <tr<?= isset($balances[$key]) ? ' class="has-initial"' : '' ?>><th scope="row"><?= h($account['code'] ?: '—') ?></th>
                 <td>
                     <?php if ($canManage && $account['item']): ?>
                         <a href="<?= $base ?>budget-item&amp;from=plan&amp;target=<?= $account['item'] ?>"><?= h($account['name']) ?></a>
                     <?php else: ?><?= h($account['name']) ?><?php endif; ?>
-                    <?php if (!$account['item']): ?><small>Automatique</small><?php endif; ?>
-                    <?php if ($account['item'] && is_string($key)):
-                        $sourceName = Budget::sourceLabel($key, $project['debtors']);
+                    <?php if (is_string($key)):
+                        $sourceName = $account['item'] ? Budget::sourceLabel($key, $project['debtors']) : $account['name'];
                     ?>
-                        <small><?= $sourceName === $account['name'] ? 'Automatique' : h($sourceName) . ' · automatique' ?></small>
-                    <?php elseif ($canManage && $account['type'] && in_array($key, Budget::sources($account['family']), true)):
+                        <abbr class="chart-auto" title="Automatique · <?= h($sourceName) ?>"><?= $sourceName === $account['name'] ? 'Auto' : h($sourceName) ?></abbr>
+                    <?php endif; ?>
+                    <?php if (!$account['item'] && $canManage && $account['type'] && in_array($key, Budget::sources($account['family']), true)):
                         $assign = $base . 'budget-item&amp;from=plan&amp;source=' . $key;
                     ?>
                         <details class="assign-account">
@@ -95,6 +110,11 @@ $groups = Chart::groups($project['groups_text'], $project['codes']);
                         </details>
                     <?php endif; ?>
                 </td>
+                <?php if ($balances): ?>
+                    <td class="initial-amount"><?php if (isset($balances[$key])): ?>
+                        <?= tableAmount(abs($balances[$key])) ?> <abbr title="<?= $balances[$key] > 0 ? 'Débit' : 'Crédit' ?>"><?= $balances[$key] > 0 ? 'D' : 'C' ?></abbr>
+                    <?php endif; ?></td>
+                <?php endif; ?>
                 <td><?= h(Budget::typeLabel($project['budget_types'], $account['type'])) ?></td>
             </tr>
         <?php endforeach; ?>

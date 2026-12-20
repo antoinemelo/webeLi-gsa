@@ -203,7 +203,7 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
 <?php if (!$readOnly && !$archived): ?>
     <small class="budget-hint"><?= $editing ? 'Touchez un montant pour choisir le document à corriger ou un crayon pour modifier le nom.'
         : 'Sélectionner Dû ou Échu pour un ' . ($dues ? 'encaissement' : 'versement') . ', ' . $invoiceHeading . ' pour une facture.' ?></small>
-    <?php if (($free = $sum($paymentKey) - $sum('applied')) > 0): ?>
+    <?php if (($free = $sum($paymentKey) + $sum('adjustment') - $sum('applied')) > 0): ?>
         <small><a href="<?= $base ?>ops&amp;kind=<?= $dues ? 'receipt' : 'payment' ?>&amp;edit=1"><?= wholeUnits($free) ?> non affectés · Affecter un paiement ›</a></small>
     <?php endif; ?>
 <?php endif; ?>

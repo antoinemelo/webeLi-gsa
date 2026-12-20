@@ -89,12 +89,15 @@ trait ProjectLedger
         $row = $this->query('SELECT id, source FROM budget WHERE project_id = ? AND id = ?', [$id, $item])->fetch();
         if ($row) {
             $key = Chart::key($row);
+            if ($this->query('SELECT 1 FROM opening_balances WHERE project_id = ? AND account_key = ?', [$id, $key])->fetchColumn()) {
+                return 'un solde initial';
+            }
             if ($this->query('SELECT 1 FROM manual_entries WHERE project_id = ? AND (debit = ? OR credit = ?)', [$id, $key, $key])->fetchColumn()) {
                 return 'une écriture manuelle';
             }
         }
         $link = $this->query("SELECT CASE
-            WHEN EXISTS (SELECT 1 FROM movements WHERE project_id = :project AND (budget_id = :item OR income_budget_id = :item)) THEN 'movement'
+            WHEN EXISTS (SELECT 1 FROM movements WHERE project_id = :project AND (budget_id = :item OR income_budget_id = :item OR discount_item = :item)) THEN 'movement'
             WHEN EXISTS (SELECT 1 FROM providers WHERE project_id = :project AND budget_id = :item) THEN 'provider'
             WHEN EXISTS (SELECT 1 FROM quotes WHERE project_id = :project AND budget_id = :item) THEN 'quote'
             WHEN EXISTS (SELECT 1 FROM debtor_documents WHERE project_id = :project AND income_budget_id = :item) THEN 'issued'
@@ -140,9 +143,10 @@ trait ProjectLedger
     {
         $rows = $this->query("SELECT p.id, p.project_id, p.name, p.archived, p.budget_id, p.public_info,
                 b.name AS category, COALESCE(m.paid, 0) AS paid,
-                COALESCE(m.applied, 0) AS applied, COALESCE(q.quoted, 0) AS quoted
+                COALESCE(m.applied, 0) AS applied, COALESCE(m.adjustment,0) AS adjustment, COALESCE(q.quoted, 0) AS quoted
             FROM providers p JOIN budget b ON b.id = p.budget_id
-            LEFT JOIN (SELECT provider_id, SUM(base_amount) AS paid, SUM(CASE WHEN unassigned = 0 THEN base_amount ELSE 0 END) AS applied FROM movements
+            LEFT JOIN (SELECT provider_id, SUM(base_amount) AS paid, SUM(settled_amount - base_amount) AS adjustment,
+                SUM(CASE WHEN unassigned = 0 THEN settled_amount ELSE 0 END) AS applied FROM movements
                 WHERE project_id = ? AND provider_id IS NOT NULL GROUP BY provider_id) m ON m.provider_id = p.id
             LEFT JOIN (SELECT provider_id, SUM(COALESCE(base_amount, amount)) AS quoted FROM quotes
                 WHERE project_id = ? AND status = 'accepted' GROUP BY provider_id) q ON q.provider_id = p.id

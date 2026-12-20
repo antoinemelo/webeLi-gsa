@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 $income = $page === 'receive';
-$submitted = $error || !empty($rateRefreshed);
+$submitted = $error || !empty($rateRefreshed) || isset($paymentGap);
 $switchOrigin = $fromOps ? '&amp;from=ops' : match ($origin) {
     'overview' => '&amp;from=overview',
     'debitors' => '&amp;from=debitors&amp;person=' . ($receivedFor ?: $personId),
@@ -192,6 +192,50 @@ if (!$flow && !$document && !$submitted && !empty($party['due']) && !$party['arc
             <?php if (!empty($document['parts'])): ?>
                 <small>Répartition conservée entre <?= h(implode(', ', array_intersect_key($members, $document['parts']))) ?>.</small>
             <?php endif; ?>
+        <?php endif; ?>
+        <?php if (isset($paymentGap)):
+            $delta = $paymentGap->due - $paymentGap->paid;
+            $retry = input('balance_snapshot') === $paymentGap->snapshot;
+            $previousDiscount = $document['discount_amount'] ?? 0;
+            $discount = $retry ? input('discount') : ($previousDiscount ? units($previousDiscount, true) : '');
+            $discountAccount = $retry ? input('discount_account') : ($previousDiscount
+                ? ($document['discount_item'] ?? ($income ? 'discount_granted' : 'discount_received')) : '');
+        ?>
+            <section class="payment-gap" tabindex="-1" aria-label="Écart de règlement" data-gap="<?= $delta ?>" data-base="<?= h($currency) ?>">
+                <input type="hidden" name="balance_snapshot" value="<?= h($paymentGap->snapshot) ?>">
+                <strong><?= $delta > 0 ? 'Reste à régler' : 'Excédent' ?> · <?= tableAmount(abs($delta)) ?> <?= h($currency) ?></strong>
+                <small>Solde avant paiement · <?= tableAmount($paymentGap->due) ?> <?= h($currency) ?><br>
+                    <?= $income ? 'Encaissé' : 'Versé' ?> · <?= tableAmount($paymentGap->paid) ?> <?= h($currency) ?></small>
+                <?php if ($paymentGap->getMessage()): ?><p class="gap-warning"><?= h($paymentGap->getMessage()) ?></p><?php endif; ?>
+                <?php if ($delta > 0): ?>
+                    <fieldset>
+                        <legend>S’agit-il d’un paiement partiel ?</legend>
+                        <div class="choices">
+                            <label><input type="radio" name="partial" value="yes" required>Oui, garder le solde</label>
+                            <label><input type="radio" name="partial" value="no" <?= $retry && input('partial') === 'no' ? 'checked' : '' ?>>Non, solder la facture</label>
+                        </div>
+                    </fieldset>
+                <?php else: ?>
+                    <label class="deposit"><input type="checkbox" name="partial" value="no" required <?= $retry ? 'checked' : '' ?>>Solder la facture malgré l’excédent</label>
+                <?php endif; ?>
+                <fieldset class="reduction-choice">
+                    <legend><?= $income ? 'Une réduction a-t-elle été accordée ?' : 'Une réduction a-t-elle été obtenue ?' ?></legend>
+                    <div class="choices">
+                        <label><input type="radio" name="reduction" value="yes" <?= ($retry ? input('reduction') === 'yes' : $previousDiscount) ? 'checked' : '' ?>>Oui</label>
+                        <label><input type="radio" name="reduction" value="no" <?= $retry && input('reduction') === 'no' ? 'checked' : '' ?>>Non</label>
+                    </div>
+                </fieldset>
+                <div class="reduction-fields">
+                    <label>Montant de la réduction (<?= h($currency) ?>)<input inputmode="decimal" name="discount" value="<?= h($discount) ?>" placeholder="0.00"></label>
+                    <label>Compte de réduction<select name="discount_account">
+                        <option value="">Choisir le compte</option>
+                        <?php foreach (Projects::discountAccounts($project, $income) as $key => $name): ?>
+                            <option value="<?= h((string) $key) ?>" <?= (string) $discountAccount === (string) $key ? 'selected' : '' ?>><?= h($name) ?></option>
+                        <?php endforeach; ?>
+                    </select></label>
+                </div>
+                <output aria-live="polite">Le solde après réduction sera affecté au compte « Variation de change ».</output>
+            </section>
         <?php endif; ?>
         <button type="submit"><?= $document ? 'Enregistrer la modification' : ($flow ? 'Enregistrer le mouvement' : ($income ? 'Enregistrer l’encaissement' : 'Enregistrer la dépense')) ?></button>
     </form>

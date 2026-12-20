@@ -209,7 +209,9 @@ $account = is_string($_GET['account'] ?? null) ? $_GET['account'] : 'cash';
                             . '&from=statement&account=' . $account : null;
                         $editable = $canManage && $editing && empty($statement['archived']);
                         if ($detail) $detail .= $editable ? '&edit=1&return=edit' : '&print=1';
-                        if ($editable && isset($line[5])) {
+                        if ($editable && ($line[5][0] ?? '') === 'o') {
+                            $detail = '?p=' . $projectId . '&page=settings&report=plan&edit=1#accounts-source';
+                        } elseif ($editable && isset($line[5])) {
                             $detail = '?p=' . $projectId . '&page=documents&report=journal&from=statement&edit=1&entry=' . $line[5]
                                 . ($date ? '&start=' . $date . '&end=' . $date : '&undated=1') . '#correction';
                         } ?>

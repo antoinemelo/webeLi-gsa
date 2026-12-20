@@ -290,6 +290,7 @@ final class Projects
     {
         $project = $this->query("SELECT p.*, a.role,
             (EXISTS(SELECT 1 FROM movements WHERE project_id = p.id) OR EXISTS(SELECT 1 FROM manual_entries WHERE project_id = p.id)
+              OR EXISTS(SELECT 1 FROM opening_balances WHERE project_id = p.id)
               OR EXISTS(SELECT 1 FROM shared_expenses WHERE project_id = p.id AND cancellation<>'cancelled')
               OR EXISTS(SELECT 1 FROM shared_refunds WHERE project_id = p.id)) AS locked FROM projects p
             JOIN project_users a ON a.project_id = p.id WHERE p.id = ? AND a.user_id = ?", [$id, $this->owner])->fetch();
@@ -409,10 +410,11 @@ final class Projects
         // Totals always cover the whole project, independently of the movement search.
         // Group receipts once. The invoice pass below already computes the amount billed per person.
         $people = $this->query('SELECT c.id, c.project_id, c.name, c.archived, c.public_info,
-                COALESCE(m.received, 0) AS received, COALESCE(m.applied, 0) AS applied, m.single_receipt
+                COALESCE(m.received, 0) AS received, COALESCE(m.applied, 0) AS applied, COALESCE(m.adjustment,0) AS adjustment, m.single_receipt
             FROM participants c LEFT JOIN (
                 SELECT participant_id, SUM(base_amount) AS received,
-                    SUM(CASE WHEN unassigned = 0 THEN base_amount ELSE 0 END) AS applied,
+                    SUM(CASE WHEN unassigned = 0 THEN settled_amount ELSE 0 END) AS applied,
+                    SUM(settled_amount - base_amount) AS adjustment,
                     CASE WHEN COUNT(*) = 1 THEN MIN(id) END AS single_receipt
                 FROM movements WHERE project_id = ? AND participant_id IS NOT NULL GROUP BY participant_id
             ) m ON m.participant_id = c.id
@@ -441,29 +443,36 @@ final class Projects
         $received = array_sum(array_column($people, 'received'));
         $expected = array_sum(array_column($active, 'fee'));
         $applied = array_sum(array_column($active, 'applied'));
+        $receiptAdjustments = array_sum(array_column($active, 'adjustment'));
         $providers = $this->providers($id);
+        $paymentAdjustments = array_sum(array_column($providers, 'adjustment'));
         $manual = $this->query('SELECT * FROM manual_entries WHERE project_id = ? ORDER BY id', [$id])->fetchAll();
         [$nets, $cashFlows] = Budget::manualBalances($manual);
+        $opening = $this->openingEntry($id);
+        foreach ($opening['balances'] as $key => $balance) {
+            $nets[$key] = ($nets[$key] ?? 0) + $balance;
+        }
         $open = array_sum(array_column($providers, 'due'));
         $matched = array_sum(array_column($providers, 'total')) - $open;
         $balances = [
             'receivables' => $expected - $applied + ($nets['receivables'] ?? 0),
             'payables' => $open - ($nets['payables'] ?? 0),
             'received' => $received,
-            'prepaid' => array_sum(array_column($providers, 'paid')) - $matched + ($nets['prepaid'] ?? 0),
-            'unapplied' => $received - $applied - ($nets['unapplied'] ?? 0),
+            'prepaid' => array_sum(array_column($providers, 'paid')) + $paymentAdjustments - $matched + ($nets['prepaid'] ?? 0),
+            'unapplied' => $received + $receiptAdjustments - $applied - ($nets['unapplied'] ?? 0),
         ];
         [$budget, $cash] = Budget::totals($items, $received + $sharing['cash_adjustment'] + ($nets['cash'] ?? 0),
             $balances, $nets, $cashFlows);
         return $project + [
             'versions' => $versions, 'version' => $version,
-            'manual' => $manual, 'manual_net' => $nets,
+            'manual' => $manual, 'manual_net' => $nets, 'opening' => $opening,
             'codes' => $codes, 'groups_text' => (string) $this->query('SELECT group_text FROM project_charts WHERE project_id = ?', [$id])->fetchColumn(),
             'layouts' => array_column($this->query('SELECT * FROM report_layouts WHERE project_id = ?', [$id])->fetchAll(), null, 'report'),
             'sharing' => $sharing, 'cash' => $cash, 'budget' => $budget, 'budget_types' => $this->budgetTypes($id),
             'people' => $people, 'items' => $items, 'providers' => $providers,
             'active_count' => count($active),
             'expected' => $expected, 'received' => $received, 'applied' => $applied,
+            'receipt_adjustments' => $receiptAdjustments, 'payment_adjustments' => $paymentAdjustments,
             'planned' => $budget['expense']['planned'], 'spent' => $budget['expense']['actual'],
             'quoted' => array_sum(array_column($items, 'quoted')), 'reserved' => array_sum(array_column($items, 'reserved')),
         ];
@@ -515,6 +524,7 @@ final class Projects
         $args[] = $size ? $size + 1 : -1;
         $args[] = ($page - 1) * $size;
         $rows = $this->query('SELECT m.id, m.label, m.participant_id, m.provider_id, m.budget_id, m.income_budget_id, m.paid_on, m.base_amount, m.amount,
+                m.discount_amount, m.discount_item, m.exchange_difference, m.settled_amount,
                 m.currency, m.rate_numerator, m.rate_denominator, m.published_on, m.rate_valid_on, p.name AS participant, n.number AS piece_number,
                 b.name AS category, b.kind AS budget_kind, m.reversal, COALESCE(u.name, \'Administration\') AS author, v.name AS provider, m.deposit, m.payer_id, m.unassigned
             FROM movements m JOIN projects project ON project.id = m.project_id
@@ -609,7 +619,8 @@ final class Projects
 
     public function record(int $id, string $action, int $target, string $amount, string $date,
         string $currency, string $label, string $requestId, ?int $provider = null, bool $deposit = false,
-        string $match = 'none', int $payer = 0, array $shares = [], int $edit = 0, ?int $incomeItem = null, bool $reversal = false): ?string
+        string $match = 'none', int $payer = 0, array $shares = [], int $edit = 0, ?int $incomeItem = null, bool $reversal = false,
+        ?array $resolution = null): ?string
     {
         self::checkRequest($requestId);
         $income = $action === 'receive';
@@ -638,7 +649,7 @@ final class Projects
         $label = $income && trim($label) === '' ? 'Participation' : trim($label);
         self::checkLabel($label);
         $sameParty = $original && ($income ? $target === $original['participant_id'] : $provider === $original['provider_id']);
-        $previous = $sameParty && !$original['unassigned'] ? $original['base_amount'] : 0;
+        $previous = $sameParty && !$original['unassigned'] ? $original['settled_amount'] : 0;
         $rate = null;
         if ($currency !== $base) {
             if ($sameRate) {
@@ -659,7 +670,7 @@ final class Projects
             throw new DomainException('Le mouvement doit représenter au moins un centime.');
         }
         $this->updateLedger($id, function () use ($id, $base, $sameRate, $currency, $original, $edit, $income, $provider,
-            $target, $action, $cents, $converted, $date, $requestId, $label, $rate, $deposit, $match, $previous, $payer, $shares, $incomeItem, $reversal) {
+            $target, $action, $cents, $converted, $date, $requestId, $label, $rate, $deposit, $match, $previous, $payer, $shares, $incomeItem, $reversal, $resolution) {
             if (!$edit && $this->query('SELECT 1 FROM movements WHERE request_id = ?', [$requestId])->fetchColumn()) {
                 return;
             }
@@ -668,8 +679,10 @@ final class Projects
                 || ($edit && $original !== $this->movement($id, $edit))) {
                 throw new DomainException('Le projet a changé. Rechargez le formulaire.');
             }
-            $this->checkMatch($id, $income, $target, $provider, $match, $edit);
-            $this->checkTarget($id, $action, $target, $provider, ($match === 'none' ? 0 : $converted) - $previous, $incomeItem);
+            $selected = $this->checkMatch($id, $income, $target, $provider, $match, $edit);
+            [$discount, $discountItem, $difference] = $this->paymentAdjustment($id, $income, $selected, $converted, $original, $resolution);
+            $settled = $converted + $discount + $difference;
+            $this->checkTarget($id, $action, $target, $provider, ($match === 'none' ? 0 : $settled) - $previous, $incomeItem);
             $person = $income ? $target : null;
             $budget = $income ? null : $target;
             if (!$edit) {
@@ -688,9 +701,11 @@ final class Projects
                     $rate['numerator'] ?? null, $rate['denominator'] ?? null, $rate['published_on'] ?? null, $rate['valid_on'] ?? null, $id, $edit]);
             }
             $bill = (int) $match ?: null;
-            $this->query('UPDATE movements SET unassigned = ?, claim_id = ?, invoice_id = ?, income_budget_id = ?, reversal = ?
+            $this->query('UPDATE movements SET unassigned = ?, claim_id = ?, invoice_id = ?, income_budget_id = ?, reversal = ?,
+                discount_amount = ?, discount_item = ?, exchange_difference = ?
                 WHERE project_id = ? AND id = ?',
-                [(int) ($match === 'none'), $income ? $bill : null, $income ? null : $bill, $incomeItem ?: null, (int) $reversal, $id, $edit]);
+                [(int) ($match === 'none'), $income ? $bill : null, $income ? null : $bill, $incomeItem ?: null, (int) $reversal,
+                    $discount, $discountItem, $difference, $id, $edit]);
             if ($bill) {
                 $this->matching($id, $income);
             }

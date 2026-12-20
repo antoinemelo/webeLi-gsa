@@ -28,7 +28,13 @@ $post = array_column($project['items'], 'display_name', 'id')[$document['budget_
         <?php foreach ($links as $bill => $value): ?>
             <div><dt>Facture n° <?= $numbers[($income ? 'd' : 'f') . $bill] ?></dt><dd><?= units($value) ?> <?= h($currency) ?></dd></div>
         <?php endforeach; ?>
-        <?php if ($party && ($rest = $document['base_amount'] - array_sum($links))): ?>
+        <?php if ($document['discount_amount']): ?>
+            <div><dt><?= $income ? 'Réduction accordée' : 'Réduction obtenue' ?></dt><dd><?= tableAmount($document['discount_amount']) ?> <?= h($currency) ?></dd></div>
+        <?php endif; ?>
+        <?php if ($document['exchange_difference']): ?>
+            <div><dt>Variation de change</dt><dd><?= tableAmount($document['exchange_difference']) ?> <?= h($currency) ?></dd></div>
+        <?php endif; ?>
+        <?php if ($party && ($rest = $document['settled_amount'] - array_sum($links))): ?>
             <div><dt>Non affecté</dt><dd><?= units($rest) ?> <?= h($currency) ?></dd></div>
         <?php endif; ?>
     </dl>

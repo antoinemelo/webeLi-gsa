@@ -649,7 +649,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirectProject($projectId, 'settings');
         }
         if ($project && $action === 'chart' && $reportKey === 'plan') {
-            $projects->saveChart($projectId, input('chart'), input('groups'), (array) ($_POST['automatic'] ?? []), input('revision'));
+            $projects->saveChart($projectId, input('chart'), input('groups'), (array) ($_POST['automatic'] ?? []),
+                input('revision'), input('opening_date') ?: null);
             $_SESSION['notice'] = 'Plan comptable enregistré.';
             redirectProject($projectId, PLAN_PAGE);
         }
@@ -865,7 +866,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $validOn = $projects->record($projectId, $flow ? $flowKind : $action, (int) input('target'), input('amount'), input('date'),
                 input('currency'), $label, input('request'), (int) input('provider') ?: null, input('deposit') === '1',
                 $match, (int) input('payer'), array_keys($document['parts'] ?? []), $documentId,
-                isset($_POST['income_item']) ? (int) input('income_item') : null, input('reversal') === '1');
+                isset($_POST['income_item']) ? (int) input('income_item') : null, input('reversal') === '1',
+                ['snapshot'=>input('balance_snapshot'), 'partial'=>input('partial'), 'reduction'=>input('reduction'),
+                    'discount'=>input('discount'), 'account'=>input('discount_account')]);
             $_SESSION['notice'] = $documentId ? 'Mouvement modifié.' : ($flow ? 'Mouvement enregistré.'
                 : ($income ? 'Encaissement enregistré.' : 'Dépense enregistrée.'));
             $_SESSION['notice'] .= rateNotice($validOn, input('date'));
@@ -916,6 +919,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             http_response_code(403);
             throw new DomainException('Action indisponible. Relancez la vérification.');
         }
+    } catch (PaymentGap $paymentGap) {
+        // Le formulaire présente les choix sans enregistrer de mouvement intermédiaire.
     } catch (DomainException $exception) {
         $error = $exception->getMessage();
         if ($exception instanceof MissingRate) {

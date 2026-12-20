@@ -233,7 +233,7 @@ trait BudgetVersions
             $item += $accounts[$item['id']];
         }
         unset($item);
-        $manual = $nets = [];
+        $manual = $nets = $opening = [];
         $project['budget_received'] = $project['budget_expected'] = 0;
         foreach ($this->entries($project) as $key => $entry) {
             if ($entry['internal']) continue;
@@ -248,7 +248,9 @@ trait BudgetVersions
                 $amount = $line['amount'];
                 $nets[$d] = ($nets[$d] ?? 0) + $amount;
                 $nets[$c] = ($nets[$c] ?? 0) - $amount;
-                if ($key[0] === 'j') {
+                if ($key[0] === 'o') {
+                    $opening = $project['opening']['balances'];
+                } elseif ($key[0] === 'j') {
                     $manual[] = $line;
                 } elseif ($key[0] === 'm' && $d === 'cash' && in_array($c, ['receivables','unapplied'], true)) {
                     $project['budget_received'] += $amount;
@@ -263,6 +265,7 @@ trait BudgetVersions
             'received' => $project['budget_received'],
         ];
         [$manualNets, $cashFlows] = Budget::manualBalances($manual);
+        foreach ($opening as $key => $balance) $manualNets[$key] = ($manualNets[$key] ?? 0) + $balance;
         [$budget] = Budget::totals($items, 0, $balances, $manualNets, $cashFlows);
         $project['items'] = $items;
         $project['budget'] = $budget;

@@ -164,10 +164,25 @@ une prévision dans l’une des versions du budget empêche la suppression.
 puis de vérifier les lignes avant de les enregistrer. Exemple de plan
 
 ```text
-1000 - Caisse
+1000 - Liquidité : 500
 1010 - Banque
+2800 - Capital : 500
 6010 - Transport
 ```
+
+Les **soldes initiaux** se saisissent dans ce même fichier, en devise de base.
+Un montant positif débite un actif et crédite un passif. Un montant négatif
+inverse le sens. Seuls ces deux types de comptes acceptent un solde initial.
+Le plan indique **D** pour débit et **C** pour crédit. Le total des débits
+doit égaler le total des crédits au centime près. Si un écart subsiste,
+l’enregistrement est refusé et le formulaire conserve le texte à corriger.
+
+Vérifier la date d’ouverture proposée avant d’enregistrer. Une seule écriture
+**Soldes initiaux** apparaît dans les opérations et le journal. Pour la
+corriger, modifier les montants dans le plan. Son numéro reste identique.
+Sans montant, le solde d’un compte est conservé. Inscrire `: 0` pour le retirer.
+L’ouverture met à jour le bilan, la balance et, pour les liquidités, l’extrait.
+Elle n’enregistre aucun règlement de facture.
 
 Ajouter le numéro devant le tiret d’un poste existant pour le numéroter.
 Conserver le numéro pour le renommer. Les lignes absentes du texte restent
@@ -486,9 +501,21 @@ trier, puis de nouveau pour inverser l’ordre.
 | `100` | Numéro ou montant facturé commençant par 100 |
 | `100-120` | Numéro ou montant facturé compris entre 100 et 120, bornes incluses |
 
-Sélectionner une facture préremplit le tiers et le solde restant. Un montant plus
-petit permet de régler partiellement la pièce. Chaque paiement peut être lié à une
-seule pièce. Les nouveaux paiements restent **Non affectés** sans sélection.
+Sélectionner une facture préremplit le tiers et le solde restant. À l’enregistrement,
+GSA compare le paiement à ce solde après conversion dans la devise de base.
+Si le paiement est inférieur, choisir **Oui, garder le solde** pour un paiement
+partiel, ou **Non, solder la facture** pour un règlement définitif.
+Un excédent doit être confirmé avant de solder la pièce.
+
+Pour un règlement définitif avec écart, préciser si une réduction a été
+accordée au client ou obtenue du fournisseur. Le cas échéant, indiquer
+son montant dans la devise de base et choisir le compte de réduction.
+Le reliquat est imputé au compte **Variation de change**. Le journal
+regroupe les lignes sous un seul numéro. Seul le montant réellement payé
+affecte les liquidités.
+
+Chaque paiement peut être lié à une seule pièce. Les nouveaux paiements
+restent **Non affectés** sans sélection.
 Ils comptent dans les montants encaissés ou versés et laissent les pièces ouvertes.
 Pour les affecter après coup, ouvrir leur ligne dans **Opérations** et utiliser le
 crayon. Les affectations antérieures sont conservées. **Dû** reprend les soldes

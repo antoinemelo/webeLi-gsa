@@ -18,9 +18,14 @@ if ($attached) {
 if ($sendable) {
     $number = $outgoing['number'];
     $paid = $outgoing['paid'];
+    $discount = $outgoing['discount'];
+    $exchange = $outgoing['exchange'];
 } else {
     $number = $quote ? $documentId : ($projects->pieceNumbers($projectId)[($issued ? 'd' : 'f') . $documentId] ?? null);
-    $paid = $quote ? 0 : $baseAmount - $projects->matching($projectId, $issued)['bills'][$documentId]['open'];
+    $bill = $quote ? [] : $projects->matching($projectId, $issued)['bills'][$documentId];
+    $discount = $bill['discount'] ?? 0;
+    $exchange = $bill['exchange'] ?? 0;
+    $paid = $quote ? 0 : $baseAmount - $bill['open'] - $discount - $exchange;
 }
 $caption = $document['label'] !== '' ? $document['label'] : ($issued ? $charge : ($quote ? 'Montant devisé' : 'Montant facturé'));
 $decisions = ['accepted' => 'Accepté', 'refused' => 'Refusé', 'pending' => 'En attente'];
@@ -102,8 +107,10 @@ if (($_GET['from'] ?? '') === 'editor') {
         <div><dt><?= h($caption) ?></dt><dd><?= units($document['amount']) ?></dd></div>
         <div class="paper-total"><dt>Total</dt><dd><?= units($document['amount']) ?> <?= h($document['currency'] ?? $currency) ?></dd></div>
         <?php if ($paid): ?>
-            <div><dt><?= $issued ? 'Déjà réglé' : 'Déjà versé' ?></dt><dd><?= units($paid) ?></dd></div>
-            <div class="paper-due"><dt>Reste à payer</dt><dd><?= units($baseAmount - $paid) ?> <?= h($currency) ?></dd></div>
+            <div><dt><?= $issued ? 'Déjà réglé' : 'Déjà versé' ?></dt><dd><?= units($paid) ?> <?= h($currency) ?></dd></div>
+            <?php if ($discount): ?><div><dt>Réduction <?= $issued ? 'accordée' : 'obtenue' ?></dt><dd><?= tableAmount($discount) ?> <?= h($currency) ?></dd></div><?php endif; ?>
+            <?php if ($exchange): ?><div><dt>Variation de change</dt><dd><?= tableAmount($exchange) ?> <?= h($currency) ?></dd></div><?php endif; ?>
+            <div class="paper-due"><dt>Reste à payer</dt><dd><?= units($baseAmount - $paid - $discount - $exchange) ?> <?= h($currency) ?></dd></div>
         <?php endif; ?>
     </dl>
     <?php if (!empty($document['rate_valid_on'])): ?>

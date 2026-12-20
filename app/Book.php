@@ -60,6 +60,7 @@ trait Book
             if ($entry['version'] !== $version) {
                 throw new DomainException('Cette écriture a changé. Rouvrez le journal.');
             }
+            if ($key[0] === 'o') throw new DomainException('Modifiez les soldes initiaux dans le plan comptable.');
             $doc = (int) substr($key, 1);
             $request = bin2hex(random_bytes(16));
             self::cents($amount);
@@ -131,6 +132,10 @@ trait Book
                 'version' => hash('sha256', serialize([$source, $postings])),
             ];
         };
+        $opening = $project['opening'];
+        if ($opening['balances']) {
+            $add('o' . $opening['id'], $opening, 'Soldes initiaux', '', '', self::openingPostings($opening['balances']));
+        }
         foreach ($outgoing['bills'] as $bill) {
             $company = $suppliers[$bill['provider_id']];
             $item = $bill['budget_id'] ?? $company['budget_id'];
@@ -165,11 +170,22 @@ trait Book
                     $party = $company['name'];
                     $info = $company['public_info'];
                     $matched = array_sum($outgoing['links'][$row['id']] ?? []);
+                    if ($row['provider_id'] && $row['settled_amount'] !== $amount) $matched = $amount;
                     $lines[] = ['payables', $funds, $matched];
                     $lines[] = ['prepaid', $funds, $amount - $matched];
                 } else {
                     $lines[] = $row['incoming'] ? [$funds, $row['budget_id'], $amount] : [$row['budget_id'], $funds, $amount];
                 }
+            }
+            // Un seul mouvement de liquidités, complété par les lignes de règlement sans flux de caisse.
+            $receipt = (bool) $row['participant_id'];
+            $balance = $receipt ? 'receivables' : 'payables';
+            if ($row['discount_amount']) {
+                $account = $row['discount_item'] ?? ($receipt ? 'discount_granted' : 'discount_received');
+                $lines[] = $receipt ? [$account, $balance, $row['discount_amount']] : [$balance, $account, $row['discount_amount']];
+            }
+            if ($fx = $row['exchange_difference']) {
+                $lines[] = ($fx > 0) === $receipt ? ['exchange', $balance, abs($fx)] : [$balance, 'exchange', abs($fx)];
             }
             $add('m' . $row['id'], $row, $title, $party, $info, $lines);
         }

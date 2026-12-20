@@ -131,7 +131,7 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
     <?php foreach ($listing['rows'] as $index => $row):
         $editable = $canManage && $row['edit'];
         $direct = $register || ($editable && $editing);
-        $editUrl = $base . h($row['edit']) . ($editing || $row['type'] === 'manual' ? '&amp;edit=1' : '') . '&amp;from=ops';
+        $editUrl = $base . h($row['edit']) . ($editing || in_array($row['type'], ['manual','opening'], true) ? '&amp;edit=1' : '') . '&amp;from=ops';
         if ($register) $editUrl = $base . h($row['source']) . '&amp;from=register&amp;side=' . $side
             . ($editing && $editable ? '&amp;edit=1&amp;return=edit' : '&amp;print=1');
         $label = $row['label'] !== $row['name'] ? $row['label'] : '';
