@@ -1,13 +1,13 @@
 'use strict';
 const billNames = new Intl.Collator('fr-CH', { sensitivity: 'base', numeric: true });
 const foldName = name => name.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const billAmount = value => value.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
+const billAmount = value => value.replace(/\B(?=(\d{3})+(?!\d))/g, "'") + (value.includes('.') ? '' : '.-');
 
 function billFilter(query) {
     const text = query.trim();
     const quoted = /^["“«](.*)["”»]$/.exec(text);
     const value = (quoted ? quoted[1] : text).trim();
-    const digits = value.replace(/[\s'’]/g, '').replaceAll(',', '.');
+    const digits = value.replace(/[\s'’]/g, '').replaceAll(',', '.').replace(/\.-$/, '');
     const range = /^(\d+(?:\.\d{1,2})?)[–-](\d+(?:\.\d{1,2})?)$/.exec(digits);
     if (range) {
         const between = n => n >= Number(range[1]) && n <= Number(range[2]);
@@ -140,11 +140,6 @@ function setupPayment(form) {
     // La sélection peut avoir changé avant le chargement différé du script.
     if (bill.value !== 'none' && !bill.selectedOptions[0].defaultSelected) selectBill();
     else updateHint();
-    if (fields.payer) {
-        const syncShares = () => { form.querySelector('.share-choices').disabled = fields.payer.value === '0'; };
-        fields.payer.addEventListener('change', syncShares);
-        syncShares();
-    }
 }
 
 const paymentForm = document.getElementById('payment');

@@ -2,10 +2,10 @@
 
 ## Tricount — Dépenses partagées
 
-- [x] Choisir les personnes autorisées à participer au partage des dépenses du projet.
+- [x] Réserver le partage au propriétaire et aux personnes invitées.
 - [x] Indiquer qui a payé et distinguer une avance personnelle d’un paiement effectué avec les fonds du projet.
 - [x] Sélectionner les bénéficiaires de chaque dépense et répartir le montant entre eux à parts égales.
-- [x] Rattacher chaque dépense partagée à son poste budgétaire et la compter une seule fois.
+- [x] Séparer les dépenses privées des avances comptables, du budget et du journal.
 - [x] Afficher pour chacun le montant avancé, sa part et le solde à recevoir ou à verser.
 - [x] Calculer qui doit rembourser qui et combien.
 - [x] Enregistrer les remboursements partiels ou complets et actualiser les soldes sans créer une deuxième dépense.
@@ -18,7 +18,7 @@
 - [x] Exporter un projet et l’importer sous un autre nom ou sur une autre installation, sans les accès.
 - [x] Inviter des utilisateurs dans une ou plusieurs entreprises, associations ou projets.
 - [x] Afficher le propriétaire et les invités dans la configuration et inviter depuis une fenêtre modale.
-- [x] Attribuer et retirer les droits par projet, avec un rôle d’administration et un rôle de saisie des revenus et dépenses.
+- [x] Attribuer et retirer les droits par projet, avec les rôles Partage uniquement, Saisie et Administration.
 - [ ] Permettre aux utilisateurs autorisés d’ajouter des débiteurs et des créanciers lors de la saisie.
 - [x] Afficher pour chaque utilisateur les projets qu’il possède et ceux auxquels il a été invité.
 - [x] Permettre aux invités de se connecter par mot de passe ou code à quatre chiffres envoyé par courriel.

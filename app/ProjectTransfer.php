@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Archives MSA v1. Une ligne JSON par enregistrement, y compris pour les justificatifs.
+// Archives MSA v2, avec lecture de la v1. Une ligne JSON par enregistrement, y compris pour les justificatifs.
 // Les tables, les colonnes et l’ordre d’insertion sont exclusivement définis ici.
 trait ProjectTransfer
 {
@@ -25,11 +25,14 @@ trait ProjectTransfer
         'report_layouts' => 'report,group_text,first_title,second_title',
         'received_attachments' => 'quote_id,invoice_id,mime,content',
         'journal_numbers' => 'entry_key,number',
+        'shared_expenses' => 'id,payer_id,label,amount,paid_on',
+        'shared_parts' => 'expense_id,member_id,amount',
+        'shared_refunds' => 'id,sender,recipient,amount,paid_on',
     ];
     private const ARCHIVE_REFS = [
         'version_id' => 'budget_versions', 'item_id' => 'budget', 'budget_id' => 'budget', 'income_budget_id' => 'budget',
         'participant_id' => 'participants', 'provider_id' => 'providers', 'claim_id' => 'debtor_documents',
-        'invoice_id' => 'invoices', 'quote_id' => 'quotes', 'movement_id' => 'movements',
+        'invoice_id' => 'invoices', 'quote_id' => 'quotes', 'movement_id' => 'movements', 'expense_id' => 'shared_expenses',
         'member_id' => 'share_members', 'payer_id' => 'share_members', 'sender' => 'share_members', 'recipient' => 'share_members',
     ];
     private const ARCHIVE_ENTRIES = ['m'=>'movements', 'd'=>'debtor_documents', 'f'=>'invoices', 's'=>'settlements', 'j'=>'manual_entries'];
@@ -50,10 +53,16 @@ trait ProjectTransfer
             $project = $this->settings($id, true);
             if ($project['role'] !== 'owner') throw new DomainException('Export réservé au propriétaire du projet.');
             $data = array_intersect_key($project, array_flip(self::ARCHIVE_FIELDS));
-            $write(['format'=>'MSA', 'version'=>1, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
+            $write(['format'=>'MSA', 'version'=>2, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
             foreach (self::ARCHIVE_TABLES as $table => $columns) {
                 $write($table);
-                if ($table === 'received_attachments') {
+                if ($table === 'share_members') {
+                    // Ne conserver qu'un nom lisible. Aucun identifiant de connexion ne voyage.
+                    $rows = $this->query("SELECT s.id,COALESCE(NULLIF(p.name,''),substr(u.email,1,instr(u.email,'@')-1),s.name) AS name,
+                        s.participant_id FROM share_members s LEFT JOIN users u ON u.id=s.user_id
+                        LEFT JOIN profiles p ON p.user_id=s.user_id WHERE s.project_id=? ORDER BY s.id", [$id]);
+                    $used = [];
+                } elseif ($table === 'received_attachments') {
                     $rows = $this->query("SELECT $columns FROM received_attachments WHERE
                         quote_id IN (SELECT id FROM quotes WHERE project_id=?) OR
                         invoice_id IN (SELECT id FROM invoices WHERE project_id=?) ORDER BY rowid", [$id, $id]);
@@ -61,6 +70,10 @@ trait ProjectTransfer
                     $rows = $this->query("SELECT $columns FROM $table WHERE project_id=? ORDER BY rowid", [$id]);
                 }
                 foreach ($rows as $row) {
+                    if ($table === 'share_members') {
+                        while (isset($used[strtolower($row['name'])])) $row['name'] .= ' · ' . $row['id'];
+                        $used[strtolower($row['name'])] = true;
+                    }
                     if ($table === 'received_attachments') $row['content'] = base64_encode($row['content']);
                     $write($row);
                 }
@@ -167,7 +180,7 @@ trait ProjectTransfer
         try {
             $header = $read();
             $data = $header['project'] ?? null;
-            self::checkArchive(($header['format'] ?? '') === 'MSA' && ($header['version'] ?? 0) === 1
+            self::checkArchive(($header['format'] ?? '') === 'MSA' && in_array($header['version'] ?? 0, [1,2], true)
                 && is_int($header['budget'] ?? null) && is_array($data) && count($data) === count(self::ARCHIVE_FIELDS)
                 && !array_diff(self::ARCHIVE_FIELDS, array_keys($data))
                 && is_int($data['fee']) && $data['fee'] >= 0 && $data['fee'] <= 9999999999
@@ -184,6 +197,7 @@ trait ProjectTransfer
             $this->query('DELETE FROM share_members WHERE project_id=?', [$id]);
             $ids = [];
             foreach (self::ARCHIVE_TABLES as $table => $columns) {
+                if ($header['version'] === 1 && $table === 'shared_expenses') break;
                 self::checkArchive($read() === $table);
                 $types = $this->query('SELECT name,type FROM pragma_table_info(?)', [$table])->fetchAll(PDO::FETCH_KEY_PAIR);
                 $keys = explode(',', $columns);
@@ -203,6 +217,10 @@ trait ProjectTransfer
             }
             self::checkArchive(fgets($stream, 66) === hash_final($hash) . "\n" && fgetc($stream) === false);
             self::checkArchive(isset($ids['budget_versions'][$header['budget']]) && !empty($ids['share_members']));
+            // Le propriétaire est toujours la première personne créée dans un projet.
+            // Un import n’accorde aucun accès aux anciens invités.
+            $this->query('UPDATE share_members SET user_id=? WHERE project_id=? AND id=?',
+                [$this->owner, $id, reset($ids['share_members'])]);
             $this->chooseBudget($id, $ids['budget_versions'][$header['budget']]);
             $this->validateRestoredProject($id, $expected);
             $this->db->commit();
@@ -232,6 +250,9 @@ trait ProjectTransfer
         }
         self::checkArchive(!$this->query('SELECT 1 FROM expense_shares s JOIN movements m ON m.id=s.movement_id
             WHERE s.project_id=? GROUP BY m.id HAVING m.payer_id IS NULL OR SUM(s.amount) <> m.base_amount', [$id])->fetchColumn());
+        self::checkArchive(!$this->query('SELECT 1 FROM shared_expenses e LEFT JOIN shared_parts s
+            ON s.project_id=e.project_id AND s.expense_id=e.id WHERE e.project_id=?
+            GROUP BY e.id HAVING COALESCE(SUM(s.amount),0) <> e.amount', [$id])->fetchColumn());
         $accounts = Chart::accounts($project);
         foreach ($project['manual'] as $row) {
             foreach (['debit','credit'] as $side) {

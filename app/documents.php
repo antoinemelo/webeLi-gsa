@@ -23,7 +23,7 @@ $category = $error ? (int) input('target') : ($document['budget_id'] ?? $itemId 
         <label>Nom<input name="name" required maxlength="100" value="<?= h($error ? input('name') : ($participant['name'] ?? '')) ?>"></label>
         <?php if (!$participant): ?>
             <label>Adresse courriel<input type="email" name="email" required value="<?= h(input('email')) ?>"></label>
-            <small><?= $charge ?> initiale de <?= units($fee) ?>. Le crayon permet de la corriger.</small>
+            <small><?= $charge ?> initiale de <?= wholeUnits($fee) ?>. Le crayon permet de la corriger.</small>
         <?php endif; ?>
         <?php contactFields($projects, $projectId, $participant, true, $error); ?>
         <button type="submit">Enregistrer le <?= mb_strtolower($debtor) ?></button>
@@ -50,8 +50,8 @@ $category = $error ? (int) input('target') : ($document['budget_id'] ?? $itemId 
     <?php endif; ?>
     <?php if ($page === 'invoice' && $provider): ?>
         <div class="doc-summary">
-            <a href="<?= $base ?>ops&amp;kind=quote&amp;party=c<?= $providerId ?>"><small>Total devisé ›</small><strong><?= units($provider['quoted']) ?></strong></a>
-            <a href="<?= $base ?>ops&amp;kind=invoice&amp;party=c<?= $providerId ?>"><small>Total facturé ›</small><strong><?= $provider['total'] === null ? '—' : units($provider['total']) ?></strong></a>
+            <a href="<?= $base ?>ops&amp;kind=quote&amp;party=c<?= $providerId ?>"><small>Total devisé ›</small><strong><?= wholeUnits($provider['quoted']) ?></strong></a>
+            <a href="<?= $base ?>ops&amp;kind=invoice&amp;party=c<?= $providerId ?>"><small>Total facturé ›</small><strong><?= $provider['total'] === null ? '—' : wholeUnits($provider['total']) ?></strong></a>
         </div>
     <?php endif; ?>
     <form method="post" class="stack document-form" <?= $claim ? '' : 'enctype="multipart/form-data"' ?>>

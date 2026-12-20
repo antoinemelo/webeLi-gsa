@@ -95,6 +95,13 @@ $catalogue = $projects?->catalogue() ?? [];
 $active = array_filter($catalogue, static fn ($row) => !$row['archived']);
 $projectId = (int) ($_GET['p'] ?? (count($active) === 1 ? array_key_first($active) : 0));
 $page = $_GET['page'] ?? 'overview';
+if (($catalogue[$projectId]['role'] ?? '') === 'sharing') {
+    if ($page === 'overview' && $_SERVER['REQUEST_METHOD'] === 'GET') redirectProject($projectId, 'sharing');
+    if (!in_array($page, ['sharing','projects','profile'], true)) {
+        http_response_code(403);
+        exit('Accès limité au partage des frais.');
+    }
+}
 const BUDGET_PAGE = 'documents&report=budget';
 const PLAN_PAGE = 'settings&report=plan';
 const BOOK_PAGE = 'documents&report=journal&edit=1';
@@ -141,7 +148,7 @@ if ($email && isset($catalogue[$projectId]) && in_array($page, ['payment', 'rece
     exit;
 }
 $documents = ['quote', 'invoice', 'claim'];
-$groups = ['documents', 'ops', 'sharing', 'settlement', 'budget-flow'];
+$groups = ['documents', 'ops', 'sharing', 'advances', 'settlement', 'budget-flow'];
 $globalPages = ['profile', 'updates', 'projects', 'new-project'];
 if (!in_array($page, ['overview', 'debitors', 'participant', 'creditors', 'provider', 'budget-item', 'receive', 'spend', 'settings', ...$globalPages, ...$groups, ...$documents], true)) {
     $page = 'overview';
@@ -160,7 +167,15 @@ $size = $_SESSION['sizes'][$projectId][$page] ?? Projects::PAGE_SIZE;
 $resultPage = 1;
 $results = null;
 $today = Rates::today();
-if ($email && !in_array($page, $globalPages, true)) {
+if ($email && $page === 'sharing') {
+    try {
+        $group = $projects->expenseGroup($projectId);
+        $readOnly = (bool) $group['archived'];
+    } catch (DomainException) {
+        http_response_code(404);
+        exit('Partage indisponible.');
+    }
+} elseif ($email && !in_array($page, $globalPages, true)) {
     if (!isset($catalogue[$projectId])) {
         http_response_code(404);
         exit('Projet indisponible.');
@@ -178,7 +193,7 @@ if ($email && !in_array($page, $globalPages, true)) {
     $statementPreview = $_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['from'] ?? '') === 'statement'
         && ($_GET['print'] ?? '') === '1' && (int) ($_GET['doc'] ?? 0) > 0
         && in_array($page, ['claim','invoice','receive','spend','budget-flow'], true);
-    if ($readOnly && !$statementPreview && !in_array($page, ['overview', 'debitors', 'creditors', 'documents', 'ops', 'sharing'], true)) {
+    if ($readOnly && !$statementPreview && !in_array($page, ['overview', 'debitors', 'creditors', 'documents', 'ops', 'advances'], true)) {
         $page = 'overview';
     }
     [$debtor, $charge] = Projects::DEBTORS[$project['debtors']];
@@ -630,16 +645,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['notice'] = $debtor . ' enregistré.';
             redirectProject($projectId, $formBack);
         }
-        if ($project && $page === 'sharing' && $action === 'member') {
-            $projects->addMember($projectId, (int) input('person'), input('name'));
-            $_SESSION['notice'] = 'Personne ajoutée au partage.';
+        if ($page === 'sharing') {
+            if ($action === 'shared-expense') {
+                if (!$group['manage'] && isset($_POST['payer'])) {
+                    http_response_code(403);
+                    throw new DomainException('Vous ne pouvez ajouter que vos propres dépenses.');
+                }
+                $projects->addSharedExpense($projectId, input('label'), input('amount'), input('date'),
+                    (array) ($_POST['shares'] ?? []), input('request'), (int) input('payer'));
+                $_SESSION['notice'] = 'Dépense partagée.';
+            } elseif ($group['manage'] && $action === 'shared-refund') {
+                $projects->refundShare($projectId, (int) input('sender'), (int) input('recipient'),
+                    input('amount'), input('date'), input('request'));
+                $_SESSION['notice'] = 'Remboursement enregistré.';
+            } elseif ($group['manage'] && $action === 'share-invite') {
+                $accounts->invite($_SESSION['user'], $projectId, input('email'), 'sharing', true);
+                $_SESSION['notice'] = Accounts::localMailbox() ? 'Invitation de test déposée dans storage/mail-test.' : 'Invitation envoyée.';
+            } else {
+                http_response_code(403);
+                throw new DomainException('Action indisponible.');
+            }
             redirectProject($projectId, 'sharing');
         }
         if ($project && $page === 'settlement' && $action === 'settlement') {
             $projects->settle($projectId, (int) input('sender'), (int) input('recipient'), input('amount'),
                 input('date'), input('request'), $documentId);
             $_SESSION['notice'] = 'Remboursement enregistré.';
-            redirectProject($projectId, $fromOps ? $opsBack : 'sharing');
+            redirectProject($projectId, $fromOps ? $opsBack : 'advances');
         }
         if ($project && $page === $action && in_array($page, $documents, true)) {
             if ($page === 'claim') {
@@ -701,7 +733,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $projects->record($projectId, $flow ? $flowKind : $action, (int) input('target'), input('amount'), input('date'),
                 input('currency'), $label, input('request'), (int) input('provider') ?: null, input('deposit') === '1',
-                $match, (int) input('payer'), (array) ($_POST['shares'] ?? []), $documentId,
+                $match, (int) input('payer'), array_keys($document['parts'] ?? []), $documentId,
                 isset($_POST['income_item']) ? (int) input('income_item') : null, input('reversal') === '1');
             $_SESSION['notice'] = $documentId ? 'Mouvement modifié.' : ($flow ? 'Mouvement enregistré.'
                 : ($income ? 'Encaissement enregistré.' : 'Dépense enregistrée.'));

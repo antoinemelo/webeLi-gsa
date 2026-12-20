@@ -13,7 +13,7 @@ $budgetParam = ($selectedItem['kind'] ?? '') === 'expense' ? '&amp;target=' . $p
 $revenueParam = ($selectedItem['kind'] ?? '') === 'income' && $selectedItem['source'] === 'movements' ? '&amp;income_item=' . $postFilter : '';
 $types = ['' => 'Tous les types', 'budget' => 'Budget', 'quote' => 'Devis',
     'invoice' => 'Factures', 'receipt' => 'Encaissements', 'cost' => 'Toutes les dépenses', 'expense' => 'Dépenses sans tiers',
-    'payment' => 'Versements', 'settlement' => 'Remboursements', 'shared' => 'Partage des frais', 'manual' => 'Écritures manuelles'];
+    'payment' => 'Versements', 'settlement' => 'Remboursements', 'shared' => 'Avances comptables', 'manual' => 'Écritures manuelles'];
 if ($incomeItems || $automaticIncome) {
     $types['revenue'] = 'Revenus par poste';
     if (!$automaticIncome) $types['no-income-item'] = 'Encaissements sans poste';
@@ -70,7 +70,7 @@ foreach (Budget::FLOWS as $kindName) {
             <option value="d" <?= $partyFilter === 'd' ? 'selected' : '' ?>>Tous les <?= mb_strtolower($debtor) ?>s</option>
             <option value="c" <?= $partyFilter === 'c' ? 'selected' : '' ?>>Tous les <?= mb_strtolower($creditor) ?>s</option>
             <?php foreach ([['d', $debtor . 's', $project['people']], ['c', $creditor . 's', $project['providers']],
-                ['m', 'Partage des frais', $sharing['people']]] as [$prefix, $title, $group]): ?>
+                ['m', 'Avances comptables', $sharing['people']]] as [$prefix, $title, $group]): ?>
                 <optgroup label="<?= $title ?>">
                     <?php foreach ($group as $row): $key = $prefix . $row['id']; ?>
                         <option value="<?= $key ?>" <?= $partyFilter === $key ? 'selected' : '' ?>><?= h($row['name']) ?><?= empty($row['archived']) ? '' : ' · retiré' ?></option>

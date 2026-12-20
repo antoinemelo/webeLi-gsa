@@ -54,6 +54,15 @@ ouvrir **Archivés** puis choisir **Réactiver** à côté du nom du projet.
 
 ## Suivre un projet
 
+Les six boutons illustrés donnent accès à **Aperçu**, **Participants**,
+**Prestataires**, **Opérations**, **Documents** et **Partage**. Sur téléphone,
+ils sont répartis sur deux lignes. Le bouton actif est vert.
+
+Les montants de l’aperçu, des listes, des opérations et du budget sont arrondis
+à l’unité au format suisse, par exemple **6'540.-**. MSA conserve les centimes
+pour les calculs, la saisie, les pièces et les remboursements. Les montants
+peuvent être saisis avec ou sans apostrophe.
+
 La roue dentée à côté du titre ouvre la **Configuration du projet**.
 Le nom, les termes utilisés et les devises se règlent par projet. Les choix
 sont Participants (participations), Clients (créances) ou Membres (cotisations)
@@ -437,22 +446,36 @@ de budget. Un versement est une dépense unique, visible dans les deux tableaux.
 
 ## Partage des frais
 
-Dans **Aperçu → Partage des frais**, l’administration ajoute les personnes
-choisies, avec ou sans fiche de débiteur. Ce choix ne donne aucun droit d’accès.
-Dans une dépense, **Payé par** propose le projet par défaut. Pour une avance,
-sélectionner la personne qui a payé. Sans bénéficiaire coché, le projet lui doit
-le montant entier. Sinon les personnes cochées, y compris celle qui a payé si
-elle participe, se répartissent le montant à parts égales au centime près.
-**Qui doit quoi ?** permet de saisir les remboursements partiels ou complets
-dans la devise de base. Les règlements entre personnes restent hors liquidités.
-Une avance est comptée au budget une seule fois.
+Dans **Partage → Inviter**, l’administration donne accès au partage uniquement.
+Le groupe réunit le propriétaire et les personnes invitées au projet.
+Les fiches de débiteurs et de créanciers ne sont jamais ajoutées automatiquement.
+Pour un compte limité au partage, le projet s’ouvre directement sur cet écran.
+
+1. Ouvrir **Ajouter une dépense**, renseigner le libellé, le montant et la date.
+2. Cocher les personnes concernées, y compris celle qui a payé si elle participe.
+   Chacun saisit ses propres dépenses. L’administration peut désigner un autre payeur.
+3. Consulter **Répartition** ou ouvrir une dépense pour voir les parts exactes.
+   MSA répartit les éventuels centimes restants entre les premières personnes sélectionnées
+   dans l’ordre de la liste.
+4. Lire ou imprimer le **Décompte final**. Chaque ligne indique qui verse combien
+   à qui. Après un versement, l’administration peut noter un remboursement partiel
+   ou complet. Les soldes sont recalculés immédiatement.
+
+Le partage utilise la devise de base. Ses dépenses et remboursements restent hors
+budget, journal et liquidités. Le retrait d’un accès conserve les parts passées et
+retire la personne des prochaines répartitions. Une nouvelle invitation au même
+compte dans le même projet retrouve son historique.
+
+Pour une avance à rembourser par le projet, utiliser **Aperçu → Dépense → Payé par**.
+**Avances comptables** permet de la rembourser et conserve les anciens partages
+déjà comptabilisés avant la version 0.3.0.
 
 ## Invitations
 
 Dans **Configuration → Accès au projet**, la liste indique le propriétaire,
-les personnes invitées et leur rôle. Les fiches de débiteurs et le partage des
-frais ne donnent aucun accès. Toucher **+ Inviter**, saisir l’adresse courriel
-dans la fenêtre et choisir **Saisie** ou **Administration**.
+les personnes invitées et leur rôle. Toucher **+ Inviter**, saisir l’adresse
+courriel et choisir **Partage uniquement**, **Saisie** ou **Administration**.
+Le premier rôle permet d’ajouter ses dépenses communes et de consulter le décompte.
 La saisie autorise la consultation du projet,
 la création de fiches et les paiements. L’administration permet aussi les corrections,
 la configuration et la gestion des accès du projet. Les mises à jour sont réservées
@@ -510,7 +533,10 @@ le fichier et peut indiquer un nouveau nom. L’import crée un projet actif
 dont cet administrateur devient propriétaire. Si le nom est déjà utilisé,
 même dans les archives, il faut en choisir un autre. Les comptes de connexion,
 les mots de passe et les autorisations restent sur le site d’origine.
-Pour partager le projet, invitez à nouveau les personnes concernées.
+Les fichiers des versions précédentes restent importables. Les anciens invités
+restent identifiables dans l’historique des dépenses. Invitez-les à nouveau pour
+les prochaines dépenses. L’import ne relie jamais deux comptes sur la seule base
+de leur nom.
 
 MSA contrôle le format, les liens internes et la somme de contrôle du fichier
 avant de valider l’ensemble de l’import. Une erreur annule la création du

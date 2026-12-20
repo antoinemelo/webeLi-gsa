@@ -1,0 +1,150 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/listing.php';
+
+$members = $group['people'];
+$activeMembers = array_filter($members, static fn ($person) => $person['active']);
+$me = $members[$group['me']];
+$balance = $me['peers'];
+$currency = h($group['base_currency']);
+$failed = $error ? input('action') : '';
+$adding = $failed === 'shared-expense';
+$chosen = $adding ? (array) ($_POST['shares'] ?? []) : array_keys($activeMembers);
+?>
+<div class="report-tools">
+    <?php if ($group['role'] === 'sharing'): ?>
+        <span><?= h($group['name']) ?></span>
+    <?php else: ?>
+        <a class="back" href="?p=<?= $projectId ?>">‹ <?= h($group['name']) ?></a>
+    <?php endif; ?>
+    <button type="button" class="text" data-print><?php printLabel(); ?></button>
+</div>
+<h1>Partage des frais</h1>
+<p class="group-subtitle"><span><?= h($group['name']) ?> · </span><?= countLabel(count($activeMembers), 'personne') ?> · <?= $currency ?><?= $readOnly ? ' · Archivé' : '' ?></p>
+<?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
+<?php if ($notice): ?><p role="status"><?= h($notice) ?></p><?php endif; ?>
+<section class="cash group-totals">
+    <div><span>Total des dépenses</span><strong><?= wholeUnits($group['total']) ?></strong></div>
+    <div><span>Ma part</span><strong><?= wholeUnits($me['part']) ?></strong></div>
+    <div><span><?= $balance > 0 ? 'À recevoir' : ($balance < 0 ? 'À verser' : 'Mon solde') ?></span><strong><?= units(abs($balance)) ?></strong></div>
+</section>
+<?php if (!$readOnly): ?>
+<div class="group-actions">
+    <details class="group-add" name="group-actions" <?= $adding ? 'open' : '' ?>>
+        <summary><?php appIcon('plus'); ?>Ajouter une dépense</summary>
+        <form class="stack" method="post">
+            <?php actionField('shared-expense'); ?>
+            <input type="hidden" name="request" value="<?= bin2hex(random_bytes(16)) ?>">
+            <label>Libellé<input name="label" placeholder="Repas, train…" maxlength="100" required value="<?= h($adding ? input('label') : '') ?>"></label>
+            <div class="date-pair">
+                <label>Montant (<?= $currency ?>)<input name="amount" required inputmode="decimal" placeholder="0.00" value="<?= h($adding ? input('amount') : '') ?>"></label>
+                <label>Date<input name="date" type="date" required max="<?= $today ?>" value="<?= h($adding ? input('date') : $today) ?>"></label>
+            </div>
+            <?php if ($group['manage']): ?>
+                <label>Payé par<select name="payer">
+                    <?php foreach ($activeMembers as $person): ?>
+                        <option value="<?= $person['id'] ?>" <?= $person['id'] === ($adding ? (int) input('payer') : $group['me']) ? 'selected' : '' ?>><?= h($person['name']) ?><?= $person['me'] ? ' (vous)' : '' ?></option>
+                    <?php endforeach; ?>
+                </select></label>
+            <?php endif; ?>
+            <fieldset>
+                <legend>Répartir à parts égales entre</legend>
+                <div class="choices">
+                    <?php foreach ($activeMembers as $person): ?>
+                        <label><input type="checkbox" name="shares[]" value="<?= $person['id'] ?>" <?= in_array($person['id'], $chosen) ? 'checked' : '' ?>><?= h($person['name']) ?><?= $person['me'] ? ' (vous)' : '' ?></label>
+                    <?php endforeach; ?>
+                </div>
+            </fieldset>
+            <?php if ($group['manage']): ?><small>Cette dépense reste dans le partage, sans incidence sur les comptes du projet.</small><?php endif; ?>
+            <button>Enregistrer la dépense</button>
+        </form>
+    </details>
+    <?php if ($group['manage']): ?>
+        <details class="group-invite" name="group-actions" <?= $failed === 'share-invite' ? 'open' : '' ?>>
+            <summary><?php appIcon('user-plus'); ?>Inviter</summary>
+            <form class="stack" method="post">
+                <?php actionField('share-invite'); ?>
+                <label>Adresse courriel<input type="email" name="email" maxlength="254" required value="<?= h(input('email')) ?>"></label>
+                <small>La personne invitée pourra ajouter ses dépenses et voir la répartition et le décompte final. La comptabilité restera privée.</small>
+                <button>Inviter au partage</button>
+            </form>
+        </details>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+<div class="group-panels">
+    <section>
+        <h2><?php appIcon('hand-coins'); ?>Décompte final</h2>
+        <?php if (!$group['suggestions']): ?>
+            <p class="muted">Aucun remboursement en attente.</p>
+        <?php endif; ?>
+        <?php foreach ($group['suggestions'] as [$from,$to,$amount]): ?>
+            <div class="group-payment">
+                <div class="row"><div><?= h($members[$from]['name']) ?> → <?= h($members[$to]['name']) ?></div><strong><?= units($amount) ?></strong></div>
+                <?php if ($group['manage']):
+                    $retry = $failed === 'shared-refund' && (int) input('sender') === $from && (int) input('recipient') === $to;
+                ?>
+                    <details <?= $retry ? 'open' : '' ?>>
+                        <summary>Noter un remboursement</summary>
+                        <form method="post" class="stack">
+                            <?php actionField('shared-refund'); ?>
+                            <input type="hidden" name="request" value="<?= bin2hex(random_bytes(16)) ?>">
+                            <input type="hidden" name="sender" value="<?= $from ?>">
+                            <input type="hidden" name="recipient" value="<?= $to ?>">
+                            <div class="date-pair">
+                                <label>Montant (<?= $currency ?>)<input name="amount" inputmode="decimal" required value="<?= h($retry ? input('amount') : units($amount, true)) ?>"></label>
+                                <label>Date<input name="date" type="date" required max="<?= $today ?>" value="<?= h($retry ? input('date') : $today) ?>"></label>
+                            </div>
+                            <button>Confirmer le remboursement</button>
+                        </form>
+                    </details>
+                <?php endif; ?>
+            </div>
+        <?php endforeach; ?>
+    </section>
+    <section>
+        <h2><?php appIcon('users-three'); ?>Répartition</h2>
+        <div class="table-wrap">
+            <table class="balance">
+                <thead><tr><th>Personne</th><th>Payé</th><th>Part</th><th>Solde</th></tr></thead>
+                <tbody>
+                <?php foreach ($members as $row): ?>
+                    <tr <?= $row['me'] ? 'class="income"' : '' ?>>
+                        <th scope="row"><?= h($row['name']) ?><?= $row['me'] ? ' (vous)' : '' ?><?= !$row['active'] ? ' (ancien membre)' : '' ?></th>
+                        <td><?= wholeUnits($row['advanced']) ?></td><td><?= wholeUnits($row['part']) ?></td><td><?= units($row['peers']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <small>Un solde positif est à recevoir, un solde négatif à verser.</small>
+    </section>
+    <section class="group-expenses">
+        <h2><?php appIcon('receipt'); ?>Dépenses</h2>
+        <?php if (!$group['expenses']): ?><p class="muted">Aucune dépense partagée pour le moment.</p><?php endif; ?>
+        <?php foreach ($group['expenses'] as $expense): ?>
+            <details>
+                <summary class="row">
+                    <div><?= h($expense['label']) ?><small><?= dayLabel($expense['paid_on']) ?> · <?= h($members[$expense['payer_id']]['name']) ?></small></div>
+                    <strong><?= wholeUnits($expense['amount']) ?></strong>
+                </summary>
+                <?php if ($expense['amount'] % 100): ?>
+                    <small>Montant exact · <?= units($expense['amount']) ?></small>
+                <?php endif; ?>
+                <?php foreach ($expense['parts'] as $key => $amount): ?>
+                    <div class="row"><div><?= h($members[$key]['name']) ?></div><strong><?= units($amount) ?></strong></div>
+                <?php endforeach; ?>
+            </details>
+        <?php endforeach; ?>
+    </section>
+    <?php if ($group['refunds']): ?>
+        <section class="group-expenses">
+            <h2><?php appIcon('check-circle'); ?>Remboursements effectués</h2>
+            <?php foreach ($group['refunds'] as $row): ?>
+                <div class="row"><div><?= h($members[$row['sender']]['name']) ?> → <?= h($members[$row['recipient']]['name']) ?><small><?= dayLabel($row['paid_on']) ?></small></div><strong><?= units($row['amount']) ?></strong></div>
+            <?php endforeach; ?>
+        </section>
+    <?php endif; ?>
+</div>
+<script src="?calendar-js" defer></script>
+<script src="?print-js" defer></script>

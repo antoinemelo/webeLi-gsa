@@ -39,9 +39,19 @@ final class Projects
         return $query;
     }
 
+    private static function amountInput(string $value): string
+    {
+        $value = trim($value);
+        if (preg_match("/^\d{1,3}(?:['’]\d{3})+(?:[.,]\d{1,2}|\.-)?$/Du", $value)) {
+            $value = str_replace(["'", '’'], '', $value);
+        }
+        return preg_match('/^\d+\.-$/D', $value) ? substr($value, 0, -2) : $value;
+    }
+
     public static function cents(string|int $value): int
     {
-        if (!preg_match('/^(\d{1,8})(?:[.,](\d{1,2}))?$/D', trim((string) $value), $digits)) {
+        $value = self::amountInput((string) $value);
+        if (!preg_match('/^(\d{1,8})(?:[.,](\d{1,2}))?$/D', $value, $digits)) {
             throw new DomainException('Saisissez un montant avec deux décimales au maximum.');
         }
         $amount = (int) $digits[1] * 100 + (int) str_pad($digits[2] ?? '', 2, '0');
@@ -91,7 +101,7 @@ final class Projects
 
     private static function feeCents(string $amount): int
     {
-        return preg_match('/^0+(?:[.,]0{1,2})?$/D', trim($amount)) ? 0 : self::cents($amount);
+        return preg_match('/^0+(?:[.,]0{1,2})?$/D', self::amountInput($amount)) ? 0 : self::cents($amount);
     }
 
     // Called inside the account import transaction. No invented dates on opening balances.
@@ -137,7 +147,7 @@ final class Projects
 
     public function catalogue(): array
     {
-        $rows = $this->query('SELECT id, name, icon, archived, role FROM projects JOIN project_users a ON a.project_id = id
+        $rows = $this->query('SELECT id, name, icon, archived, role FROM projects JOIN project_members a ON a.project_id = id
             WHERE a.user_id = ? ORDER BY name COLLATE NOCASE, id',
             [$this->owner])->fetchAll();
         return array_column($rows, null, 'id');
@@ -271,7 +281,8 @@ final class Projects
     private function settings(int $id, bool $allowArchived = false, bool $management = false): array
     {
         $project = $this->query('SELECT p.*, a.role,
-            (EXISTS(SELECT 1 FROM movements WHERE project_id = p.id) OR EXISTS(SELECT 1 FROM manual_entries WHERE project_id = p.id)) AS locked FROM projects p
+            (EXISTS(SELECT 1 FROM movements WHERE project_id = p.id) OR EXISTS(SELECT 1 FROM manual_entries WHERE project_id = p.id)
+              OR EXISTS(SELECT 1 FROM shared_expenses WHERE project_id = p.id)) AS locked FROM projects p
             JOIN project_users a ON a.project_id = p.id WHERE p.id = ? AND a.user_id = ?', [$id, $this->owner])->fetch();
         if (!$project || ($management && $project['role'] === 'entry')) {
             throw new DomainException('Projet indisponible.');
@@ -451,6 +462,7 @@ final class Projects
         $args = [$id, $this->owner];
         $conditions = ['m.project_id = ?', 'EXISTS (SELECT 1 FROM project_users a WHERE a.project_id = project.id AND a.user_id = ?)'];
         foreach (preg_split('/\s+/u', self::fold($term), 8, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+            $word = self::amountInput($word);
             if (preg_match('/^\d{1,8}(?:[.,]\d{1,2})?$/D', $word) && preg_match('/[1-9]/', $word)) {
                 $amount = self::cents($word);
                 $conditions[] = '(m.amount = ? OR m.base_amount = ? OR instr(m.label, ?) > 0 OR n.number = ?)';

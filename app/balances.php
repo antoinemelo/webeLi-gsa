@@ -125,8 +125,8 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
             $actionLabel = $dues ? 'Encaisser pour' : 'Verser à';
             $overdueLabel = $dues ? 'Encaisser le montant échu pour' : 'Verser le montant échu à';
             $paid = $line[$paymentKey];
-            $totalText = $line['total'] === null ? '—' : units($line['total']);
-            $dueText = $line['due'] === null ? '—' : units($line['due']);
+            $totalText = $line['total'] === null ? '—' : wholeUnits($line['total']);
+            $dueText = $line['due'] === null ? '—' : wholeUnits($line['due']);
             $link = $base . $path . $id;
             $history = $base . 'ops&amp;edit=1&amp;party=' . ($dues ? 'd' : 'c') . $id . '&amp;kind=';
             $paymentEdit = $dues && $line['single_receipt']
@@ -158,8 +158,8 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
                 <td>
                     <?php if ($canCorrect && $paid): ?>
                         <a href="<?= $paymentEdit ?>" aria-label="<?= $dues ? 'Encaissements de' : 'Versements à' ?> <?= $name ?>"
-                            <?php if ($editDebtors): ?>data-debtor-edit="receive-<?= $id ?>" aria-haspopup="dialog"<?php endif; ?>><?= units($paid) ?></a>
-                    <?php else: ?><?= units($paid) ?><?php endif; ?>
+                            <?php if ($editDebtors): ?>data-debtor-edit="receive-<?= $id ?>" aria-haspopup="dialog"<?php endif; ?>><?= wholeUnits($paid) ?></a>
+                    <?php else: ?><?= wholeUnits($paid) ?><?php endif; ?>
                 </td>
                 <td>
                     <?php if (!$archived && $canManage && (!$editing || $line['total'] !== null)): ?>
@@ -174,8 +174,8 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
                 </td>
                 <td class="<?= $line['overdue'] ? 'over' : '' ?>">
                     <?php if ($canPay && $line['overdue']): ?>
-                        <a href="<?= $link ?>&amp;overdue=1" aria-label="<?= $overdueLabel ?> <?= $name ?>"><?= units($line['overdue']) ?></a>
-                    <?php else: ?><?= $line['overdue'] === null ? '—' : units($line['overdue']) ?><?php endif; ?>
+                        <a href="<?= $link ?>&amp;overdue=1" aria-label="<?= $overdueLabel ?> <?= $name ?>"><?= wholeUnits($line['overdue']) ?></a>
+                    <?php else: ?><?= $line['overdue'] === null ? '—' : wholeUnits($line['overdue']) ?><?php endif; ?>
                 </td>
             </tr>
         <?php endforeach; ?>
@@ -188,10 +188,10 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
         <tfoot>
             <tr>
                 <th scope="row">Total · <?= count($matched) ?></th>
-                <td><?= units($sum($paymentKey)) ?></td>
-                <td><?= $known ? units($sum('total')) : '—' ?></td>
-                <td><?= $known ? units($sum('due')) : '—' ?></td>
-                <td class="<?= $overdue ? 'over' : '' ?>"><?= $known ? units($overdue) : '—' ?></td>
+                <td><?= wholeUnits($sum($paymentKey)) ?></td>
+                <td><?= $known ? wholeUnits($sum('total')) : '—' ?></td>
+                <td><?= $known ? wholeUnits($sum('due')) : '—' ?></td>
+                <td class="<?= $overdue ? 'over' : '' ?>"><?= $known ? wholeUnits($overdue) : '—' ?></td>
             </tr>
         </tfoot>
     </table>
@@ -201,7 +201,7 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
     <small class="budget-hint"><?= $editing ? 'Touchez un montant pour choisir le document à corriger ou un crayon pour modifier le nom.'
         : 'Sélectionner Dû ou Échu pour un ' . ($dues ? 'encaissement' : 'versement') . ', ' . $invoiceHeading . ' pour une facture.' ?></small>
     <?php if (($free = $sum($paymentKey) - $sum('applied')) > 0): ?>
-        <small><a href="<?= $base ?>ops&amp;kind=<?= $dues ? 'receipt' : 'payment' ?>&amp;edit=1"><?= units($free) ?> non affectés · Affecter un paiement ›</a></small>
+        <small><a href="<?= $base ?>ops&amp;kind=<?= $dues ? 'receipt' : 'payment' ?>&amp;edit=1"><?= wholeUnits($free) ?> non affectés · Affecter un paiement ›</a></small>
     <?php endif; ?>
 <?php endif; ?>
 <?php endif; ?>

@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 
+function dayLabel(string $date): string
+{
+    return implode('.', array_reverse(explode('-', $date)));
+}
+
 function h(string $value): string
 {
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -11,6 +16,12 @@ function countLabel(int $count, string $singular): string
     return $count . ' ' . mb_strtolower($singular) . ($count > 1 ? 's' : '');
 }
 
+function appIcon(string $name): void
+{
+    $symbol = ProjectIcons::catalog()[$name][0];
+    echo '<i class="app-icon" aria-hidden="true" data-symbol="&#', $symbol, ';"></i>';
+}
+
 function actionField(string $action): void
 {
     echo '<input type="hidden" name="csrf" value="', h($_SESSION['csrf']), '">';
@@ -18,7 +29,7 @@ function actionField(string $action): void
 }
 
 $minPasswordLength = Accounts::MIN_PASSWORD_LENGTH;
-$title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexion') : match ($page) {
+$title = $group['name'] ?? $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexion') : match ($page) {
     'profile' => 'Mon profil', 'projects' => 'Mes projets', 'new-project' => 'Nouveau projet', default => 'Mises à jour',
 });
 ?>
@@ -27,9 +38,10 @@ $title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexi
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#076956">
     <title><?= h($title) ?> · MSA</title>
     <link rel="icon" type="image/svg+xml" href="?favicon&amp;v=2">
-    <link rel="stylesheet" href="?style">
+    <link rel="stylesheet" href="?style&amp;v=<?= h($version) ?>">
 </head>
 <body>
 <header>
@@ -43,12 +55,15 @@ $title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexi
     <?= $email ? '</a>' : '</div>' ?>
     <?php if ($email): ?>
         <div class="tools">
+        <?php if ($siteAdmin && ($project || isset($group)) && $page !== 'updates'): ?>
+            <a class="text" href="?page=projects" aria-label="Mes projets" title="Mes projets"><?php appIcon('squares-four'); ?><span>Mes projets</span></a>
+        <?php endif; ?>
         <?php if ($siteAdmin && $page !== 'updates'): ?>
-            <a class="text" href="?page=updates<?= $project ? '&amp;p=' . $projectId : '' ?>">Mises à jour</a>
+            <a class="text" href="?page=updates<?= $project ? '&amp;p=' . $projectId : '' ?>" aria-label="Mises à jour" title="Mises à jour"><?php appIcon('arrows-clockwise'); ?><span>Mises à jour</span></a>
         <?php elseif ($siteAdmin && $projectId && isset($catalogue[$projectId])): ?>
-            <a class="text" href="?p=<?= $projectId ?>">Mon projet</a>
+            <a class="text" href="?p=<?= $projectId ?>"><?php appIcon('house'); ?>Mon projet</a>
         <?php else: ?>
-            <a class="text" href="?page=projects">Mes projets</a>
+            <a class="text" href="?page=projects"><?php appIcon('squares-four'); ?>Mes projets</a>
         <?php endif; ?>
         <a class="profile-link" href="?page=profile<?= $projectId && isset($catalogue[$projectId]) ? '&amp;p=' . $projectId : '' ?>" aria-label="Mon profil" title="Mon profil">
             <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
@@ -112,6 +127,10 @@ $title = $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexi
                 <button type="submit">Enregistrer mon profil</button>
             </form>
         </div>
+    </main>
+<?php elseif ($email && $page === 'sharing'): ?>
+    <main class="workspace group">
+        <?php require __DIR__ . '/sharing-view.php'; ?>
     </main>
 <?php elseif ($project): ?>
     <main class="workspace">

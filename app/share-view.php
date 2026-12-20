@@ -27,10 +27,7 @@ declare(strict_types=1);
         </form>
     <?php else: ?><p>Ce remboursement n’est plus nécessaire.</p><?php endif; ?>
 <?php else: ?>
-    <h1>Partage des frais</h1>
-    <?php if ($canManage): ?>
-        <p>Dans une dépense, choisissez qui a payé. Cochez les personnes concernées pour partager le montant, ou laissez le projet rembourser l’avance.</p>
-    <?php endif; ?>
+    <h1>Avances comptables</h1>
     <h2>Qui doit quoi ?</h2>
     <?php if (!$sharing['suggestions']): ?><p class="muted">Aucun remboursement en attente.</p><?php endif; ?>
     <?php foreach ($sharing['suggestions'] as [$from, $to, $value]): ?>
@@ -53,28 +50,5 @@ declare(strict_types=1);
     </div>
     <small>Solde positif à recevoir, solde négatif à verser.</small>
     <a class="share-link" href="<?= $base ?>ops&amp;kind=shared">Dépenses et remboursements ›</a>
-    <?php if (!$readOnly && $canManage):
-        $included = array_column($sharing['people'], 'participant_id');
-    ?>
-        <details class="first-invoice" <?= $error ? 'open' : '' ?>>
-            <summary>+ Ajouter une personne</summary>
-            <form method="post" class="stack">
-                <?php actionField('member'); ?>
-                <label><?= $debtor ?>
-                    <select name="person">
-                        <option value="0">Autre personne</option>
-                        <?php foreach ($project['people'] as $person): ?>
-                            <?php if (!$person['archived'] && !in_array($person['id'], $included, true)): ?>
-                                <option value="<?= $person['id'] ?>"><?= h($person['name']) ?></option>
-                            <?php endif; ?>
-                        <?php endforeach; ?>
-                    </select>
-                </label>
-                <label class="other-name">Nom<input maxlength="100" name="name" value="<?= h(input('name')) ?>"></label>
-                <small>Cette liste sert au partage des frais. Les invitations se gèrent dans la configuration du projet.</small>
-                <button>Ajouter au partage</button>
-            </form>
-        </details>
-    <?php endif; ?>
 <?php endif; ?>
 </div>

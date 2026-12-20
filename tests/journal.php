@@ -28,9 +28,16 @@ function rejects(Closure $operation): void
 }
 
 try {
-    check(wholeUnits(61749) === '617' && wholeUnits(61750) === '618');
-    check(wholeUnits(-49) === '0' && wholeUnits(-150) === '−2');
-    check(wholeUnits(99950) === '1 000' && units(61750) === '617.50');
+    check(wholeUnits(61749) === '617.-' && wholeUnits(61750) === '618.-');
+    check(wholeUnits(-49) === '0.-' && wholeUnits(-150) === '−2.-');
+    check(wholeUnits(99950) === "1'000.-" && units(61750) === '617.50');
+    check(wholeUnits(653999) === "6'540.-" && Projects::cents("6'540.-") === 654000);
+    check(wholeUnits(-653950) === "−6'540.-" && wholeUnits(123456749) === "1'234'567.-");
+    check(Projects::cents("1'234'567.89") === 123456789 && Projects::cents("6’540,20") === 654020);
+    foreach (["6'54", "6'540.10.-", "6'54'00", "6'5400", "6'540.123"] as $bad) {
+        rejects(fn () => Projects::cents($bad));
+    }
+    check(units(654019, true) === '6540.19' && units(654019) === "6'540.19");
     $account = new Accounts($storage);
     file_put_contents("$dir/activation", $pin = bin2hex(random_bytes(12)));
     $owner = $account->authenticate('admin@example.invalid', bin2hex(random_bytes(12)), $pin, 'tester');
@@ -91,8 +98,9 @@ try {
     check($service->journal($id, 'cost', 'c1', 1, 'nuitees', 1, 10)['count'] === 2);
     check($service->journal($id, 'invoice', 'd1', 0, 'Visite', 1, 10)['count'] === 1);
     check($service->journal($id, 'invoice', 'c1', 0, '', 1, 10)['count'] === 2);
-    $service->addMember($id, 1, '');
-    $service->addMember($id, 0, 'Maé');
+    $db = new PDO("sqlite:$dir/msa.sqlite");
+    $db->exec("INSERT INTO users(email,password_hash) VALUES ('lea@example.invalid',''),('mae@example.invalid','');
+        INSERT INTO project_access VALUES(1,2,'entry'),(1,3,'entry')");
     $cash = $service->read($id)['cash'];
     $service->record($id, 'spend', 1, '60', $date, 'CHF', 'Avance', $key(), null, false, 'none', 1);
     check($service->read($id)['cash'] === $cash);

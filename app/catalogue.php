@@ -23,15 +23,19 @@ require __DIR__ . '/listing.php';
     <?php if ($archived && $listing['rows']): ?><small>Les projets archivés sont en lecture seule.</small><?php endif; ?>
     <ul class="project-list">
         <?php foreach ($listing['rows'] as $row):
-            $stats = $counts[$row['id']];
-            $people = countLabel($stats['debtor_count'], Projects::DEBTORS[$stats['debtors']][0]);
-            $companies = countLabel($stats['creditor_count'], Projects::CREDITORS[$stats['creditors']]);
+            $limited = $row['role'] === 'sharing';
+            $description = 'Partage des frais';
+            if (!$limited) {
+                $stats = $counts[$row['id']];
+                $description = countLabel($stats['debtor_count'], Projects::DEBTORS[$stats['debtors']][0])
+                    . ' · ' . countLabel($stats['creditor_count'], Projects::CREDITORS[$stats['creditors']]);
+            }
         ?>
             <li>
-                <a href="?p=<?= $row['id'] ?>" aria-labelledby="name-<?= $row['id'] ?>" aria-describedby="counts-<?= $row['id'] ?>">
+                <a href="?p=<?= $row['id'] ?><?= $limited ? '&amp;page=sharing' : '' ?>" aria-labelledby="name-<?= $row['id'] ?>" aria-describedby="counts-<?= $row['id'] ?>">
                     <i class="project-glyph" aria-hidden="true">&#<?= ProjectIcons::glyph($row) ?>;</i>
                     <span id="name-<?= $row['id'] ?>" title="<?= h($row['name']) ?>"><?= h($row['name']) ?></span>
-                    <small id="counts-<?= $row['id'] ?>"><?= h($people) ?> · <?= h($companies) ?></small>
+                    <small id="counts-<?= $row['id'] ?>"><?= h($description) ?></small>
                 </a>
                 <?php if ($row['role'] === 'owner'): ?>
                 <form method="post" action="<?= $url ?>">

@@ -25,7 +25,7 @@ $currency = $form['base_currency'];
     <h1><?= $creating ? 'Nouveau projet' : 'Configuration du projet' ?></h1>
     <?php if (!$creating):
         $access = $accounts->accessList($_SESSION['user'], $projectId);
-        $roles = ['owner' => 'Propriétaire', 'admin' => 'Administration', 'entry' => 'Saisie'];
+        $roles = ['owner' => 'Propriétaire', 'admin' => 'Administration', 'entry' => 'Saisie', 'sharing' => 'Partage uniquement'];
     ?>
         <section class="access" aria-labelledby="access">
             <div class="balance-heading">
@@ -58,10 +58,11 @@ $currency = $form['base_currency'];
                 <?php actionField('invite'); ?>
                 <label>Adresse courriel<input type="email" name="email" maxlength="254" value="<?= h(input('email')) ?>" required autofocus></label>
                 <label>Rôle<select name="role">
-                    <option value="entry">Saisie</option>
+                    <option value="sharing" <?= input('role') === 'sharing' ? 'selected' : '' ?>>Partage uniquement</option>
+                    <option value="entry" <?= input('role') === 'entry' ? 'selected' : '' ?>>Saisie</option>
                     <option value="admin" <?= input('role') === 'admin' ? 'selected' : '' ?>>Administration</option>
                 </select></label>
-                <small>La saisie permet de consulter le projet, d’ajouter des fiches et de saisir des paiements. L’administration permet aussi de corriger, de configurer et d’inviter.</small>
+                <small>Le partage donne accès aux dépenses communes et au décompte final. La saisie permet de consulter le projet, d’ajouter des fiches et de saisir des paiements. L’administration permet aussi de corriger, de configurer et d’inviter.</small>
                 <?php if (Accounts::localMailbox()): ?><small>Essai local · Aucun courriel ne sera envoyé.</small><?php endif; ?>
                 <div class="invite-actions">
                     <button type="submit">Envoyer l’invitation</button>

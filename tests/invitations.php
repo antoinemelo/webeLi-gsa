@@ -144,5 +144,60 @@ check(array_column($accounts->accessList($owner, $id), 'id') === [$owner]);
 check(!$entry->catalogue() && !$entry->search($id)['rows']);
 rejects(fn () => $entry->read($id));
 rejects(fn () => $entry->chooseBudget($id, $initial));
+
+// Le rôle restreint ne figure jamais dans les droits de la comptabilité.
+$db->exec('DELETE FROM access_codes');
+$accounts->invite($owner, $id, $email, 'sharing');
+check(str_contains(file_get_contents("$dir/mail"), 'partage des frais uniquement'));
+check($entry->catalogue()[$id]['role'] === 'sharing' && !$entry->projectCounts([$id]));
+check(!$entry->search($id)['rows'] && !$entry->pieceNumbers($id));
+rejects(fn () => $entry->read($id));
+rejects(fn () => $entry->chooseBudget($id, $initial));
+rejects(fn () => $entry->record($id, 'spend', 1, '1', Rates::today(), 'CHF', 'Refus', bin2hex(random_bytes(16))));
+rejects(fn () => $entry->expenseGroup($other));
+rejects(fn () => $accounts->invite($guest, $id, 'non@example.invalid', 'admin'));
+rejects(fn () => $accounts->invite($owner, $id, $email, 'sharing', true));
+$group = $entry->expenseGroup($id);
+$mine = $group['me'];
+$admin = $service->expenseGroup($id)['me'];
+$outside = $service->expenseGroup($other)['me'];
+check(count($group['people']) === 2 && $admin !== $mine && !$group['manage']);
+$before = $service->read($id);
+check(!isset($before['sharing']['people'][$mine]));
+$key = static fn () => bin2hex(random_bytes(16));
+$today = Rates::today();
+foreach ([[],[$mine,$mine],[$outside],['1xx'],[[$mine]]] as $invalid) {
+    rejects(fn () => $entry->addSharedExpense($id, 'Repas', '12', $today, $invalid, $key()));
+}
+rejects(fn () => $entry->addSharedExpense($id, 'Repas', '10', $today, [$mine], $key(), $admin));
+rejects(fn () => $service->addSharedExpense($id, 'Repas', '10', $today, [$mine], $key(), $outside));
+rejects(fn () => $entry->addSharedExpense($id, 'Repas', '10', '2025-02-30', [$mine], $key()));
+$once = $key();
+for ($n = 0; $n < 2; $n++) {
+    $entry->addSharedExpense($id, 'Repas', "6’540.01", $today, [$mine,$admin], $once);
+}
+$group = $entry->expenseGroup($id);
+check($group['total'] === 654001 && count($group['expenses']) === 1);
+check($group['people'][$mine]['advanced'] === 654001 && $group['people'][$mine]['part'] === 327000);
+check($group['suggestions'] === [[$admin,$mine,327001]]);
+rejects(fn () => $entry->refundShare($id, $admin, $mine, '1', $today, $key()));
+rejects(fn () => $service->refundShare($id, $admin, $mine, '3270.02', $today, $key()));
+$service->refundShare($id, $admin, $mine, '3270', $today, $key());
+check($entry->expenseGroup($id)['suggestions'] === [[$admin,$mine,1]]);
+$service->archiveProject($id, true);
+rejects(fn () => $entry->addSharedExpense($id, 'Repas', '1', $today, [$mine], $key()));
+$service->archiveProject($id, false);
+$accounts->revoke($owner, $id, $guest);
+rejects(fn () => $entry->expenseGroup($id));
+rejects(fn () => $service->addSharedExpense($id, 'Repas', '1', $today, [$mine], $key()));
+check(!$service->expenseGroup($id)['people'][$mine]['active']);
+$db->exec('DELETE FROM access_codes');
+$accounts->invite($owner, $id, $email, 'sharing');
+check($entry->expenseGroup($id)['me'] === $mine);
+$service->refundShare($id, $admin, $mine, '0.01', $today, $key());
+check(!$entry->expenseGroup($id)['suggestions']);
+$after = $service->read($id);
+foreach (['cash','spent','planned','received','budget'] as $field) check($before[$field] === $after[$field]);
+check(count($service->entries($id)) === 1);
 check(!$db->query('PRAGMA foreign_key_check')->fetch());
-echo "OK — PHP mail() intercepté, code unique, mot de passe, rôles et révocation.\n";
+echo "OK — PHP mail() intercepté, code unique, mot de passe, rôles, partage privé, remboursements et révocation.\n";

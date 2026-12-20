@@ -8,9 +8,9 @@ function wholeUnits(int $cents, bool $input = false): string
 
 function units(int $cents, bool $input = false): string
 {
-    $base = number_format(intdiv(abs($cents), 100), 0, '.', $input ? '' : ' ');
+    $base = number_format(intdiv(abs($cents), 100), 0, '.', $input ? '' : "'");
     $fraction = abs($cents) % 100;
-    return ($cents < 0 ? '−' : '') . $base . ($fraction ? sprintf('.%02d', $fraction) : '');
+    return ($cents < 0 ? '−' : '') . $base . ($fraction ? sprintf('.%02d', $fraction) : ($input ? '' : '.-'));
 }
 
 trait Journal
@@ -116,7 +116,7 @@ trait Journal
                 'invoice' => $client ? 'd' : 'f', 'settlement' => 's', 'manual' => 'j', 'budget', 'quote' => '', default => 'm',
             };
             $number = $type === 'quote' ? $doc['id'] : ($numbers[$prefix . $doc['id']] ?? null);
-            $search = self::fold(implode(' ', [$title, $name, $label, $post, $state, $details, $number ? '#' . $number : '', $date, $currency,
+            $search = self::fold(implode(' ', [$amount === null ? '' : wholeUnits($amount), $title, $name, $label, $post, $state, $details, $number ? '#' . $number : '', $date, $currency,
                 $accountingDate, implode('.', array_reverse(explode('-', $accountingDate))),
                 implode('.', array_reverse(explode('-', $date))), $doc['currency'] ?? '', units($doc['amount'], true),
                 $amount === null ? '' : units($amount, true), $amount === null ? '' : wholeUnits($amount, true)]));

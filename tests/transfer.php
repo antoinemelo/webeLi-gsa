@@ -57,12 +57,13 @@ try {
     $p->saveClaim($id, 1, 0, 'quote', '100', 'Prix', '', 'pending', $key(), 'USD', 2);
     $p->record($id, 'receive', 1, '75', $date, 'CHF', 'Premier', $key(), match:'1', incomeItem:2);
     $p->record($id, 'spend', 1, '50', $date, 'CHF', 'Billets', $key(), $vendor, match:'1');
-    $p->addMember($id, 1, '');
+    $db->exec("INSERT INTO users(email,password_hash) VALUES ('invite@example.invalid','');
+        INSERT INTO project_access VALUES(1,2,'admin')");
+    $p->addSharedExpense($id, 'Pique-nique', '10.03', $date, [1,2], $key(), 2);
+    $p->refundShare($id, 1, 2, '2', $date, $key());
     $p->record($id, 'spend', 1, '15.01', $date, 'CHF', 'Partage', $key(), payer:1, shares:[1,2]);
     $p->settle($id, 2, 1, '7.50', $date, $key());
     $p->manualEntry($id, '1', 'advance1', $date, '40', 'Avance', $key());
-    $db->exec("INSERT INTO users(email,password_hash) VALUES ('invite@example.invalid','');
-        INSERT INTO project_access VALUES(1,2,'admin')");
     $guest = $accounts->projects(2);
     rejects(fn () => $guest->exportProject($id, streamOf('')));
     $original = $p->read($id);
@@ -81,7 +82,7 @@ try {
     // Une référence à un autre projet, même avec une somme de contrôle valide, doit faire échouer toute l’opération.
     $body = substr($data, 0, -65);
     foreach (['"claim_id":1'=>'"claim_id":99', '"credit":"advance1"'=>'"credit":"advance99"',
-        '"version":1'=>'"version":2', '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
+        '"version":2'=>'"version":3', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501', '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
         $broken = str_replace($from, $to, $body);
         check($broken !== $body);
         rejects(fn () => $p->restoreProject(streamOf($broken . hash('sha256', $broken) . "\n"), 'Copie'));
@@ -104,6 +105,14 @@ try {
     check($p->attachment($copy, 'quote', 2, true)['content'] === $image);
     check($p->attachment($copy, 'quote', 1, true) === null);
     check(array_column($p->entries($id), 'number') === array_column($p->entries($copy), 'number'));
+    $group = $p->expenseGroup($copy);
+    check($group['me'] === 3 && $group['total'] === 1003 && $group['suggestions'] === [[3,4,302]]);
+    check(!$group['people'][4]['active']);
+    rejects(fn () => $guest->expenseGroup($copy));
+    rejects(fn () => $p->addSharedExpense($copy, 'Nouveau', '10', $date, [3,4], $key()));
+    $legacy = str_replace('"version":2','"version":1',substr($body,0,strpos($body,'"shared_expenses"')));
+    $old = $p->restoreProject(streamOf($legacy . hash('sha256', $legacy) . "\n"), 'Version 1');
+    check(!$p->expenseGroup($old)['expenses'] && $p->read($old)['cash'] === $original['cash']);
     check($db->query('PRAGMA foreign_key_check')->fetch() === false);
     echo "OK — transfert privé, pièces, lettrage, avances, budgets, doublons et annulation intégrale.\n";
 } finally {

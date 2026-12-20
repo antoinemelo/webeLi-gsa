@@ -24,7 +24,7 @@ trait Invitations
     public function accessList(int $admin, int $project): array
     {
         $this->manager($admin, $project);
-        return $this->run("SELECT u.id, u.email, p.name, a.role FROM project_users a
+        return $this->run("SELECT u.id, u.email, p.name, a.role FROM project_members a
             JOIN users u ON u.id = a.user_id LEFT JOIN profiles p ON p.user_id = u.id
             WHERE a.project_id = ? ORDER BY a.role = 'owner' DESC, u.email", [$project])->fetchAll();
     }
@@ -38,10 +38,10 @@ trait Invitations
         }
     }
 
-    public function invite(int $admin, int $project, string $email, string $role): void
+    public function invite(int $admin, int $project, string $email, string $role, bool $newOnly = false): void
     {
         $email = trim($email);
-        if (!in_array($role, ['admin', 'entry'], true) || !filter_var($email, FILTER_VALIDATE_EMAIL)
+        if (!in_array($role, ['admin', 'entry', 'sharing'], true) || !filter_var($email, FILTER_VALIDATE_EMAIL)
             || strlen($email) > 254 || preg_match('/[\r\n,]/', $email)) {
             throw new DomainException('Vérifiez le rôle et l’adresse courriel.');
         }
@@ -53,9 +53,16 @@ trait Invitations
             if (!$user || $user['id'] === $admin) {
                 throw new DomainException('Ce compte ne peut pas être invité.');
             }
+            if ($newOnly && $this->run('SELECT 1 FROM project_members WHERE project_id=? AND user_id=?',
+                [$project, $user['id']])->fetchColumn()) {
+                throw new DomainException('Cette personne a déjà accès au partage.');
+            }
             $this->run('INSERT INTO project_access(project_id,user_id,role) VALUES (?,?,?)
                 ON CONFLICT(project_id,user_id) DO UPDATE SET role = excluded.role', [$project, $user['id'], $role]);
             $invitation = "Invitation au projet « " . $name . " ».\n";
+            if ($role === 'sharing') {
+                $invitation .= "Accès au partage des frais uniquement. Ajoutez vos dépenses et consultez la répartition et le décompte final.\n";
+            }
             if ($this->account($user['id'])['mode'] === 'password') {
                 $this->deliver($user, $invitation . "Connectez-vous avec votre mot de passe habituel.\n", true);
             } else {

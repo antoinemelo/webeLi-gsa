@@ -2,11 +2,6 @@
 declare(strict_types=1);
 require __DIR__ . '/listing.php';
 
-function dayLabel(string $date): string
-{
-    return implode('.', array_reverse(explode('-', $date)));
-}
-
 $currency = $project['base_currency'];
 $fee = $project['fee'];
 $due = $project['expected'] - $project['applied'];
@@ -26,7 +21,7 @@ $layoutError = $canManage && $error && input('action') === 'layout' && in_array(
 $budgetError = $canManage && $error && input('action') === 'budget-version' && $reportKey === 'budget' && $editing;
 $tab = $origin ?? match ($page) {
     'settings' => 'overview', 'budget-item' => $fromPlan ? PLAN_PAGE : BUDGET_PAGE,
-    'sharing' => 'overview', 'settlement' => 'sharing', default => $page,
+    'advances' => 'overview', 'settlement' => 'advances', default => $page,
 };
 if ($statementPreview && !in_array($page, $documents, true)) {
     require __DIR__ . '/payment-detail.php';
@@ -47,7 +42,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
     $back = h($formBack ?? ($fromOps ? $opsBack : $tab . ($editing ? '&edit=1' : '')));
     $backTitle = $fromOps ? ($directDebtor ? $debtor . 's' : 'Opérations') : match ($tab) {
         'creditors' => $creditor . 's', 'debitors' => $debtor . 's', BUDGET_PAGE => 'Budget',
-        'sharing' => 'Partage des frais', PLAN_PAGE => 'Plan comptable', default => h($project['name']),
+        'advances' => 'Avances comptables', PLAN_PAGE => 'Plan comptable', default => h($project['name']),
     };
     if ($fromStatement) $backTitle = 'Extrait de compte';
     ?>
@@ -55,29 +50,32 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
 <?php else: ?>
 <div class="project-head">
     <div>
-        <p class="caption">Projet · <?= h(countLabel($project['active_count'], $debtor)) ?></p>
         <h1><?= h($project['name']) ?></h1>
+        <p class="caption"><?= h(countLabel($project['active_count'], $debtor)) ?> · <?= h(countLabel(count(array_filter($project['providers'], static fn ($provider) => !$provider['archived'])), $creditor)) ?></p>
     </div>
     <div class="project-tools">
     <?php if ($readOnly): ?>
         <a class="badge" href="?page=projects&amp;archived=1">Archivé</a>
     <?php elseif ($canManage): ?>
     <a class="settings-link" href="<?= $base ?>settings" aria-label="Configuration du projet" title="Configuration du projet">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
-            <path d="m9.8 2-.6 2.5-2 .9-2.3-1.1-2.2 3.8 2 1.8v4.2l-2 1.8 2.2 3.8 2.3-1.1 2 .9.6 2.5h4.4l.6-2.5 2-.9 2.3 1.1 2.2-3.8-2-1.8V9.9l2-1.8-2.2-3.8-2.3 1.1-2-.9-.6-2.5Z"/>
-            <circle cx="12" cy="12" r="3.35"/>
-        </svg>
+        <?php appIcon('gear-six'); ?><span>Configuration</span>
     </a>
     <?php endif; ?>
     </div>
 </div>
-<nav aria-label="Projet">
-    <?php foreach (['overview' => 'Aperçu', 'debitors' => $debtor . 's', 'creditors' => $creditor . 's',
-        'ops' => 'Opérations', 'documents' => 'Documents'] as $key => $title): ?>
-        <a href="<?= $base . $key ?>" aria-label="<?= $title ?>" <?= $key === $tab ? 'aria-current="page"' : '' ?>>
-            <?php if ($key === 'overview'): ?>
-                <span class="project-glyph" aria-hidden="true">&#<?= ProjectIcons::glyph($project) ?>;</span>
-            <?php else: ?><span><?= $title ?></span><?php endif; ?>
+<nav class="project-nav" aria-label="Projet">
+    <?php foreach ([
+        'overview' => ['Aperçu', null], 'debitors' => [$debtor . 's', 'users-three'],
+        'creditors' => [$creditor . 's', 'storefront'], 'ops' => ['Opérations', 'arrows-left-right'],
+        'documents' => ['Documents', 'files'], 'sharing' => ['Partage', 'hand-coins'],
+    ] as $key => [$title, $icon]): ?>
+        <a class="nav-<?= $key ?>" href="<?= $base . $key ?>" aria-label="<?= $title ?>" <?= $key === $tab ? 'aria-current="page"' : '' ?>>
+            <?php if ($icon): ?>
+                <?php appIcon($icon); ?>
+            <?php else: ?>
+                <i class="project-glyph" aria-hidden="true">&#<?= ProjectIcons::glyph($project) ?>;</i>
+            <?php endif; ?>
+            <span><?= $title ?></span>
         </a>
     <?php endforeach; ?>
 </nav>
@@ -94,40 +92,42 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
 <?php if ($page === 'overview'): ?>
     <section class="cash">
         <div>
-            <span>Liquidités disponibles</span>
-            <h2><?= units($project['cash']) ?></h2>
+            <span><?php appIcon('wallet'); ?>Liquidités disponibles</span>
+            <h2><?= wholeUnits($project['cash']) ?></h2>
         </div>
         <?php if (!$readOnly): ?><div class="actions">
-            <a href="<?= $base ?>receive">Encaisser</a>
-            <?php if ($expenseItems || $canManage): ?><a href="<?= $base . ($expenseItems ? 'spend' : h(BUDGET_PAGE) . '&amp;edit=1') ?>"><?= $expenseItems ? 'Dépense' : 'Budget' ?></a><?php endif; ?>
+            <a href="<?= $base ?>receive"><?php appIcon('arrow-down-left'); ?>Encaisser</a>
+            <?php if ($expenseItems || $canManage): ?><a href="<?= $base . ($expenseItems ? 'spend' : h(BUDGET_PAGE) . '&amp;edit=1') ?>"><?php appIcon($expenseItems ? 'arrow-up-right' : 'chart-pie'); ?><?= $expenseItems ? 'Dépense' : 'Budget' ?></a><?php endif; ?>
         </div><?php endif; ?>
     </section>
     <div class="metrics">
         <a href="<?= $base ?>debitors">
-            <span>À encaisser</span>
-            <strong><?= units($due) ?></strong>
+            <span><?php appIcon('hand-coins'); ?>À encaisser</span>
+            <strong><?= wholeUnits($due) ?></strong>
             <progress aria-label="<?= $charge ?>s encaissées" max="<?= max(1, $project['expected']) ?>" value="<?= $project['applied'] ?>"></progress>
-            <small><?= units($project['applied']) ?> sur <?= units($project['expected']) ?> réglés</small>
+            <small><?= wholeUnits($project['applied']) ?> sur <?= wholeUnits($project['expected']) ?> réglés</small>
         </a>
         <a href="<?= $base . h(BUDGET_PAGE) ?>">
-            <span>Budget restant</span>
+            <span><?php appIcon('chart-pie-slice'); ?>Budget restant</span>
             <?php if ($project['version']['starts_on'] || count($project['versions']) > 1): ?>
                 <small class="version-title"><?= h($project['version']['title']) ?></small>
             <?php endif; ?>
-            <strong><?= units($left) ?></strong>
+            <strong><?= wholeUnits($left) ?></strong>
             <progress aria-label="Dépenses et engagements" max="<?= max(1, $project['planned']) ?>" value="<?= max(0, min($project['spent'] + $project['reserved'], $project['planned'])) ?>"></progress>
             <?php if ($project['reserved']): ?>
-                <small><?= units($project['spent']) ?> dépensés · <?= units($project['reserved']) ?> réservés</small>
+                <small><?= wholeUnits($project['spent']) ?> dépensés · <?= wholeUnits($project['reserved']) ?> réservés</small>
             <?php else: ?>
-                <small><?= units($project['spent']) ?> sur <?= units($project['planned']) ?> dépensés</small>
+                <small><?= wholeUnits($project['spent']) ?> sur <?= wholeUnits($project['planned']) ?> dépensés</small>
             <?php endif; ?>
             <?php if ($project['undated']): ?><small><?= countLabel(count($project['undated']), 'écriture') ?> sans date à vérifier</small><?php endif; ?>
         </a>
     </div>
     <?php if ($gap > 0): ?>
-        <p class="gap">Il manque <strong><?= units($gap) ?></strong> pour couvrir les charges avec les <?= $hasIncomePlan ? 'revenus prévus' : mb_strtolower($charge) . 's prévues' ?>.</p>
+        <p class="gap">Il manque <strong><?= wholeUnits($gap) ?></strong> pour couvrir les charges avec les <?= $hasIncomePlan ? 'revenus prévus' : mb_strtolower($charge) . 's prévues' ?>.</p>
     <?php endif; ?>
-    <a class="share-link" href="<?= $base ?>sharing">Partage des frais <span><?= $sharing['suggestions'] ? 'Qui doit quoi ?' : '' ?> ›</span></a>
+    <?php if ($sharing['suggestions'] || $sharing['settlements']): ?>
+        <a class="share-link" href="<?= $base ?>advances"><?php appIcon('hand-coins'); ?>Avances comptables <span>Remboursements ›</span></a>
+    <?php endif; ?>
     <section id="movements">
     <div class="balance-heading movement-heading">
         <h2><?= $search === '' ? 'Derniers mouvements' : 'Recherche de mouvements' ?></h2>
@@ -147,7 +147,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
                     <?php if ($secondary && $secondary !== $primary): ?><span class="movement-extra"><?= h($secondary) ?></span><?php endif; ?>
                 </span>
                 <?php if ($entry['paid_on']): ?><time datetime="<?= h($entry['paid_on']) ?>"><?= dayLabel($entry['paid_on']) ?></time><?php endif; ?>
-                <strong class="<?= $entry['incoming'] ? 'income' : '' ?>"><?= $entry['incoming'] ? '+' : '−' ?><?= units($entry['base_amount']) ?></strong>
+                <strong class="<?= $entry['incoming'] ? 'income' : '' ?>"><?= $entry['incoming'] ? '+' : '−' ?><?= wholeUnits($entry['base_amount']) ?></strong>
             </summary>
             <div class="movement-info">
                 <small>Pièce n° <?= $entry['piece_number'] ?></small>
@@ -171,7 +171,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
     <?php require __DIR__ . '/reports-view.php'; ?>
 <?php elseif ($page === 'ops'): ?>
     <?php require __DIR__ . '/document-list.php'; ?>
-<?php elseif (in_array($page, ['sharing', 'settlement'], true)): ?>
+<?php elseif (in_array($page, ['advances', 'settlement'], true)): ?>
     <?php require __DIR__ . '/share-view.php'; ?>
 <?php elseif (in_array($page, [...$documents, 'participant'], true)): ?>
     <?php require __DIR__ . '/documents.php'; ?>

@@ -24,7 +24,6 @@ $code = $error ? input('currency') : ($document['currency'] ?? $currency);
 $codes = array_unique([...$project['currencies'], $document['currency'] ?? $currency]);
 $match = $error ? input('match') : ($document['match'] ?? 'none');
 $payer = $error ? (int) input('payer') : (int) ($document['payer_id'] ?? 0);
-$parts = $error ? (array) ($_POST['shares'] ?? []) : array_keys($document['parts'] ?? []);
 $bills = $flow ? [] : $projects->matching($projectId, $income, $documentId)['bills'];
 $numbers = $bills ? $projects->pieceNumbers($projectId) : [];
 $clients = array_column($project['people'], null, 'id');
@@ -183,20 +182,15 @@ if (!$flow && !$document && !$error && !empty($party['due']) && !$party['archive
             <?php endif; ?>
             <label>Payé par
                 <select name="payer">
-                    <?php foreach ($members as $key => $name): ?>
+                    <?php foreach ($members as $key => $name):
+                        if ($key && !$sharing['people'][$key]['active'] && $key !== ($document['payer_id'] ?? null)) continue; ?>
                         <option value="<?= $key ?>" <?= $payer === $key ? 'selected' : '' ?>><?= h($name) ?></option>
                     <?php endforeach; ?>
                 </select>
             </label>
-            <fieldset class="share-choices">
-                <legend>Partager à parts égales</legend>
-                <small>Si personne n’est coché, le projet rembourse l’avance.</small>
-                <div class="choices">
-                <?php foreach ($sharing['people'] as $key => $row): ?>
-                    <label><input type="checkbox" name="shares[]" value="<?= $key ?>" <?= in_array($key, $parts) ? 'checked' : '' ?>><?= h($row['name']) ?></label>
-                <?php endforeach; ?>
-                </div>
-            </fieldset>
+            <?php if (!empty($document['parts'])): ?>
+                <small>Répartition conservée entre <?= h(implode(', ', array_intersect_key($members, $document['parts']))) ?>.</small>
+            <?php endif; ?>
         <?php endif; ?>
         <button type="submit"><?= $document ? 'Enregistrer la modification' : ($flow ? 'Enregistrer le mouvement' : ($income ? 'Enregistrer l’encaissement' : 'Enregistrer la dépense')) ?></button>
     </form>
