@@ -453,18 +453,31 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await expect(page.locator('.cash h2')).toHaveText("550.-");
     await page.locator('#movements').scrollIntoViewIfNeeded();
     await checkLayout('mouvements');
-    for (const width of [1280,360]) {
+    for (const width of [1280,320,360]) {
       await page.setViewportSize({width,height:840});
       await page.locator('#movements').scrollIntoViewIfNeeded();
       const aligned = await page.locator('.movement summary').evaluateAll(rows => rows.every(row => {
         const bounds = row.getBoundingClientRect();
-        const labels = row.querySelectorAll('.movement-title, .movement-extra');
-        return [...labels].every(label => Math.abs(label.getBoundingClientRect().left - bounds.left) < 1
-            && getComputedStyle(label).textAlign === 'left')
-          && row.querySelector('strong').getBoundingClientRect().right > bounds.right - 40;
+        const title = row.querySelector('.movement-title').getBoundingClientRect();
+        const extra = row.querySelector('.movement-extra')?.getBoundingClientRect();
+        const date = row.querySelector('time')?.getBoundingClientRect();
+        const amount = row.querySelector('strong').getBoundingClientRect();
+        const phone = innerWidth <= 650;
+        return Math.abs(title.left - bounds.left) < 1 && amount.right > bounds.right - 40
+          && (!date || date.right < amount.left) && (date || amount).left > title.right
+          && (!extra || (extra.right < (date || amount).left && (phone || (title.right < extra.left
+            && Math.abs(extra.left - rows[0].querySelector('.movement-extra').getBoundingClientRect().left) < 1))))
+          && (phone ? bounds.height >= 44 && bounds.height <= 46 : bounds.height <= 40);
       }));
       expect(aligned).toBe(true);
+      await checkLayout('mouvements-' + width);
     }
+    const movement = page.locator('#movements details').first();
+    await movement.locator('summary').click();
+    await expect(movement.locator('.movement-info')).toContainText('Pièce n°');
+    await expect(movement.locator('.movement-info')).toBeVisible();
+    await movement.locator('summary').click();
+    await expect(movement.locator('.movement-info')).toBeHidden();
     await headerLink(page, 'Configuration du projet');
     await page.getByLabel('Nom du projet').fill('Essai association');
     await page.getByLabel('Débiteurs').selectOption('members');

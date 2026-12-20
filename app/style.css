@@ -382,24 +382,48 @@ html:has(.bill-picker[open]) { overflow: hidden; }
     .doc-summary > * { padding-inline: .75rem; }
 }
 
-.movement summary { min-height: 2.9rem; padding-block: .6rem; cursor: pointer; white-space: nowrap; list-style: none; }
+#movements .listing { display: flex; flex-wrap: wrap; align-items: center; gap: .18rem .8rem; margin: 0 0 .4rem; }
+#movements .movement-search { flex: 1 1 17rem; min-width: 0; margin: 0; }
+#movements .movement-search input { min-width: 0; }
+#movements .sizes { flex-shrink: 0; }
+.movement summary {
+    min-height: 2.25rem; padding-block: .32rem; gap: .8rem; font-size: .93rem; line-height: 1.22;
+    cursor: pointer; white-space: nowrap; list-style: none; font-variant-numeric: tabular-nums;
+}
 .movement summary::-webkit-details-marker { display: none; }
 .movement summary::after { content: ""; width: .38rem; height: .38rem; flex: none; margin: 0 .3rem .12rem 0;
     border: solid var(--muted); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
 .movement[open] summary::after { transform: rotate(225deg); margin-top: .35rem; }
 .movement summary:hover, .movement[open] { background: #e9f8fa; }
-.movement-text { display: grid; flex: 1; min-width: 0; text-align: left; }
+.movement-text {
+    display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: baseline;
+    column-gap: .8rem; flex: 1; min-width: 0; text-align: left;
+}
+.movement-title:only-child { grid-column: 1 / -1; }
 .movement-title, .movement-extra { text-overflow: ellipsis; overflow: hidden; min-width: 0; }
 .movement-title { font-weight: 580; }
 .movement summary strong { min-width: 5.5em; }
-.movement > .movement-info { text-align: left; padding-inline: 0; }
+.movement > .movement-info { text-align: left; padding: .12rem 0 .55rem; font-size: .9rem; line-height: 1.35; }
 .movement time, .movement-extra { font-size: .86rem; color: var(--muted); }
 .movement-info { padding: 0 .65rem .8rem; overflow-wrap: anywhere; }
 .movement-info strong, .movement-info span { display: block; }
-@media (max-width: 560px) {
-    .movement summary { font-size: .9rem; gap: .48rem; }
-    .movement summary strong { min-width: 4.5em; }
+@media (min-width: 651px) {
+    .movement summary { display: grid; grid-template-columns: minmax(0, 1fr) 5rem max-content auto; }
+    .movement time { text-align: right; }
+    .movement summary strong { grid-column: 3; }
+}
+@media (pointer: coarse), (max-width: 650px) {
+    .movement summary { min-height: 2.75rem; }
+}
+@media (max-width: 650px) {
+    #movements .sizes { flex-basis: 100%; }
+    .movement-text { display: flex; flex-wrap: wrap; column-gap: .45rem; }
+    .movement summary { font-size: .9rem; gap: .38rem; padding-block: .23rem; }
+    .movement summary strong { min-width: 3.6em; }
     .movement time, .movement-extra { font-size: .76rem; }
+}
+@media (max-width: 350px) {
+    .movement-heading h2 { font-size: 1.02rem; }
 }
 
 /* Projects */
@@ -700,7 +724,7 @@ html:has(.debtor-sheet[open]) { overflow: hidden; }
 .code-login button.text { margin-top: -.6rem; }
 
 /* Catalogue et états du projet */
-.movement-heading { margin-top: 1.4rem; }
+.movement-heading { margin: .9rem 0 .35rem; }
 .report-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; margin: 1rem 0; padding: 0; list-style: none; }
 @media (max-width: 700px) { .report-list { grid-template-columns: minmax(0,1fr); gap: .55rem; } }
 .report-list a { display: flex; align-items: center; gap: .9rem; padding: 1rem; color: inherit; background: white; border: 1px solid var(--line); border-radius: 1rem; box-shadow: var(--shadow); font-weight: 620; height: 100%; }
@@ -942,7 +966,6 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
     .movement:first-of-type { border-radius: .9rem .9rem 0 0; }
     .movement:last-of-type { border-radius: 0 0 .9rem .9rem; }
     .movement:first-of-type summary { border: 0; }
-    .movement summary { padding-block: .85rem; }
     .movement-heading a { padding: .5rem .75rem; }
     .ops-table tr > :last-child:not([colspan]), .ledger-table :is(.debitors,.creditors) tr > :last-child { padding-right: .95rem; }
     p[role=status], p[role=alert] { border-radius: .75rem; padding: .75rem 1rem; background: #daf7ef; }
