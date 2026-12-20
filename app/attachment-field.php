@@ -5,7 +5,7 @@ $attached = $documentId ? $projects->attachment($projectId, $page, $documentId) 
 <div class="attachment">
     <?php if ($attached): ?>
         <?php $fileUrl = h(documentUrl($projectId, $page, $providerId, $documentId)) . '&amp;attachment=1'; ?>
-        <a class="file-button" data-view-file aria-haspopup="dialog" href="<?= $fileUrl ?>"><?php appIcon('eye'); ?> Justificatif</a>
+        <a class="file-button" data-view-file type="<?= h($attached['mime']) ?>" aria-haspopup="dialog" href="<?= $fileUrl ?>"><?php appIcon('eye'); ?> Justificatif</a>
         <a class="file-download" download href="<?= $fileUrl ?>">
             <?php appIcon('download-simple'); ?> Télécharger <?= $attached['mime'] === 'application/pdf' ? 'le PDF' : 'la photo' ?>
             <span><?= ceil($attached['bytes'] / 1000) ?> Ko</span>

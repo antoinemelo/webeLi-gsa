@@ -16,6 +16,11 @@ trait Matching
         $bills = $links = $queues = [];
         foreach ($rows as $row) {
             if ($income) $row['called'] = $row['amount'];
+            // Les versements et tous les soldes du lettrage sont en devise de base.
+            if (!$income && isset($row['base_amount'])) {
+                $row['original_amount'] = $row['amount'];
+                $row['amount'] = $row['base_amount'];
+            }
             $bills[$row['id']] = $row + ['open' => $row['amount']];
             $queues[$row[$party]][] = $row['id'];
         }

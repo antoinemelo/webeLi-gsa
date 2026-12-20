@@ -450,6 +450,31 @@ try {
     check($dated['base_amount'] === 18400 && $dated['published_on'] === '2025-02-28');
     check($projects->budgetReport($projects->read($fx, $march))['reserved'] === 18400);
     check($projects->journal($fx, 'quote', 'c', 0, '01.03.2025', 1, 10)['rows'][0]['amount'] === 18400);
+    // Une facture garde le montant d'origine. Le lettrage et les écritures utilisent la contre-valeur.
+    $day = '2025-03-04';
+    rejects(fn () => $projects->saveInvoice($fx, $hotel, 0, '100', 'Séjour', '', $key(), currency:'USD', receivedOn:$day));
+    rejects(fn () => $projects->saveInvoice($fx, $hotel, 0, '100', 'Séjour', '', $key(), currency:'EUR', receivedOn:'2999-01-01'));
+    $valid = $projects->saveInvoice($fx, $hotel, 0, '100', 'Séjour', '', $key(), currency:'EUR', receivedOn:$day);
+    $invoice = array_key_first($projects->invoices($fx, $hotel));
+    $bill = $projects->invoices($fx, $hotel)[$invoice];
+    check($valid === '2025-03-03' && $bill['received_on'] === $day && $bill['amount'] === 10000 && $bill['base_amount'] === 9200);
+    check($projects->read($fx)['providers'][$hotel]['due'] === 9200);
+    check($projects->journal($fx, 'invoice', 'c', 0, '100 EUR', 1, 10)['rows'][0]['amount'] === 9200);
+    $projects->saveCurrencies($fx, 'EUR', ['CHF']);
+    check($projects->read($fx)['providers'][$hotel]['due'] === 10000);
+    $projects->saveCurrencies($fx, 'CHF', []);
+    $db->exec("INSERT INTO fx_daily VALUES ('2025-03-04','2025-03-04',93000000,81000000)");
+    $projects->saveInvoice($fx, $hotel, $invoice, '120', 'Séjour', '', $key(), currency:'EUR', receivedOn:$day);
+    $entry = $projects->entries($fx)['f' . $invoice];
+    check($entry['currency'] === 'EUR' && $entry['amount'] === 12000 && $entry['postings'][0]['amount'] === 11040);
+    $projects->correctEntry($fx, 'f' . $invoice, $entry['version'], $entry['date'], '100', 'Correction');
+    check($projects->read($fx)['providers'][$hotel]['due'] === 9200);
+    $projects->record($fx, 'spend', $room, '50', $day, 'CHF', 'Acompte', $key(), $hotel, match:(string) $invoice);
+    check($projects->matching($fx, false)['bills'][$invoice]['open'] === 4200);
+    rejects(fn () => $projects->saveInvoice($fx, $hotel, $invoice, '40', 'Séjour', '', $key(), currency:'CHF'));
+    $projects->saveInvoice($fx, $hotel, $invoice, '90', 'Séjour', '', $key(), currency:'CHF');
+    $bill = $projects->invoices($fx, $hotel)[$invoice];
+    check($bill['rate_numerator'] === null && $bill['currency'] === 'CHF' && $projects->read($fx)['providers'][$hotel]['due'] === 4000);
     check(!$db->query('PRAGMA foreign_key_check')->fetch());
     echo "OK — projets, devis, échéances, corrections, retraits, devises et pagination.\n";
 } finally {

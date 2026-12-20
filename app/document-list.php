@@ -143,7 +143,7 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
         };
         $tooltip = implode(' · ', array_filter([$row['name'], $direct && $piece ? $label : '',
             $invoice || $row['assigned'] || $row['decision'] ? $row['state'] : '',
-            $row['attached'] ? 'Justificatif joint' : '']));
+            $row['attachmentMime'] ? 'Justificatif joint' : '']));
         $description = implode(' · ', array_filter([$label, $row['details']], 'strlen'));
         $more = implode(' · ', array_filter([$row['post'] !== $row['name'] ? $row['post'] : '',
             $row['accountingDate'] ? 'Date comptable ' . dayLabel($row['accountingDate']) : '',
@@ -159,15 +159,8 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
                     <?php endif; ?>
                 </th>
                 <td class="doc-kind<?= $piece ? ' piece-kind' : '' ?>">
-                    <?php if ($row['attached']): ?>
-                        <a class="view-file" href="<?= $base . h($row['source']) ?>&amp;attachment=1"
-                            aria-label="Ouvrir le justificatif · <?= h($row['title'] . ' · ' . $row['name']) ?>" aria-haspopup="dialog">
-                            <svg class="op-file" role="img" aria-label="Justificatif joint" viewBox="0 0 20 20"
-                                fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                                <title>Justificatif joint</title>
-                                <path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h5"/>
-                            </svg>
-                        </a>
+                    <?php if ($row['attachmentMime']): ?>
+                        <?php attachmentLink('?p=' . $projectId . '&page=' . $row['source'], $row['attachmentMime'], $row['title'] . ' · ' . $row['name']); ?>
                     <?php endif; ?>
                     <?php if ($piece): ?>
                         <?php if ($invoice): ?><span class="invoice-short" aria-hidden="true">Fact.</span><?php endif; ?><span class="piece-type"><?= h($kindName) ?></span> <?= h($direction) ?>
@@ -235,6 +228,6 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
 </div>
 <?php endif; ?>
 <?php pageControls($filterUrl, $search, $size, $listing['page'], $listing['more']); ?>
-<?php if (array_filter(array_column($listing['rows'], 'attached'))): ?>
+<?php if (array_filter(array_column($listing['rows'], 'attachmentMime'))): ?>
 <?php require __DIR__ . '/file-viewer.php'; ?>
 <?php endif; ?>

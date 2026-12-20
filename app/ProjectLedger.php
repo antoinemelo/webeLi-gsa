@@ -276,7 +276,7 @@ trait ProjectLedger
         }
     }
 
-    private static function quoteCurrency(array $project, ?string $code, ?string $previous): string
+    private static function documentCurrency(array $project, ?string $code, ?string $previous): string
     {
         $code ??= $previous ?? $project['base_currency'];
         if ($code !== $previous && !in_array($code, $project['currencies'], true)) {
@@ -285,10 +285,12 @@ trait ProjectLedger
         return $code;
     }
 
-    private function acceptedQuoteAmounts(int $id): array
+    private function receivedAmounts(int $id): array
     {
-        return $this->query("SELECT id, amount, currency, received_on FROM quotes
-            WHERE project_id = ? AND status = 'accepted' ORDER BY id", [$id])->fetchAll();
+        return $this->query("SELECT 'quote' AS kind, id, amount, currency, received_on FROM quotes
+            WHERE project_id = ? AND status = 'accepted'
+            UNION ALL SELECT 'invoice', id, amount, currency, received_on FROM invoices
+            WHERE project_id = ? AND currency IS NOT NULL ORDER BY kind, id", [$id,$id])->fetchAll();
     }
 
     private function checkQuoteTarget(int $id, int $item, int $provider): void
@@ -299,8 +301,8 @@ trait ProjectLedger
         }
     }
 
-    // Seuls les devis reçus acceptés réservent une somme dans le budget.
-    private function quoteValue(int $amount, string $code, string $base, string $day, ?array $previous = null): array
+    // Les factures reçues et les devis acceptés conservent le cours de réception.
+    private function receivedValue(int $amount, string $code, string $base, string $day, ?array $previous = null): array
     {
         if ($code === $base) {
             return [$amount, null, null, null, null];
@@ -316,7 +318,7 @@ trait ProjectLedger
         }
         $value = Rates::inBase($amount, $rate);
         if ($value < 1) {
-            throw new DomainException('Le devis doit représenter au moins un centime dans la devise de base.');
+            throw new DomainException('Le montant doit représenter au moins un centime dans la devise de base.');
         }
         return [$value, $rate['numerator'], $rate['denominator'], $rate['published_on'], $rate['valid_on']];
     }
@@ -339,14 +341,14 @@ trait ProjectLedger
         if ($quote && !$previous) {
             throw new DomainException('Devis introuvable.');
         }
-        $code = self::quoteCurrency($project, $currency, $previous['currency'] ?? null);
+        $code = self::documentCurrency($project, $currency, $previous['currency'] ?? null);
         $day = $receivedOn ?? $previous['received_on'] ?? Rates::today();
         Rates::checkDay($day);
         // La recherche éventuelle du cours se fait avant le verrou d’écriture.
         if ($status === 'accepted' && $code !== $project['base_currency']) {
             $this->checkQuoteTarget($id, $item, $provider);
         }
-        $value = $status === 'accepted' ? $this->quoteValue($price, $code, $project['base_currency'], $day, $previous)
+        $value = $status === 'accepted' ? $this->receivedValue($price, $code, $project['base_currency'], $day, $previous)
             : [null, null, null, null, null];
         $this->updateLedger($id, function () use ($id, $quote, $item, $provider, $price, $label, $status, $key, $file, $remove,
             $project, $previous, $code, $day, $value) {
@@ -382,20 +384,35 @@ trait ProjectLedger
     }
 
     public function saveInvoice(int $id, int $provider, int $invoice, string $amount,
-        string $label, string $due, string $key, int $item = 0, ?Attachment $file = null, bool $remove = false): void
+        string $label, string $due, string $key, int $item = 0, ?Attachment $file = null, bool $remove = false,
+        ?string $currency = null, ?string $receivedOn = null): ?string
     {
         self::checkRequest($key);
-        $this->updateLedger($id, function () use ($id, $provider, $invoice, $amount, $label, $due, $key, $item, $file, $remove) {
-            $this->writeInvoice($id, $provider, $invoice, $amount, $label, $due, $key, $item, $file, $remove);
+        $project = $this->settings($id, false, true);
+        if (!$invoice && $this->savedDocumentId($id, 'invoice', $key)) return null;
+        $previous = $invoice ? ($this->invoices($id, $provider)[$invoice] ?? throw new DomainException('Facture introuvable.')) : null;
+        $code = self::documentCurrency($project, $currency, $previous['currency'] ?? null);
+        $day = $receivedOn ?? $previous['received_on'] ?? $previous['created_on'] ?? Rates::today();
+        Rates::checkDay($day);
+        self::checkDue($due);
+        $price = self::cents($amount);
+        // Une requête OFDF ne doit pas bloquer les autres saisies.
+        $value = $this->receivedValue($price, $code, $project['base_currency'], $day, $previous);
+        $this->updateLedger($id, function () use ($id, $provider, $invoice, $price, $label, $due, $key, $item, $file, $remove,
+            $project, $previous, $code, $day, $value) {
+            if ($this->settings($id)['currencies'] !== $project['currencies']
+                || ($invoice && $previous !== ($this->invoices($id, $provider)[$invoice] ?? null))) {
+                throw new DomainException('Le projet ou la facture a changé. Rechargez le formulaire.');
+            }
+            $this->writeInvoice($id, $provider, $invoice, $price, $label, $due, $key, [$code,$day,...$value], $item, $file, $remove);
         });
+        return $value[4];
     }
 
-    private function writeInvoice(int $id, int $provider, int $invoice, string $amount,
-        string $label, string $due, ?string $key, int $item = 0, ?Attachment $file = null, bool $remove = false): void
+    private function writeInvoice(int $id, int $provider, int $invoice, int $price,
+        string $label, string $due, ?string $key, array $valuation, int $item = 0, ?Attachment $file = null, bool $remove = false): void
     {
-        $price = self::cents($amount);
         $label = self::documentLabel($label);
-        self::checkDue($due);
         $supplier = $this->providers($id)[$provider] ?? throw new DomainException('Entreprise introuvable.');
         $item = $item ?: $supplier['budget_id'];
         if (!$this->hasBudgetItem($id, $item, 'expense')) {
@@ -413,16 +430,18 @@ trait ProjectLedger
                 [$id, $invoice, $item])->fetchColumn()) {
                 throw new DomainException('Détachez d’abord les versements de la facture pour changer de poste.');
             }
-            $result = $this->query('UPDATE invoices SET amount = ?, label = ?, due_on = ?, budget_id = ?
+            $result = $this->query('UPDATE invoices SET amount = ?, label = ?, due_on = ?, budget_id = ?,
+                currency = ?, received_on = ?, base_amount = ?, rate_numerator = ?, rate_denominator = ?, published_on = ?, rate_valid_on = ?
                 WHERE project_id = ? AND provider_id = ? AND id = ?',
-                [$price, $label, $due ?: null, $item, $id, $provider, $invoice]);
+                [$price, $label, $due ?: null, $item, ...$valuation, $id, $provider, $invoice]);
             if (!$result->rowCount()) {
                 throw new DomainException('Facture introuvable.');
             }
         } else {
-            $invoice = (int) $this->query('INSERT INTO invoices(project_id, provider_id, amount, label, due_on, request_id, budget_id, created_on)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING RETURNING id',
-                [$id, $provider, $price, $label, $due ?: null, $key, $item, Rates::today()])->fetchColumn();
+            $invoice = (int) $this->query('INSERT INTO invoices(project_id, provider_id, amount, label, due_on, request_id, budget_id, created_on,
+                currency, received_on, base_amount, rate_numerator, rate_denominator, published_on, rate_valid_on)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING RETURNING id',
+                [$id, $provider, $price, $label, $due ?: null, $key, $item, Rates::today(), ...$valuation])->fetchColumn();
             if (!$invoice) return;
         }
         if ($this->providers($id)[$provider]['total'] < $supplier['applied']) {
@@ -535,7 +554,7 @@ trait ProjectLedger
             if ($kind === 'quote') {
                 $previous = $doc ? $this->query("SELECT currency, income_budget_id FROM debtor_documents WHERE project_id = ? AND id = ?
                     AND participant_id = ? AND kind = 'quote'", [$id, $doc, $person])->fetch() : null;
-                $fields[] = self::quoteCurrency($this->settings($id), $currency, $previous['currency'] ?? null);
+                $fields[] = self::documentCurrency($this->settings($id), $currency, $previous['currency'] ?? null);
                 $incomeItem ??= $previous['income_budget_id'] ?? 0;
                 if ($incomeItem && !$this->hasBudgetItem($id, $incomeItem, 'income')) {
                     throw new DomainException('Choisissez un poste de revenu du projet.');

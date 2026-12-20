@@ -52,7 +52,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
 <?php endif; ?>
 <?php if ($error && !$inviteError && !$typeError && !$layoutError && !$budgetError && !$forecastOverlap): ?><p role="alert" <?= isset($missingDay) ? 'id="rate-message"' : '' ?>><?= h($error) ?></p><?php endif; ?>
 <?php if (isset($missingDay) && $page !== 'ops'): ?>
-    <button class="refresh-rate" form="<?= match ($page) { 'quote' => 'document-form', 'settings' => 'settings-form', default => 'payment' } ?>"
+    <button class="refresh-rate" form="<?= match ($page) { 'quote', 'invoice' => 'document-form', 'settings' => 'settings-form', default => 'payment' } ?>"
         type="submit" name="refresh_rate" value="<?= h($missingDay) ?>">
         <?php appIcon('arrows-clockwise'); ?> Mettre à jour le cours OFDF
     </button>

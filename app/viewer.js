@@ -9,6 +9,24 @@
     const prev = pages.querySelector('[data-prev]');
     const next = pages.querySelector('[data-next]');
     let current;
+    let reader;
+
+    // Seul le lecteur public est réutilisé. Chaque ouverture vérifie l'accès au fichier.
+    function prepareReader() {
+        if (!reader) {
+            const asset = name => new URL('?asset=' + name + '&v=' + version, location.href).href;
+            reader = import(asset('pdfjs-js')).then(async pdfjs => {
+                pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf-worker-js');
+                const worker = new pdfjs.PDFWorker();
+                await worker.promise;
+                return {pdfjs, worker};
+            }).catch(() => {
+                reader = null;
+                return null;
+            });
+        }
+        return reader;
+    }
 
     function release() {
         if (!current) return;
@@ -38,7 +56,10 @@
             const page = await pdf.getPage(number);
             if (file !== current || file.number !== number) return;
             const {width, height} = page.getViewport({scale: 1});
-            const scale = Math.min(2400 / Math.max(width, height), 1800 / width);
+            // Dimensionner le canevas à la zone visible, avec une marge pour le zoom.
+            const density = Math.max(2, window.devicePixelRatio || 1);
+            const scale = Math.min(2400 / Math.max(width, height), 1800 / width,
+                density * area.clientWidth / width, density * area.clientHeight / height);
             const viewport = page.getViewport({scale});
             const canvas = document.createElement('canvas');
             canvas.width = Math.ceil(viewport.width);
@@ -51,7 +72,7 @@
             area.scrollTop = 0;
             page.cleanup();
         } catch (reason) {
-            if (reason.name !== 'RenderingCancelledException') error(file);
+            if (file.number === number && reason.name !== 'RenderingCancelledException') error(file);
         }
     }
 
@@ -67,19 +88,20 @@
             file.history = true;
         } catch { /* Le bouton Fermer reste disponible. */ }
         try {
+            if (link.type === 'application/pdf') prepareReader();
             const response = await fetch(link.href, {signal: file.controller.signal, cache: 'no-store'});
-            if (!response.ok) return error(file);
-            const data = await response.blob();
-            if (current !== file) return;
-            if (data.type === 'application/pdf') {
-                const pdfjs = await import(new URL('?asset=pdfjs-js&v=' + version, location.href).href);
-                const bytes = await data.arrayBuffer();
-                if (current !== file) return;
-                pdfjs.GlobalWorkerOptions.workerSrc = new URL('?asset=pdf-worker-js&v=' + version, location.href).href;
-                file.task = pdfjs.getDocument({data: bytes, isEvalSupported: false, useWasm: false});
+            if (current !== file || !response.ok) return error(file);
+            const type = response.headers.get('Content-Type')?.split(';')[0];
+            if (type === 'application/pdf') {
+                const [library, bytes] = await Promise.all([prepareReader(), response.arrayBuffer()]);
+                if (current !== file || !library) return error(file);
+                const {pdfjs, worker} = library;
+                file.task = pdfjs.getDocument({data: bytes, worker, isEvalSupported: false, useWasm: false});
                 file.pdf = await file.task.promise;
                 if (current === file) await render(file, 1);
-            } else if (['image/jpeg', 'image/png', 'image/webp'].includes(data.type)) {
+            } else if (['image/jpeg', 'image/png', 'image/webp'].includes(type)) {
+                const data = await response.blob();
+                if (current !== file) return;
                 const image = new Image();
                 image.alt = 'Justificatif';
                 image.onerror = () => error(file);
@@ -89,11 +111,17 @@
         } catch { error(file); }
     }
 
-    document.querySelectorAll('.view-file, [data-view-file]').forEach(link => link.addEventListener('click', event => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        open(link);
-    }));
+    document.querySelectorAll('.view-file, [data-view-file]').forEach(link => {
+        if (link.type === 'application/pdf' && !navigator.connection?.saveData) {
+            link.addEventListener('pointerenter', prepareReader, {once: true});
+            link.addEventListener('focus', prepareReader, {once: true});
+        }
+        link.addEventListener('click', event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            open(link);
+        });
+    });
     prev.addEventListener('click', () => render(current, current.number - 1));
     next.addEventListener('click', () => render(current, current.number + 1));
     dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());

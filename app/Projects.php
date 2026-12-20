@@ -241,7 +241,7 @@ final class Projects
         }
         $this->db->exec('BEGIN IMMEDIATE');
         try {
-            $this->settings($id, false, $provider !== 0 || trim($total ?? '') !== '');
+            $project = $this->settings($id, false, $provider !== 0 || trim($total ?? '') !== '');
             if (!$this->hasBudgetItem($id, $item, 'expense')) {
                 throw new DomainException('Poste indisponible.');
             }
@@ -268,7 +268,13 @@ final class Projects
                 if (count($invoices) > 1) {
                     throw new DomainException('Choisissez la facture à modifier.');
                 }
-                $this->writeInvoice($id, $provider, array_key_first($invoices) ?? 0, $total, $label, $due, null, file: $file);
+                self::checkDue($due);
+                $previous = reset($invoices) ?: null;
+                $price = self::cents($total);
+                $code = $previous['currency'] ?? $project['base_currency'];
+                $day = $previous['received_on'] ?? $previous['created_on'] ?? Rates::today();
+                $value = $this->receivedValue($price, $code, $project['base_currency'], $day, $previous);
+                $this->writeInvoice($id, $provider, $previous['id'] ?? 0, $price, $label, $due, null, [$code,$day,...$value], file: $file);
             } elseif (trim($label) !== '' || $due !== '' || $file) {
                 throw new DomainException('Indiquez un montant pour cette facture.');
             }
@@ -294,13 +300,18 @@ final class Projects
         if (!$allowArchived && $project['archived']) {
             throw new DomainException('Réactivez le projet avant de le modifier.');
         }
-        $extras = $this->query('SELECT currency FROM project_currencies WHERE project_id = ? ORDER BY currency',
-            [$id])->fetchAll(PDO::FETCH_COLUMN);
-        $project['currencies'] = [$project['base_currency'], ...$extras];
+        $project['currencies'] = $this->projectCurrencies($id, $project['base_currency']);
         $year = substr(Rates::today(), 0, 4);
         $project['fiscal_start'] ??= $year . '-01-01';
         $project['fiscal_end'] ??= $year . '-12-31';
         return $project;
+    }
+
+    private function projectCurrencies(int $id, string $base): array
+    {
+        $extras = $this->query('SELECT currency FROM project_currencies WHERE project_id = ? ORDER BY currency',
+            [$id])->fetchAll(PDO::FETCH_COLUMN);
+        return [$base, ...$extras];
     }
 
     public function saveCurrencies(int $id, string $base, array $currencies): void
@@ -327,10 +338,10 @@ final class Projects
         if ($revalue && $before['locked']) {
             throw new DomainException('La devise de base est verrouillée dès le premier mouvement.');
         }
-        $quotes = $revalue ? $this->acceptedQuoteAmounts($id) : [];
+        $documents = $revalue ? $this->receivedAmounts($id) : [];
         $values = [];
-        foreach ($quotes as $quote) {
-            $values[$quote['id']] = $this->quoteValue($quote['amount'], $quote['currency'], $base, $quote['received_on']);
+        foreach ($documents as $doc) {
+            $values[] = $this->receivedValue($doc['amount'], $doc['currency'], $base, $doc['received_on']);
         }
         $standalone = !$this->db->inTransaction();
         if ($standalone) {
@@ -339,15 +350,16 @@ final class Projects
         try {
             $project = $this->settings($id, false, true);
             if ($project['base_currency'] !== $before['base_currency']
-                || ($revalue && ($project['locked'] || $quotes !== $this->acceptedQuoteAmounts($id)))) {
-                throw new DomainException('Le projet ou les devis ont changé. Rechargez le formulaire.');
+                || ($revalue && ($project['locked'] || $documents !== $this->receivedAmounts($id)))) {
+                throw new DomainException('Le projet ou les documents ont changé. Rechargez le formulaire.');
             }
             if ($types !== null) {
                 $this->saveBudgetTypes($id, $types);
             }
-            foreach ($values as $quoteId => $value) {
-                $this->query('UPDATE quotes SET base_amount = ?, rate_numerator = ?, rate_denominator = ?, published_on = ?, rate_valid_on = ?
-                    WHERE project_id = ? AND id = ?', [...$value, $id, $quoteId]);
+            foreach ($documents as $index => $doc) {
+                $table = $doc['kind'] === 'quote' ? 'quotes' : 'invoices';
+                $this->query("UPDATE $table SET base_amount = ?, rate_numerator = ?, rate_denominator = ?, published_on = ?, rate_valid_on = ?
+                    WHERE project_id = ? AND id = ?", [...$values[$index], $id, $doc['id']]);
             }
             $name = trim($name ?? $project['name']);
             if ($name === '' || mb_strlen($name) > 100) {

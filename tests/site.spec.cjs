@@ -1504,7 +1504,7 @@ test('recherche et tri des factures émises et reçues, tiers fixé depuis sa fi
 });
 
 test('devis, impression, pièces numérotées et justificatifs privés', async ({page}) => {
-  test.setTimeout(150000);
+  test.setTimeout(210000);
   const directory = mkdtempSync(join(tmpdir(), 'msa-justificatifs-'));
   const port = '18097';
   const url = 'http://127.0.0.1:' + port + '/';
@@ -1539,7 +1539,8 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
           typeHidden: rect('.piece-type').width <= 1 && !cell.querySelector('.invoice-short')?.offsetWidth,
         };
       });
-      expect(layout,type+' à '+width+' px').toEqual({singleLine:true,centered:true,separated:true,typeHidden:width<=850});
+      expect(layout,type+' à '+width+' px').toEqual({singleLine:true,centered:true,separated:true,typeHidden:true});
+      await expect(page.locator('.piece-kind')).toContainText(type === 'devis' ? 'reçu' : 'reçue');
     }
     await page.setViewportSize({width:360,height:760});
   };
@@ -1569,9 +1570,16 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await expect(page.locator('.paper')).toContainText(text);
     await expect(page.locator('.paper')).toContainText(contact);
     if (total) await expect(page.locator('.paper-total dd')).toHaveText(total);
+    if (label === 'facture-recue') await expect(page.locator('.paper')).toContainText('Contre-valeur 540 CHF');
     await expect(page.locator('body')).not.toContainText('Confidentiel');
     await expect(page.locator('.paper')).not.toContainText('@');
+    if (label === 'devis-recu' || label === 'facture-recue') {
+      await expect(page.locator('#paper-title .view-file')).toBeVisible();
+      await expect(page.locator('#paper-title .piece-type')).toBeHidden();
+    }
     await page.emulateMedia({media:'print'});
+    await expect(page.locator('#paper-title .view-file')).toBeHidden();
+    await expect(page.locator('#paper-title')).toContainText(text,{useInnerText:true});
     await expect(page.locator('header')).toBeHidden();
     await expect(page.locator('.report-tools')).toBeHidden();
     expect((await page.pdf({format:'A4'})).length).toBeGreaterThan(5000);
@@ -1796,6 +1804,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await expect(page.getByRole('img',{name:'En attente'})).toBeVisible();
     await expect(page.getByRole('img',{name:'Justificatif joint'})).toBeVisible();
     await checkAttachment('devis');
+    await expect(page.locator('.view-file')).toHaveAttribute('type',/^image\//);
     await page.locator('.view-file').click();
     await expect(page.locator('.viewer-page img')).toBeVisible();
     await page.locator('.viewer-page img').evaluate(el=>el.decode());
@@ -1845,6 +1854,10 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await page.getByRole('button',{name:/Fiches sans montant dû/}).click();
     await link('Factures de AUBERGE').click();
     await page.getByLabel('Montant facturé').fill('600');
+    await page.getByLabel('Devise').selectOption('EUR');
+    await received.fill('15.12.2025');
+    await received.press('Tab');
+    await page.screenshot({path:test.info().outputPath('facture-devise.png'),fullPage:true});
     const invoiceDue = page.getByLabel('Échéance');
     await expect(invoiceDue).toHaveAttribute('placeholder','jj.mm.aaaa');
     await invoiceDue.fill('15.12.2030');
@@ -1855,14 +1868,27 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await button('Enregistrer la facture').click();
     await expect(page.getByRole('status')).toBeVisible();
     expect(sql('SELECT due_on FROM invoices WHERE id=1')).toBe('2030-12-15');
-    await print('Facture reçue n° 100012','Lausanne','facture-recue');
+    await print('Facture reçue n° 100012','Lausanne','facture-recue','600.- EUR');
     await goto('ops&kind=invoice&party=c1');
+    await expect(page.locator('.doc-line strong')).toHaveText('540');
+    const pdfRequests = [];
+    page.on('request', next => {
+      if (next.url().includes('attachment=1') || next.url().includes('asset=pdfjs-js')) pdfRequests.push(next.url());
+    });
+    await expect(page.locator('.view-file')).toHaveAttribute('type','application/pdf');
     await page.locator('.view-file').click();
     await expect(page.locator('.viewer-page canvas')).toBeVisible({timeout:15000});
+    expect(await page.locator('.viewer-page canvas').evaluate(c=>c.width)).toBeLessThanOrEqual(2 * page.viewportSize().width);
     await button('Page suivante').click();
     await expect(page.locator('.viewer-page canvas')).toHaveAttribute('aria-label','Page 2');
     await page.goBack();
     await expect(page.locator('.file-viewer')).toBeHidden();
+    await page.locator('.view-file').click();
+    await expect(page.locator('.viewer-page canvas')).toHaveAttribute('aria-label','Page 1');
+    await button('Fermer le justificatif').click();
+    await expect(page.locator('.file-viewer')).toBeHidden();
+    expect(pdfRequests.filter(u=>u.includes('asset=pdfjs-js'))).toHaveLength(1);
+    expect(pdfRequests.filter(u=>u.includes('attachment=1'))).toHaveLength(2);
     await expect(page.getByRole('img',{name:'Justificatif joint'})).toBeVisible();
     await expect(page.locator('.op-decision')).toHaveCount(0);
     await expect(page.getByRole('img',{name:'Facture ouverte'})).toBeVisible();
@@ -1896,12 +1922,17 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await button('Enregistrer la facture').click();
     await expect(page.getByRole('alert')).toContainText('Choisissez un PDF');
     expect((await (await page.request.get(url+download)).body()).equals(bytes)).toBe(true);
-    await goto('invoice&provider=1&doc=1&from=ops');
+    await goto('invoice&provider=1&doc=1&edit=1&from=ops');
+    await expect(page.getByLabel('Devise')).toHaveValue('EUR');
+    await expect(received).toHaveValue('15.12.2025');
+    await expect(page.getByLabel('Montant facturé')).toHaveValue('600');
+    await page.getByLabel('Devise').selectOption('CHF');
     await page.getByLabel('Retirer le justificatif').check();
     await button('Enregistrer la facture').click();
     await expect(page).toHaveURL(/page=ops&resume=1/);
     await expect(page.locator('.doc-line')).toHaveCount(1);
     await expect(page.locator('.op-file')).toHaveCount(0);
+    await expect(page.locator('.doc-line strong')).toHaveText('600');
     await goto('claim&person=11&doc=11&print=1');
     await expect(page.locator('.paper')).toContainText('100010');
     await expect(page.locator('.paper')).toContainText('440.- CHF');
@@ -2359,7 +2390,7 @@ test('transfert privé du projet et logo GSA', async ({page}) => {
     ]) {
       await page.setViewportSize({width,height});
       await page.emulateMedia({colorScheme});
-      await expect.poll(() => brand.evaluate(el=>new URL(el.currentSrc).searchParams.get('asset'))).toBe('gsa-'+variant);
+      await expect.poll(() => brand.evaluate(el=>el.currentSrc && new URL(el.currentSrc).searchParams.get('asset'))).toBe('gsa-'+variant);
       await brand.evaluate(el=>el.decode());
       const box = await brand.boundingBox();
       expect(box.width / box.height).toBeCloseTo(949 / (height <= 740 ? 490 : 634), 2);
@@ -2417,7 +2448,7 @@ test('transfert privé du projet et logo GSA', async ({page}) => {
 });
 
 test('partage uniquement, invitation et décompte privé', async ({page, browser}) => {
-  test.setTimeout(90000);
+  test.setTimeout(130000);
   const directory = mkdtempSync(join(tmpdir(), 'msa-partage-'));
   const cwd = join(__dirname, '..');
   const env = {...process.env, MSA_PORT:'18101', MSA_STORAGE_DIR:directory, MSA_MAIL_TEST:'1'};
@@ -2438,6 +2469,13 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await page.getByLabel('Nom du projet').fill('Week-end à Lausanne');
     await button(page,'Créer le projet').click();
     await page.getByRole('link',{name:'Partage',exact:true}).click();
+    const participation = page.getByRole('switch',{name:'Me compter dans les nouvelles dépenses'});
+    await expect(participation).toBeChecked();
+    await participation.click();
+    await expect(participation).not.toBeChecked();
+    await expect(page.locator('.group-subtitle')).toContainText('0 personne');
+    await expect(page.locator('.group-add')).toHaveCount(0);
+    await expect(page.locator('.group-totals strong')).toHaveCount(1);
     await page.locator('.group-invite summary').click();
     await page.getByLabel('Adresse courriel').fill(email);
     await button(page,'Inviter au partage').click();
@@ -2448,19 +2486,40 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await guest.getByLabel('Code à 4 chiffres').fill(pin);
     await button(guest,'Valider le code').click();
     await expect(guest).toHaveURL(/page=sharing/);
+    await expect(guest.getByRole('switch')).toHaveCount(0);
+    await expect(guest.locator('.group-subtitle')).toContainText('1 personne');
+    await expect(guest.locator('.choices input:checked')).toHaveCount(1);
+    await expect(guest.locator('.group-panels')).not.toContainText('noe');
+    await page.reload();
+    await expect(participation).not.toBeChecked();
+    await page.locator('.group-add summary').click();
+    await expect(page.getByLabel('Payé par')).toBeVisible();
+    await expect(page.locator('#expense-form')).not.toContainText(/Libellé|Cette dépense reste/);
+    expect(await page.locator('#expense-form').evaluate(f=>Math.abs(f.clientWidth-f.parentElement.clientWidth)<2)).toBe(true);
+    await page.locator('.group-add').screenshot({path:test.info().outputPath('ajout-desktop.png')});
+    await expect(page.locator('[name=payer] option:not([value=""])')).toHaveText(['julie']);
+    await expect(page.locator('.choices input:checked')).toHaveCount(1);
+    await participation.click();
+    await expect(participation).toBeChecked();
+    await guest.reload();
     await expect(guest.locator('nav,.group-invite,[name=payer],.cash h2')).toHaveCount(0);
     await expect(guest.locator('body')).not.toContainText(/noe@example|comptabilité|Prestataires|Documents/);
     for (const route of ['ops','settings','documents&report=journal','spend','debitors','advances','settlement','invoice&attachment=1']) {
       expect((await guest.request.get(url+'?p=1&page='+route)).status(),route).toBe(403);
     }
     const csrf = await guest.locator('[name=csrf]').first().inputValue();
-    for (const form of [{action:'spend'}, {action:'shared-expense',payer:1}, {action:'shared-refund'}, {action:'share-invite'}]) {
+    for (const form of [{action:'spend'}, {action:'shared-expense',payer:1}, {action:'shared-refund'}, {action:'share-invite'},
+      {action:'share-participation',participate:'0'}]) {
       expect((await guest.request.post(guest.url(),{form:{...form,csrf}})).status()).toBe(403);
     }
     await guest.locator('.group-add summary').click();
+    const sharedForm = guest.locator('#expense-form');
+    const sharedAmount = sharedForm.locator('[name=amount]');
+    await expect(sharedForm).not.toContainText(/Libellé|Payé par|Cette dépense reste/);
+    await expect(sharedForm.locator('[name=payer]')).toHaveCount(0);
     await expect(guest.locator('.choices input:checked')).toHaveCount(2);
     await guest.getByLabel('Libellé').fill('Hébergement');
-    await guest.getByLabel('Montant (CHF)').fill("6'540.01");
+    await sharedAmount.fill("6'540.01");
     await guest.screenshot({path:test.info().outputPath('partage-saisie.png'),fullPage:true});
     await button(guest,'Enregistrer la dépense').click();
     await expect(guest.getByRole('status')).toHaveText('Dépense partagée.');
@@ -2472,9 +2531,29 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await expect(guest.locator('.group-expenses details > small')).toHaveText("Montant exact · 6'540.01");
     await expect(guest.locator('.group-expenses details > div strong')).toHaveText(["3'270.01","3'270.-"]);
     expect(await guest.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    for (const width of [320,360,1280]) {
+      await guest.setViewportSize({width,height:790});
+      await expect(guest.locator('.expense-line')).toBeVisible();
+      const expensePanel = guest.locator('.group-expenses').first();
+      await expensePanel.screenshot({path:test.info().outputPath('depense-'+width+'.png')});
+      expect(await expensePanel.evaluate(panel => {
+        const aligned = selector => {
+          const boxes = [...panel.querySelectorAll(selector)].map(node => node.getBoundingClientRect());
+          return boxes.every((r,i) => r.width > 0 && (!i || r.left > boxes[i-1].right)
+            && Math.abs(r.top + r.height/2 - boxes[0].top - boxes[0].height/2) < 2);
+        };
+        return panel.scrollWidth <= panel.clientWidth && aligned('.expense-line > *')
+          && aligned('.expense-actions .doc-edit, .expense-actions summary');
+      }), 'Dépense et actions sur deux lignes distinctes à '+width+' px').toBe(true);
+    }
+    await guest.setViewportSize({width:360,height:790});
     await guest.screenshot({path:test.info().outputPath('partage-mobile.png'),fullPage:true});
     await guest.getByRole('link',{name:'Modifier ma dépense'}).click();
-    await expect(guest.getByLabel('Montant (CHF)')).toHaveValue('6540.01');
+    await expect(sharedAmount).toHaveValue('6540.01');
+    await expect(sharedForm).not.toContainText(/Libellé|Payé par/);
+    await expect(sharedForm.locator('[name=payer]')).toHaveCount(0);
+    expect(await sharedForm.evaluate(f=>Math.abs(f.clientWidth-f.parentElement.clientWidth)<2)).toBe(true);
+    await guest.locator('.group-add').screenshot({path:test.info().outputPath('modification-mobile.png')});
     await guest.getByLabel('Libellé').fill('Hébergement en ville');
     await button(guest,'Enregistrer les modifications').click();
     const expenses = guest.locator('.group-expenses > details > summary.row');
@@ -2482,12 +2561,44 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await expect(expenses).toHaveCount(1);
     await guest.locator('.group-add > summary').click();
     await guest.getByLabel('Libellé').fill('Saisie en double');
-    await guest.getByLabel('Montant (CHF)').fill('23');
+    await sharedAmount.fill('23');
     await button(guest,'Enregistrer la dépense').click();
     await expenses.filter({hasText:'Saisie en double'}).click();
     await guest.locator('.group-expenses > details[open] .cancel-expense > summary').click();
     await button(guest,'Confirmer l’annulation').click();
     await expect(guest.getByRole('status')).toContainText('Dépense annulée');
+    await expect(expenses).toHaveCount(1);
+    execFileSync('php',['-r',`require "bootstrap.php"; $db=new PDO("sqlite:$storage/msa.sqlite");
+      $db->exec("INSERT INTO fx_daily VALUES ('2025-05-01','2025-05-01',90000000,80000000)");
+      $db->prepare("INSERT INTO fx_attempts VALUES ('2025-05-02',?),('2024-01-01',?),('manual:2024-01-01',?)")
+        ->execute([time()+900,time()+900,time()+900]);`],{cwd,env});
+    await guest.locator('.group-add > summary').click();
+    await sharedForm.getByLabel('Libellé').fill('Trajet');
+    await sharedForm.getByLabel('Devise').selectOption('EUR');
+    await sharedAmount.fill('10');
+    const day = sharedForm.locator('[name=date]');
+    await expect(day).toHaveAttribute('placeholder','jj.mm.aaaa');
+    await day.fill('01.01.2024');
+    await day.press('Tab');
+    await button(guest,'Enregistrer la dépense').click();
+    await expect(guest.locator('#rate-message')).toContainText('Cours OFDF indisponible');
+    await button(guest,'Mettre à jour le cours OFDF').click();
+    await expect(guest.locator('#rate-message')).toContainText('déjà');
+    await day.fill('02.05.2025');
+    await day.press('Tab');
+    await button(guest,'Enregistrer la dépense').click();
+    await expect(guest.getByRole('status')).toContainText('Cours OFDF du 01.05.2025 utilisé');
+    const trip = expenses.filter({hasText:'Trajet'});
+    await trip.click();
+    const tripDetail = guest.locator('.group-expenses > details[open]');
+    await expect(tripDetail).toContainText('10 EUR = 9 CHF');
+    await tripDetail.getByRole('link',{name:'Modifier ma dépense'}).click();
+    await expect(sharedForm.getByLabel('Devise')).toHaveValue('EUR');
+    await expect(sharedAmount).toHaveValue('10');
+    await button(guest,'Enregistrer les modifications').click();
+    await trip.click();
+    await tripDetail.locator('.cancel-expense > summary').click();
+    await button(guest,'Confirmer l’annulation').click();
     await expect(expenses).toHaveCount(1);
     await expect(guest.locator('.group-totals strong').last()).toHaveText("3'270.01");
     await guest.goto(url+'?page=projects');
@@ -2495,6 +2606,28 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await guest.locator('.project-list a').click();
     await page.reload();
     await page.screenshot({path:test.info().outputPath('partage-desktop.png'),fullPage:true});
+    await headerLink(guest,'Mon profil');
+    const displayName = guest.getByLabel('Nom de la personne');
+    await displayName.fill('Julie Lévy');
+    await button(guest,'Enregistrer mon profil').click();
+    await expect(guest.getByRole('status')).toHaveText('Profil enregistré.');
+    await expect(displayName).toHaveValue('Julie Lévy');
+    await expect(guest.getByLabel('Nom d’utilisateur')).toHaveValue('');
+    await guest.screenshot({path:test.info().outputPath('nom-profil.png'),fullPage:true});
+    await guest.locator('.back').click();
+    await expect(guest.locator('.group-payment')).toContainText('noe → Julie Lévy');
+    await page.setViewportSize({width:320,height:760});
+    await participation.click();
+    await expect(participation).not.toBeChecked();
+    await expect(page.locator('.group-payment')).toContainText('noe → Julie Lévy');
+    await expect(page.locator('.group-totals strong').last()).toHaveText("3'270.01");
+    await expect(page.locator('.group-subtitle')).toContainText('1 personne');
+    await expect(page.locator('.choices label')).toHaveText(['Julie Lévy']);
+    await page.screenshot({path:test.info().outputPath('participation-mobile.png'),fullPage:true});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await participation.click();
+    await expect(participation).toBeChecked();
+    await page.setViewportSize({width:1280,height:800});
     await expect(page.locator('.group-expenses .doc-edit')).toHaveCount(0);
     await page.locator('.group-invite > summary').click();
     await page.getByLabel('Nom de la personne').fill('Paul');
@@ -2511,11 +2644,12 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await page.locator('.group-payment summary').click();
     await button(page,'Confirmer le remboursement').click();
     await expect(page.getByRole('status')).toHaveText('Remboursement enregistré.');
+    await expect(page.locator('.group-expenses').last()).toContainText('noe → Julie Lévy');
     await guest.reload();
     await expect(guest.locator('.group-payment')).toHaveCount(0);
     await expect(guest.locator('.group-totals strong').last()).toHaveText('0.-');
     await expenses.click();
-    await expect(guest.getByText('Annuler ma dépense',{exact:true})).toHaveCount(0);
+    await expect(guest.locator('.cancel-expense > summary')).toHaveCount(0);
     await expect(guest.locator('.cancel-expense')).toContainText('Annulation impossible');
     await expect(guest.getByRole('link',{name:'Modifier ma dépense'})).toBeVisible();
     await guest.emulateMedia({media:'print'});

@@ -102,6 +102,11 @@ $withNav = $currentProject && !$limitedAccess;
             <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
             <form class="stack profile-form" method="post">
                 <?php actionField('profile'); ?>
+                <label>Nom de la personne
+                    <input name="name" autocomplete="name" maxlength="100" placeholder="Prénom et nom"
+                        value="<?= h($error ? input('name') : ($profile['name'] ?? '')) ?>">
+                    <small>Ce nom apparaît dans vos partages de frais.</small>
+                </label>
                 <label>Nom d’utilisateur
                     <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64"
                         value="<?= h($error ? input('username') : ($profile['username'] ?? '')) ?>" <?= $profile['username'] ? 'required' : 'placeholder="Facultatif"' ?>>

@@ -8,8 +8,9 @@ $note = $submitted ? input('label') : ($document['label'] ?? '');
 $decision = $submitted ? input('status') : ($document['status'] ?? 'pending');
 $claim = $page === 'claim';
 $isQuote = $page === 'quote' || ($claim && $claimKind === 'quote');
-$quoteCode = $submitted && isset($_POST['currency']) ? input('currency') : ($document['currency'] ?? $currency);
-$quoteCodes = array_unique([...$project['currencies'], $document['currency'] ?? $currency]);
+$chooseCurrency = $isQuote || $page === 'invoice';
+$documentCode = $submitted && isset($_POST['currency']) ? input('currency') : ($document['currency'] ?? $currency);
+$documentCodes = array_unique([...$project['currencies'], $document['currency'] ?? $currency]);
 $number = !$isQuote && $document ? ($projects->pieceNumbers($projectId)[($claim ? 'd' : 'f') . $documentId] ?? null) : null;
 $active = array_filter($claim ? $project['people'] : $project['providers'], static fn ($row) => !$row['archived']);
 $partyKey = $claim ? 'person' : 'provider';
@@ -101,25 +102,25 @@ $category = $submitted ? (int) input('target') : ($document['budget_id'] ?? $ite
             <label><?= $isQuote ? 'Montant devisé' : 'Montant facturé' ?>
                 <input required inputmode="decimal" name="amount" value="<?= h($amountValue) ?>">
             </label>
-            <?php if ($isQuote): ?>
+            <?php if ($chooseCurrency): ?>
                 <label>Devise<select name="currency" required>
-                    <?php foreach ($quoteCodes as $choice): ?>
-                        <option value="<?= h($choice) ?>" <?= $choice === $quoteCode ? 'selected' : '' ?>><?= h($choice) ?></option>
+                    <?php foreach ($documentCodes as $choice): ?>
+                        <option value="<?= h($choice) ?>" <?= $choice === $documentCode ? 'selected' : '' ?>><?= h($choice) ?></option>
                     <?php endforeach; ?>
                 </select></label>
             <?php endif; ?>
         </div>
-        <?php if ($page === 'quote'): ?>
+        <?php if (!$claim): ?>
             <label>Date de réception
                 <input type="date" name="date" required max="<?= $today ?>"
-                    value="<?= h($submitted && isset($_POST['date']) ? input('date') : ($document['received_on'] ?? $today)) ?>">
+                    value="<?= h($submitted && isset($_POST['date']) ? input('date') : ($document['received_on'] ?? $document['created_on'] ?? $today)) ?>">
             </label>
         <?php endif; ?>
-        <?php if ($isQuote && count($quoteCodes) === 1): ?>
+        <?php if ($chooseCurrency && count($documentCodes) === 1): ?>
             <small>Vous pouvez activer d’autres devises dans la configuration du projet.</small>
-        <?php elseif ($page === 'quote'): ?>
-            <?php foreach (array_diff($quoteCodes, [$currency]) as $choice): ?>
-                <small class="fx fx-<?= h($choice) ?>">Conversion en <?= h($currency) ?> au cours OFDF du jour ou au dernier cours antérieur disponible.</small>
+        <?php elseif (!$claim): ?>
+            <?php foreach (array_diff($documentCodes, [$currency]) as $choice): ?>
+                <small class="fx fx-<?= h($choice) ?>">Conversion en <?= h($currency) ?> au cours OFDF de la date de réception ou au dernier cours antérieur disponible.</small>
             <?php endforeach; ?>
         <?php endif; ?>
         <label>Libellé<input name="label" maxlength="200" placeholder="Facultatif" value="<?= h($note) ?>"></label>

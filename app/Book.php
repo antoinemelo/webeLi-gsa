@@ -126,7 +126,7 @@ trait Book
             $entries[$key] = compact('key', 'title', 'party', 'info', 'postings', 'internal') + [
                 'number' => $numbers[$key],
                 'initial' => $key[0] === 'd' && $source['kind'] === 'initial',
-                'date' => $source['paid_on'] ?? $source['created_on'] ?? '', 'amount' => $source['amount'],
+                'date' => $source['paid_on'] ?? $source['created_on'] ?? '', 'amount' => $source['original_amount'] ?? $source['amount'],
                 'currency' => $source['currency'] ?? $project['base_currency'], 'label' => $source['label'] ?? '',
                 'version' => hash('sha256', serialize([$source, $postings])),
             ];

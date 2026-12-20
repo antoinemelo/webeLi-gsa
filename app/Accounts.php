@@ -31,11 +31,30 @@ final class Accounts
             user_id INTEGER PRIMARY KEY REFERENCES users(id), hash TEXT NOT NULL,
             sent INTEGER NOT NULL, started INTEGER NOT NULL, requests INTEGER NOT NULL, failures INTEGER NOT NULL
         )');
-        $this->db->exec('CREATE TABLE IF NOT EXISTS profiles (
+        $profiles = 'CREATE TABLE IF NOT EXISTS profiles (
             user_id INTEGER PRIMARY KEY REFERENCES users(id),
             name TEXT NOT NULL,
-            username TEXT NOT NULL UNIQUE COLLATE NOCASE
-        )');
+            username TEXT UNIQUE COLLATE NOCASE
+        )';
+        $this->db->exec($profiles);
+        // Un nom affiché ne doit pas imposer la création d’un identifiant de connexion.
+        $needsMigration = "SELECT 1 FROM pragma_table_info('profiles') WHERE name='username' AND \"notnull\"=1";
+        if ($this->db->query($needsMigration)->fetchColumn()) {
+            $this->db->exec('BEGIN IMMEDIATE');
+            try {
+                if ($this->db->query($needsMigration)->fetchColumn()) {
+                    $this->db->exec("CREATE TEMP TABLE saved_profiles AS SELECT user_id,name,username FROM profiles;
+                        DROP TABLE profiles;
+                        $profiles;
+                        INSERT INTO profiles(user_id,name,username) SELECT user_id,name,username FROM saved_profiles;
+                        DROP TABLE saved_profiles");
+                }
+                $this->db->exec('COMMIT');
+            } catch (Throwable $e) {
+                $this->db->exec('ROLLBACK');
+                throw $e;
+            }
+        }
         $this->db->exec("CREATE TABLE IF NOT EXISTS login_preferences (
             user_id INTEGER PRIMARY KEY REFERENCES users(id),
             mode TEXT NOT NULL CHECK (mode IN ('both','code','password')),
@@ -97,9 +116,16 @@ final class Accounts
         }
     }
 
-    public function saveProfile(int $id, int $revision, string $username, string $mode, string $password, string $confirm): void
+    public function saveProfile(int $id, int $revision, string $username, string $mode, string $password, string $confirm,
+        ?string $name = null): void
     {
         $username = trim($username);
+        if ($name !== null) {
+            $name = trim($name);
+            if (!mb_check_encoding($name, 'UTF-8') || mb_strlen($name) > 100 || preg_match('/[[:cntrl:]]/u', $name)) {
+                throw new DomainException('Indiquez un nom de 100 caractères maximum sur une seule ligne.');
+            }
+        }
         if ($username !== '' && !preg_match('/\A[a-zA-Z0-9_.-]{1,64}\z/', $username)) {
             throw new DomainException('Le nom d’utilisateur accepte les lettres sans accent, les chiffres, le point, le tiret et le tiret bas.');
         }
@@ -132,9 +158,13 @@ final class Accounts
                 }
                 $this->run('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $id]);
             }
-            if ($username !== '') {
+            $name ??= $user['name'] ?? '';
+            if ($username !== '' || $name !== '') {
                 $this->run('INSERT INTO profiles(user_id, name, username) VALUES (?, ?, ?)
-                    ON CONFLICT(user_id) DO UPDATE SET username = excluded.username', [$id, $username, $username]);
+                    ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, username = excluded.username',
+                    [$id, $name !== '' ? $name : $username, $username !== '' ? $username : null]);
+            } elseif ($user['name'] !== null) {
+                $this->run('DELETE FROM profiles WHERE user_id = ? AND username IS NULL', [$id]);
             }
             $this->run('INSERT INTO login_preferences(user_id, mode) VALUES (?, ?)
                 ON CONFLICT(user_id) DO UPDATE SET mode = excluded.mode, revision = revision + 1', [$id, $mode]);

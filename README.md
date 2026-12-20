@@ -100,8 +100,9 @@ une ligne pour ouvrir la pièce imprimable. **Retour** retrouve le filtre
 et la page de la liste.
 Chaque ligne indique le tiers, le sens de la pièce, son numéro, son état,
 la date et le montant. Le libellé reste consultable dans la fiche et la recherche
-le prend en compte. Sur téléphone, l’icône du justificatif, quand il existe,
-remplace « Fact. » ou « Devis ». La toucher ouvre directement la pièce jointe.
+le prend en compte. Sur ordinateur et sur téléphone, l’icône du justificatif,
+quand il existe, remplace « Facture », « Fact. » ou « Devis ». Le sens reste
+visible. Toucher l’icône pour ouvrir directement la pièce jointe.
 
 Dans **Configuration du projet → Exercice comptable**, choisir les dates de
 début et de fin. GSA propose l’année civile en cours. Les dates peuvent
@@ -370,7 +371,9 @@ accepté, orange un devis en attente et rouge un devis refusé. Une icône de
 document signale aux administrateurs un justificatif. La toucher pour consulter
 la photo ou parcourir les pages du PDF dans GSA. **Fermer** ou le retour du
 téléphone permettent de retrouver la liste. Le lecteur PDF.js est inclus
-avec sa licence et chargé à l’ouverture d’un PDF. Le chevron affiche le libellé,
+avec sa licence. GSA peut le préparer dès le survol du lien ou la sélection
+au clavier. Le justificatif privé est demandé uniquement à l’ouverture et
+les droits sont revérifiés à chaque fois. Le chevron affiche le libellé,
 les références des factures liées et les actions disponibles.
 Si le nom est tronqué dans **Qui**, il apparaît en entier au-dessus de ces informations.
 Avec **Tout le monde**, **+ Nouveau** propose les opérations des débiteurs et des
@@ -428,6 +431,15 @@ ni l’écart. Le champ **Poste de revenu** permet de l’affecter au budget.
 Les devis sans affectation suivent le compte automatique des participations
 si ce compte est rattaché à un poste. Pour un devis reçu accepté, le budget
 et le total du prestataire utilisent la contre-valeur en devise de base.
+
+Pour une **facture reçue**, choisir la **Devise** à côté de **Montant facturé**,
+à la création ou en modification. Les anciennes factures s’ouvrent dans la
+devise de base du projet. La **Date de réception** détermine le cours OFDF.
+L’échéance reste la date à laquelle il faut payer la facture.
+La fiche et l’impression indiquent le montant d’origine et, en cas de conversion,
+la contre-valeur et la date du cours. Les soldes, le journal et le lettrage des
+versements utilisent la devise de base. Une correction du montant conserve le
+cours initial si la date de réception et la devise restent inchangées.
 
 Pour imprimer la version enregistrée, suivre **Imprimer** après la sauvegarde
 ou depuis la fiche de la pièce. Vérifier le document, puis sélectionner
@@ -496,9 +508,18 @@ Les fiches de débiteurs et de créanciers ne sont jamais ajoutées automatiquem
 Pour un compte limité au partage, le projet s’ouvre directement sur cet écran
 sans volet ni bandeau de navigation.
 
-1. Ouvrir **Ajouter une dépense**, renseigner le libellé, le montant et la date.
+Chaque superadmin ayant accès au partage peut désactiver **Me compter dans les
+nouvelles dépenses** pour ce projet. Il conserve ses droits et, s’il gère le
+projet, peut saisir des dépenses pour les autres. Son nom disparaît des choix
+de payeur et de répartition des nouvelles dépenses. Les parts déjà attribuées
+et les remboursements restent inchangés. Réactiver le bouton pour participer
+à nouveau. La mise à jour conserve la participation existante.
+
+1. Ouvrir **Ajouter une dépense**, saisir la description, le montant et la date.
+   Si le projet utilise plusieurs devises, choisir celle de la dépense.
 2. Cocher les personnes concernées, y compris celle qui a payé si elle participe.
-   Chacun saisit ses propres dépenses. L’administration peut désigner un autre payeur.
+   Chacun saisit ses propres dépenses. Seuls le propriétaire et les administrateurs
+   du projet voient **Payé par** et peuvent désigner un autre payeur.
 3. Consulter **Répartition** ou ouvrir une dépense pour voir les parts exactes.
    GSA répartit les éventuels centimes restants entre les premières personnes sélectionnées
    dans l’ordre de la liste.
@@ -506,13 +527,15 @@ sans volet ni bandeau de navigation.
    à qui. Après un versement, l’administration peut noter un remboursement partiel
    ou complet. Les soldes sont recalculés immédiatement.
 
-Déplier une dépense, puis choisir **Modifier ma dépense** pour corriger le montant,
-la date, le libellé ou la répartition. Seul l’auteur de la saisie peut la modifier.
+La liste **Dépenses** affiche le libellé, la date, le payeur et le montant sur
+une ligne. Déplier la ligne pour lire le libellé et le nom complets.
+Choisir **Modifier** pour corriger le montant, la devise, la date, la description
+ou la répartition. Seul l’auteur de la saisie peut la modifier.
 L’administration peut aussi corriger ses propres remboursements. Avant la version
 0.5.0, GSA ne conservait pas l’auteur. Pour ces anciennes dépenses, le payeur peut
 faire la correction. Les anciens remboursements restent consultables.
 
-Pour retirer sa propre saisie, déplier la dépense, choisir **Annuler ma dépense**
+Pour retirer sa propre saisie, déplier la dépense, choisir **Annuler**
 et confirmer. Le total, les parts et les soldes sont recalculés. Les remboursements
 restent indépendants. Un remboursement même partiel interdit uniquement
 l’annulation des dépenses déjà saisies pour lesquelles le bénéficiaire avait
@@ -527,7 +550,14 @@ par nom et celles qui disposent de droits de gestion peuvent être réintégrée
 Le retrait du partage conserve les droits de gestion. Si le partage constituait
 le seul accès, une nouvelle invitation sera nécessaire.
 
-Le partage utilise la devise de base. Ses dépenses et remboursements restent hors
+Pour une dépense dans une autre devise du projet, GSA utilise le cours OFDF de
+la date de paiement ou, à défaut, le cours antérieur disponible le plus proche.
+Déplier la dépense pour consulter le montant d’origine, sa contre-valeur et la
+date du cours. Une correction conserve le cours si la date et la devise restent
+les mêmes. La répartition, les soldes et les remboursements sont exprimés dans
+la devise de base du projet.
+
+Les dépenses et les remboursements du partage restent hors
 budget, journal et liquidités. Le retrait d’un accès conserve les parts passées et
 retire la personne des prochaines répartitions. Une nouvelle invitation au même
 compte dans le même projet retrouve son historique.
@@ -583,8 +613,14 @@ d’utilisateur puis toucher le bouton de demande. Le code est à usage unique,
 valable cinq minutes, avec cinq essais et quatre envois au plus par période
 de quinze minutes. Deux envois sont espacés d’au moins une minute.
 
-Dans **Mon profil** (icône de personne en haut de la page), choisir son nom
-d’utilisateur et son mode de connexion. L’adresse courriel et le nom d’utilisateur
+Dans **Mon profil**, saisir son prénom et son nom dans **Nom de la personne**
+(100 caractères maximum). Ce champ facultatif détermine le nom affiché dans
+les partages, y compris pour les dépenses et les remboursements existants.
+Les homonymes restent distincts. Les noms ajoutés manuellement au partage
+restent indépendants des comptes.
+
+Le nom d’utilisateur et le mode de connexion se règlent séparément.
+L’adresse courriel et le nom d’utilisateur
 sont interchangeables pour demander un code, le valider ou se connecter avec
 son mot de passe. Le code reste envoyé à l’adresse du compte.
 Pour quitter la session, ouvrir **Mon profil** et choisir **Se déconnecter**
@@ -654,14 +690,15 @@ au premier mouvement et reste toujours acceptée. On peut ensuite modifier
 les autres devises de saisie. Désactiver une devise conserve les écritures.
 
 Pour une opération en devise étrangère, GSA utilise le cours du jour du
-mouvement, de la réception du devis reçu ou de la création du devis émis.
+mouvement, de la réception du devis ou de la facture, ou de la création du devis émis.
 Si le cours manque, GSA demande à l’OFDF la journée concernée et conserve les
 cours pour toutes les dates explicitement couvertes par la publication.
 Si la conversion est indisponible, **Combien** affiche « — ». La fiche
 conserve la devise et le montant saisis. Un devis reçu peut rester en attente
 jusqu’à la disponibilité du cours. Modifier la date de réception d’un devis
 accepté recalcule sa contre-valeur au cours de la nouvelle date.
-Changer la devise de base recalcule les contre-valeurs des devis reçus acceptés.
+Changer la devise de base recalcule les contre-valeurs des devis reçus acceptés
+et des factures reçues avec une devise enregistrée.
 En cas d’indisponibilité, **Mettre à jour le cours OFDF** relance la recherche
 immédiatement. Si le cours du jour manque, GSA utilise le cours officiel OFDF
 antérieur le plus proche disponible. La recherche en ligne remonte jusqu’à sept

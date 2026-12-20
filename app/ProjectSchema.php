@@ -181,6 +181,29 @@ final class ProjectSchema
                     CHECK(cancellation IN ('allowed','blocked','cancelled'))");
                 self::protectExpenses($db);
             }
+            if (!$db->query("SELECT 1 FROM pragma_table_info('share_members') WHERE name = 'participates'")->fetchColumn()) {
+                $db->exec("ALTER TABLE share_members ADD COLUMN participates INTEGER NOT NULL DEFAULT 1
+                    CHECK(participates IN (0,1))");
+            }
+            if (!$db->query("SELECT 1 FROM pragma_table_info('invoices') WHERE name = 'currency'")->fetchColumn()) {
+                $db->exec("ALTER TABLE invoices ADD COLUMN currency TEXT CHECK(currency IN ('CHF','EUR','USD'));
+                    ALTER TABLE invoices ADD COLUMN received_on TEXT;
+                    ALTER TABLE invoices ADD COLUMN base_amount INTEGER CHECK(base_amount > 0);
+                    ALTER TABLE invoices ADD COLUMN rate_numerator INTEGER CHECK(rate_numerator BETWEEN 1 AND 999999999);
+                    ALTER TABLE invoices ADD COLUMN rate_denominator INTEGER CHECK(rate_denominator BETWEEN 1 AND 999999999);
+                    ALTER TABLE invoices ADD COLUMN published_on TEXT;
+                    ALTER TABLE invoices ADD COLUMN rate_valid_on TEXT;");
+            }
+            // Les parts et les soldes restent toujours dans la devise de base.
+            $db->exec("CREATE TABLE IF NOT EXISTS shared_exchange (
+                project_id INTEGER NOT NULL, expense_id INTEGER PRIMARY KEY,
+                currency TEXT NOT NULL CHECK(currency IN ('CHF','EUR','USD')),
+                original_amount INTEGER NOT NULL CHECK(original_amount BETWEEN 1 AND 9999999999),
+                rate_numerator INTEGER NOT NULL CHECK(rate_numerator BETWEEN 1 AND 999999999),
+                rate_denominator INTEGER NOT NULL CHECK(rate_denominator BETWEEN 1 AND 999999999),
+                published_on TEXT NOT NULL, rate_valid_on TEXT NOT NULL CHECK(rate_valid_on >= published_on),
+                FOREIGN KEY(project_id,expense_id) REFERENCES shared_expenses(project_id,id) ON DELETE CASCADE
+            )");
             require_once __DIR__ . '/Rates.php';
             (new Rates($db))->restoreArchive();
             if ($standalone) {
@@ -198,6 +221,9 @@ final class ProjectSchema
     {
         return (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'budget_automatic_source'
             AND EXISTS (SELECT 1 FROM pragma_table_info('shared_expenses') WHERE name = 'cancellation')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('share_members') WHERE name = 'participates')
+            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='shared_exchange')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('invoices') WHERE name = 'currency')
             AND EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'project_access' AND sql LIKE '%viewer%')
             AND EXISTS (SELECT 1 FROM pragma_table_info('quotes') WHERE name = 'received_on')
             AND EXISTS (SELECT 1 FROM pragma_table_info('budget_amounts') WHERE name = 'created_on')

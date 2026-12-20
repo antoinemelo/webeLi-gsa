@@ -52,12 +52,12 @@ trait Journal
         // Charger uniquement les références des justificatifs, jamais leur contenu.
         $attached = [];
         if (in_array($project['role'], ['owner','admin'], true)) {
-            $files = $this->query("SELECT 'quote' AS kind, q.id FROM quotes q
+            $files = $this->query("SELECT 'quote' AS kind, q.id, a.mime FROM quotes q
                 JOIN received_attachments a ON a.quote_id = q.id WHERE q.project_id = ?
-                UNION ALL SELECT 'invoice', i.id FROM invoices i
+                UNION ALL SELECT 'invoice', i.id, a.mime FROM invoices i
                 JOIN received_attachments a ON a.invoice_id = i.id WHERE i.project_id = ?", [$id, $id]);
             foreach ($files as $file) {
-                $attached[$file['kind']][$file['id']] = true;
+                $attached[$file['kind']][$file['id']] = $file['mime'];
             }
         }
         $states = ['pending' => 'En attente', 'accepted' => 'Accepté', 'refused' => 'Refusé'];
@@ -110,6 +110,11 @@ trait Journal
             $currency = $type === 'quote' ? $base : '';
             $amount = $doc['base_amount'] ?? $doc['amount'];
             $previousRate = false;
+            if ($type === 'invoice' && isset($doc['rate_numerator'])) {
+                $details = tableAmount($doc['original_amount']) . ' ' . $doc['currency']
+                    . ' · Taux OFDF ' . Rates::display($doc['rate_numerator'], $doc['rate_denominator'])
+                    . ' du ' . implode('.', array_reverse(explode('-', $doc['rate_valid_on'])));
+            }
             if ($type === 'quote' && $doc['currency'] !== $base) {
                 // La contre-valeur d’un devis reçu accepté est figée dans le budget.
                 if (isset($doc['base_amount'])) {
@@ -133,6 +138,7 @@ trait Journal
             if ($words) {
                 $search = self::fold(implode(' ', [$amount === null ? '' : wholeUnits($amount), $title, $name, $label, $post, $state, $details, $number ? '#' . $number : '', $date, $currency,
                     $accountingDate, implode('.', array_reverse(explode('-', $accountingDate))),
+                    isset($doc['original_amount']) ? units($doc['original_amount'], true) : '',
                     implode('.', array_reverse(explode('-', $date))), $doc['currency'] ?? '', units($doc['amount'], true),
                     $amount === null ? '' : units($amount, true), $amount === null ? '' : wholeUnits($amount, true)]));
                 foreach ($words as $word) {
@@ -146,7 +152,7 @@ trait Journal
             $rows[] = compact('type', 'title', 'name', 'date', 'due', 'accountingDate', 'label', 'amount', 'currency', 'state', 'invoiceStatus', 'details', 'post', 'edit', 'info', 'previousRate')
                 + ['id' => $doc['id'], 'key' => $key, 'category' => $category, 'number' => $number,
                     'assigned' => $doc['assigned'] ?? false, 'decision' => $type === 'quote' ? $doc['status'] : null,
-                    'source' => $link, 'attached' => $doc['attached'] ?? false];
+                    'source' => $link, 'attachmentMime' => $doc['attachmentMime'] ?? null];
         };
         foreach ($project['items'] as $row) {
             foreach ($row['forecasts'] as $forecast) {
@@ -160,11 +166,11 @@ trait Journal
             }
         }
         foreach ($kind === 'invoice' ? [] : $this->quotes($id) as $row) {
-            $row['attached'] = isset($attached['quote'][$row['id']]);
+            $row['attachmentMime'] = $attached['quote'][$row['id']] ?? null;
             $add($row, 'quote', 'Devis reçu', '', 'quote&doc=' . $row['id'], $states[$row['status']]);
         }
         foreach ($outgoing['bills'] as $row) {
-            $row['attached'] = isset($attached['invoice'][$row['id']]);
+            $row['attachmentMime'] = $attached['invoice'][$row['id']] ?? null;
             $row['budget_id'] ??= $companies[$row['provider_id']]['budget_id'];
             $add($row, 'invoice', 'Facture reçue', '', 'invoice&provider=' . $row['provider_id'] . '&doc=' . $row['id']);
         }

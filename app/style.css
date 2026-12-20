@@ -597,8 +597,8 @@ html:has(.debtor-sheet[open]) { overflow: hidden; }
     .doc-line small, .op-details small { font-size: .94em; }
     .op-details .movement-info { padding-left: 1.06rem; font-size: 1.08em; }
 }
-@media screen and (max-width: 850px) {
-    .view-file ~ .piece-type { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+@media screen {
+    .view-file ~ .piece-type { display: none; }
 }
 @media (max-width: 440px) {
     .invoice-short:first-child { display: inline; }
@@ -704,7 +704,8 @@ html:has(.debtor-sheet[open]) { overflow: hidden; }
 .paper-heading, .paper dl > div { display: flex; gap: .6rem; justify-content: space-between; align-items: baseline; }
 .paper-heading { border-top: 3px solid var(--ink); padding-top: 1.2rem; flex-wrap: wrap; }
 .paper .paper-heading h1 { margin: 0; font-size: clamp(1.45rem, 4vw, 2rem); }
-.paper h1 span, .paper time { white-space: nowrap; font-weight: 500; color: var(--muted); }
+.paper h1 span:not(.piece-type), .paper time { white-space: nowrap; font-weight: 500; color: var(--muted); }
+.paper .view-file { vertical-align: -.24em; }
 .paper-parties { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.5rem; margin-block: 2.8rem; }
 .paper-parties small { margin: 0 0 .35rem; }
 .paper .contact-info { font-weight: 400; margin-top: .35rem; }
@@ -735,7 +736,7 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
 @media print {
     details > summary::before, .subtotal summary span::before { display: none !important; }
     body:has(.paper) { background: white; color: black; }
-    body:has(.paper) :is(header, .report-tools, #send-document, [role="status"]) { display: none; }
+    body:has(.paper) :is(header, .report-tools, .view-file, #send-document, [role="status"]) { display: none; }
     .workspace:has(.paper) { width: 100%; margin: 0; }
     .paper { margin: 0; padding: 0; border: 0; }
     .paper dl, .paper-parties > div { break-inside: avoid; }
@@ -908,9 +909,24 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
 .group .report-tools button { flex: none; }
 .group h1 { margin-bottom: .2rem; }
 .group-subtitle { color: var(--muted); }
+.share-participation { margin: -.8rem 0 .65rem; }
+.share-participation button {
+    display: flex; gap: .65rem; align-items: center; width: fit-content; min-height: 2.8rem;
+    background: transparent; color: var(--ink); font-size: .92rem; text-align: left; padding: 0; margin: 0;
+}
+.share-participation button span {
+    flex: none; display: flex; align-items: center; border: 1px solid var(--muted); color: var(--muted);
+    background: white; width: 2.65rem; height: 1.55rem; border-radius: 1rem; padding: .18rem;
+}
+.share-participation button span::before { content: ""; width: 1.05rem; height: 1.05rem; background: currentColor; border-radius: 50%; }
+.share-participation button[aria-checked=true] span {
+    justify-content: flex-end; background: var(--ink); border-color: var(--ink); color: white;
+}
+@media print { .share-participation { display: none; } }
 @media screen { .group-subtitle span { display: none; } }
 .group-actions > details > summary::before { display: none; }
 .group-totals { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.group-totals > div:only-child { grid-column: 1/-1; border: none; padding: 0; }
 .group-totals > div + div { padding-left: 1.4rem; border-left: 1px solid #ffffff40; }
 .group-totals strong { display: block; font-size: clamp(1.5rem, 3.6vw, 2.15rem); letter-spacing: -.035em; }
 .group summary { cursor: pointer; list-style: none; }
@@ -930,7 +946,17 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
 .group-actions > details[open] > summary { justify-content: start; }
 .group-actions > details[open] > summary::after { content: 'Fermer ×'; margin-left: auto; font-size: .85rem; }
 .group-actions > details[open] > summary .app-icon { display: none; }
-.group-actions .stack { max-width: 33rem; margin: 1.25rem auto 0; }
+.group-actions .stack { margin: 1.25rem auto 0; }
+.group-invite .stack { max-width: 33rem; }
+.group-actions .group-add[open] { min-width: 0; }
+.group-add form { width: 100%; }
+.expense-fields { display: grid; grid-template-columns: 1fr minmax(7rem,.55fr) 1fr; align-items: end; gap: .75rem; }
+.expense-fields > * { min-width: 0; }
+.expense-fields:not(:has(select)) { grid-template-columns: 1fr 1fr; }
+@media (max-width: 640px) {
+    .expense-fields, .expense-fields:not(:has(select)) { grid-template-columns: minmax(0,1fr) 6.3rem; }
+    .expense-fields > :last-child, .expense-fields > :only-child, .expense-fields:not(:has(select)) > * { grid-column: 1/-1; }
+}
 .group-actions #expense { scroll-margin-top: calc(var(--bar) + 1rem); }
 .share-roster .row { flex-wrap: wrap; gap: .6rem; }
 .share-roster .row > div { flex: 1; min-width: 6rem; overflow-wrap: anywhere; }
@@ -939,7 +965,11 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
 .share-roster summary, .refund-edit summary { color: var(--ink); cursor: pointer; padding-block: .6rem; }
 .share-roster details small { margin-bottom: .6rem; }
 .group-actions .choices { gap: .55rem; margin-top: .6rem; }
-.group-actions .choices label { border: 1px solid var(--line); background: white; padding: .45rem .75rem; border-radius: .7rem; }
+.group-actions .choices label {
+    max-width: 100%; overflow-wrap: anywhere; border: 1px solid var(--line);
+    background: white; padding: .45rem .75rem; border-radius: .7rem;
+}
+.group-actions .choices input { flex-shrink: 0; }
 .group-actions .choices label:has(:checked) { background: #d9f5ed; color: #005f61; border-color: #a8d7c4; }
 .group-panels { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1rem; margin-block: 1rem; }
 .group-panels section { padding: 1.3rem; border-radius: 1rem; background: white; border: 1px solid var(--line); box-shadow: var(--shadow); }
@@ -951,14 +981,42 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
 .group-payment form { margin-block: 1rem; }
 .group-expenses { grid-column: 1/-1; }
 .group-expenses summary { font-weight: 590; }
-.group-expenses summary::before { content: "›"; color: var(--ink); font-size: 1.45rem; }
+.group-expenses .expense-line::before { color: var(--ink); margin: 0; }
 .group-expenses summary strong { margin-left: auto; }
-.group-expenses [open] > summary::before { transform: rotate(90deg); }
-.cancel-expense { margin-bottom: .6rem; }
-.cancel-expense summary { display: flex; align-items: center; min-height: 2.75rem; color: #973b27; }
+.expense-actions .cancel-expense summary::before { display: none; }
+.expense-actions {
+    display: grid; grid-template-columns: 1fr 1fr; align-items: start; max-width: 23rem;
+    margin: .55rem 0 .8rem; font-size: .92rem;
+}
+.expense-actions .doc-edit, .cancel-expense summary {
+    display: flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.8rem;
+    padding: .45rem; border: 1px solid; border-radius: .75rem; white-space: nowrap;
+}
+.expense-actions .doc-edit { grid-area: 1/1; margin-right: .3rem; z-index: 1; background: #eefaf7; border-color: #b4e3d8; }
+.expense-actions .app-icon { color: inherit; font-size: 1.2rem; }
+.expense-actions details { grid-area: 1/1/2/3; }
+.cancel-expense summary { margin-left: calc(50% + .3rem); color: #973b27; border-color: #ebcac4; background: #fff8f7; }
+.expense-actions :is(.doc-edit,summary):hover, .cancel-expense[open] summary { border-color: currentColor; }
+.expense-actions small.cancel-expense { grid-column: 1/-1; margin-top: .45rem; }
+.cancel-expense form { margin-top: .5rem; overflow-wrap: anywhere; }
 .cancel-expense button { width: auto; background: #973b27; min-height: 2.75rem; margin-block: .6rem; }
-.group-expenses details > div { padding: .45rem 1rem; background: #f3f8f7; font-size: .9rem; border: none; }
-.group-expenses details:last-child:not([open]) summary { padding-bottom: 0; }
+.group-expenses details > div.row { padding: .45rem 1rem; background: #f3f8f7; font-size: .9rem; border: none; }
+.expense-line {
+    display: grid; grid-template-columns: .65rem minmax(0,1.55fr) auto minmax(0,1fr) minmax(4em,max-content);
+    gap: clamp(.35rem, 1.6vw, 1.3rem); min-height: 2.9rem; padding-block: .55rem;
+}
+.expense-line time, .expense-payer { font-weight: 450; color: var(--muted); font-size: .94em; }
+.expense-line time, .expense-line strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.expense-line span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.group-expenses .expense-info { margin-bottom: .45rem; overflow-wrap: anywhere; color: var(--muted); font-size: .9rem; }
+@media screen and (max-width: 600px) {
+    .expense-line { font-size: clamp(.78rem, 3.65vw, .96rem); }
+}
+@media print {
+    .expense-line { grid-template-columns: minmax(0,1.55fr) auto minmax(0,1fr) auto; }
+    .expense-line span { white-space: normal; overflow-wrap: anywhere; }
+    .expense-info { display: none; }
+}
 @media (max-width: 840px) {
     .group-panels { grid-template-columns: minmax(0, 1fr); }
 }
@@ -968,7 +1026,7 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
     .group-actions > details > summary { font-size: .86rem; gap: .3rem; padding: .45rem .5rem; }
     .group-totals { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; padding: 1.1rem; }
     .group-totals > div + div { padding-left: 0; border: none; }
-    .group-totals > div:first-child { grid-column: 1/-1; border-bottom: 1px solid #ffffff40; padding-bottom: .6rem; }
+    .group-totals > div:first-child:not(:only-child) { grid-column: 1/-1; border-bottom: 1px solid #ffffff40; padding-bottom: .6rem; }
     .group-totals span { font-size: .85rem; }
     .group-totals strong { font-size: 1.28rem; }
     .group-totals > div:first-child strong { font-size: 1.8rem; }
@@ -976,7 +1034,7 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
     .group-panels .balance td { padding-inline: .2rem; }
 }
 @media print {
-    body:has(.group) :is(header,.report-tools,.group-actions,.group-payment details,.refund-edit,.doc-edit,.cancel-expense,[role=status],[role=alert],.group-expenses summary::before) { display: none; }
+    body:has(.group) :is(header,.report-tools,.group-actions,.group-payment details,.refund-edit,.expense-actions,[role=status],[role=alert],.group-expenses summary::before) { display: none; }
     .group { margin: 0; width: 100%; }
     .group-panels { display: block; }
     .group-panels section { padding: .5rem 0; border: none; box-shadow: none; }

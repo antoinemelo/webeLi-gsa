@@ -550,7 +550,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new DomainException('Définissez un mot de passe avant de désactiver la connexion par code.');
             }
             $accounts->saveProfile($_SESSION['user'], $profile['revision'], input('username'), input('mode'),
-                $codeOnly ? '' : input('password'), $codeOnly ? '' : input('confirm_password'));
+                $codeOnly ? '' : input('password'), $codeOnly ? '' : input('confirm_password'),
+                isset($_POST['name']) ? input('name') : null);
             if (!$codeOnly && input('password') !== '') {
                 unset($_SESSION['via_code']);
             }
@@ -715,15 +716,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['notice'] = $debtor . ' enregistré.';
             redirectProject($projectId, $formBack);
         }
-        if ($page === 'sharing') {
-            if ($action === 'shared-expense') {
+        $sharedRate = $page === 'sharing' && $action === 'shared-expense' && input('refresh_rate') !== '';
+        if ($page === 'sharing' && !$sharedRate) {
+            if ($action === 'share-participation' && in_array(input('participate'), ['0','1'], true)
+                && ($siteAdmin || (!$group['participates'] && input('participate') === '1'))) {
+                $participate = input('participate') === '1';
+                $projects->setShareParticipation($projectId, $participate);
+                $_SESSION['notice'] = $participate ? 'Vous participez aux nouvelles dépenses de ce projet.'
+                    : 'Vous ne comptez plus dans les nouvelles dépenses. Les parts déjà enregistrées sont conservées.';
+            } elseif ($action === 'shared-expense') {
                 if (!$group['manage'] && isset($_POST['payer'])) {
                     http_response_code(403);
                     throw new DomainException('Vous ne pouvez ajouter que vos propres dépenses.');
                 }
-                $projects->addSharedExpense($projectId, input('label'), input('amount'), input('date'),
-                    (array) ($_POST['shares'] ?? []), input('request'), (int) input('payer'), (int) input('expense'));
-                $_SESSION['notice'] = input('expense') ? 'Dépense modifiée.' : 'Dépense partagée.';
+                $validOn = $projects->addSharedExpense($projectId, input('label'), input('amount'), input('date'),
+                    (array) ($_POST['shares'] ?? []), input('request'), (int) input('payer'), (int) input('expense'),
+                    isset($_POST['currency']) ? input('currency') : null, input('base') ?: null);
+                $_SESSION['notice'] = (input('expense') ? 'Dépense modifiée.' : 'Dépense partagée.')
+                    . rateNotice($validOn, input('date'));
             } elseif ($action === 'cancel-shared-expense') {
                 $projects->cancelSharedExpense($projectId, (int) input('expense'));
                 $_SESSION['notice'] = 'Dépense annulée. Les parts et les soldes ont été recalculés.';
@@ -750,16 +760,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['notice'] = 'Remboursement enregistré.';
             redirectProject($projectId, $fromOps ? $opsBack : 'advances');
         }
-        if ($project && input('refresh_rate') !== ''
+        if ($sharedRate || ($project && input('refresh_rate') !== ''
             && (($page === $action && in_array($page, ['receive','spend','budget-flow'], true))
-                || ($canManage && $page === $action && in_array($page, ['quote','settings'], true))
-                || ($canManage && $page === 'ops' && $action === 'refresh-rate'))) {
+                || ($canManage && $page === $action && in_array($page, ['quote','invoice','settings'], true))
+                || ($canManage && $page === 'ops' && $action === 'refresh-rate')))) {
             $rateJson = ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json';
+            $rateProject = $sharedRate ? $group : $project;
             $fromForm = !in_array($page, ['settings', 'ops'], true);
             $day = $fromForm ? input('date') : input('refresh_rate');
             $code = input('currency');
-            if ($fromForm && ($code === $project['base_currency']
-                || (!in_array($code, $project['currencies'], true) && $code !== ($document['currency'] ?? null)))) {
+            if ($fromForm && ($code === $rateProject['base_currency']
+                || (!in_array($code, $rateProject['currencies'], true) && $code !== ($document['currency'] ?? null)))) {
                 throw new DomainException('Choisissez une devise étrangère du projet.');
             }
             if ($rateJson || $page !== 'ops') session_write_close();
@@ -769,9 +780,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = 'Cours OFDF du ' . implode('.', array_reverse(explode('-', $daily['valid_on'])));
             if ($daily['valid_on'] !== $day) $notice .= ' retenu pour le ' . implode('.', array_reverse(explode('-', $day)));
             if ($fromForm) {
-                $rate = $rates->pair($day, $code, $project['base_currency'], false);
+                $rate = $rates->pair($day, $code, $rateProject['base_currency'], false);
                 $notice .= ' · 1 ' . $code . ' = ' . Rates::display($rate['numerator'], $rate['denominator'])
-                    . ' ' . $project['base_currency'] . '. Vérifiez ' . ($page === 'quote' ? 'le devis' : 'le mouvement')
+                    . ' ' . $rateProject['base_currency'] . '. Vérifiez ' . match ($page) {
+                        'sharing' => 'la dépense', 'quote' => 'le devis', 'invoice' => 'la facture', default => 'le mouvement',
+                    }
                     . ' avant de l’enregistrer.';
             } else {
                 $notice .= $page === 'settings' ? ' disponible. Vérifiez la configuration avant de l’enregistrer.' : ' disponible.';
@@ -807,11 +820,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     isset($_POST['currency']) ? input('currency') : null, isset($_POST['date']) ? input('date') : null);
             } else {
                 $contactId = $providerId ?: (int) input('provider');
-                $projects->saveInvoice($projectId, $contactId, $documentId, input('amount'),
-                    input('label'), input('due'), input('request'), (int) input('target'), Attachment::upload(), input('remove_file') === '1');
+                $validOn = $projects->saveInvoice($projectId, $contactId, $documentId, input('amount'),
+                    input('label'), input('due'), input('request'), (int) input('target'), Attachment::upload(), input('remove_file') === '1',
+                    isset($_POST['currency']) ? input('currency') : null, isset($_POST['date']) ? input('date') : null);
             }
             $quoteSaved = $page === 'quote' || $claimKind === 'quote';
-            $_SESSION['notice'] = $quoteSaved ? 'Devis enregistré.' . rateNotice($validOn, input('date')) : 'Facture enregistrée.';
+            $_SESSION['notice'] = ($quoteSaved ? 'Devis enregistré.' : 'Facture enregistrée.') . rateNotice($validOn, input('date'));
             $savedId = $documentId ?: $projects->savedDocumentId($projectId, $page, input('request'));
             if (!$debtorPanel && $savedId) {
                 $_SESSION['saved_print'] = [$projectId, documentUrl($projectId, $page, $contactId, $savedId)

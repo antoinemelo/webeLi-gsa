@@ -11,6 +11,20 @@ function pencil(): void
     <?php
 }
 
+function attachmentLink(string $url, string $mime, string $title): void
+{
+    ?>
+    <a class="view-file" type="<?= h($mime) ?>" href="<?= h($url) ?>&amp;attachment=1"
+        aria-label="Ouvrir le justificatif · <?= h($title) ?>" aria-haspopup="dialog" data-title="<?= h($title) ?>">
+        <svg class="op-file" role="img" aria-label="Justificatif joint" viewBox="0 0 20 20"
+            fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <title>Justificatif joint</title>
+            <path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h5"/>
+        </svg>
+    </a>
+    <?php
+}
+
 function printLabel(): void
 {
     ?>

@@ -27,7 +27,13 @@ if (!is_string($key) || !isset($assets[$key])) {
 }
 [$name, $type] = $assets[$key];
 $path = __DIR__ . '/' . $name;
-$tag = '"' . $key . '-' . filemtime($path) . '-' . filesize($path) . '"';
+$gzip = false;
+// Réduire le transfert des deux modules PDF.js, même sans compression du serveur web.
+if (in_array($key, ['pdfjs-js','pdf-worker-js'], true) && function_exists('gzencode') && !ini_get('zlib.output_compression')) {
+    header('Vary: Accept-Encoding');
+    $gzip = in_array('gzip', array_map('trim', explode(',', strtolower($_SERVER['HTTP_ACCEPT_ENCODING'] ?? ''))), true);
+}
+$tag = '"' . $key . '-' . filemtime($path) . '-' . filesize($path) . ($gzip ? '-gzip' : '') . '"';
 header('Content-Type: ' . $type);
 header('ETag: ' . $tag);
 header('Cache-Control: public, max-age=' . ($key === 'manifest' || getenv('MSA_DEV') === '1' ? 0 : (isset($_GET['v']) ? 604800 : 86400)));
@@ -35,4 +41,9 @@ if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $tag) {
     http_response_code(304);
     exit;
 }
-readfile($path);
+if ($gzip && ($compressed = gzencode(file_get_contents($path), 4)) !== false) {
+    header('Content-Encoding: gzip');
+    echo $compressed;
+} else {
+    readfile($path);
+}

@@ -59,7 +59,10 @@ try {
     $p->record($id, 'spend', 1, '50', $date, 'CHF', 'Billets', $key(), $vendor, match:'1');
     $db->exec("INSERT INTO users(email,password_hash) VALUES ('invite@example.invalid','');
         INSERT INTO project_access VALUES(1,2,'admin')");
-    $p->addSharedExpense($id, 'Pique-nique', '10.03', $date, [1,2], $key(), 2);
+    new Rates($db);
+    $db->exec("INSERT INTO fx_daily VALUES ('2025-05-01','2025-05-01',90000000,50000000)");
+    $p->saveInvoice($id, $vendor, 1, '160', 'Billet', '', $key(), currency:'USD', receivedOn:$date);
+    $p->addSharedExpense($id, 'Pique-nique', '20.06', $date, [1,2], $key(), 2, currency:'USD');
     $p->refundShare($id, 1, 2, '2', $date, $key());
     $p->record($id, 'spend', 1, '15.01', $date, 'CHF', 'Partage', $key(), payer:1, shares:[1,2]);
     $p->settle($id, 2, 1, '7.50', $date, $key());
@@ -82,7 +85,9 @@ try {
     // Une référence à un autre projet, même avec une somme de contrôle valide, doit faire échouer toute l’opération.
     $body = substr($data, 0, -65);
     foreach (['"claim_id":1'=>'"claim_id":99', '"credit":"advance1"'=>'"credit":"advance99"',
-        '"version":4'=>'"version":5', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501', '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
+        '"version":5'=>'"version":6', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501',
+        '"original_amount":2006'=>'"original_amount":4400', '"base_amount":8000'=>'"base_amount":8001',
+        '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
         $broken = str_replace($from, $to, $body);
         check($broken !== $body);
         rejects(fn () => $p->restoreProject(streamOf($broken . hash('sha256', $broken) . "\n"), 'Copie'));
@@ -102,6 +107,8 @@ try {
     check($view['manual'][0]['debit'] === '3' && $view['manual'][0]['credit'] === 'advance3');
     check($view['sharing']['parts'][6] === [3=>751, 4=>750]);
     check($p->matching($copy, true)['links'][4][3] === 7500 && $p->matching($copy, false)['links'][5][2] === 5000);
+    $bill = $p->invoices($copy, array_key_first($view['providers']))[2];
+    check($bill['currency'] === 'USD' && $bill['amount'] === 16000 && $bill['base_amount'] === 8000);
     check($p->attachment($copy, 'quote', 2, true)['content'] === $image);
     check($p->attachment($copy, 'quote', 1, true) === null);
     check(array_column($p->entries($id), 'number') === array_column($p->entries($copy), 'number'));
@@ -111,7 +118,13 @@ try {
     rejects(fn () => $guest->expenseGroup($copy));
     rejects(fn () => $p->addSharedExpense($copy, 'Nouveau', '10', $date, [3,4], $key()));
     check(reset($group['expenses'])['cancellation'] === 'blocked');
-    $version3 = str_replace('"version":4','"version":3',str_replace(',"cancellation":"blocked"', '', $body));
+    check(reset($group['expenses'])['currency'] === 'USD' && reset($group['expenses'])['original_amount'] === 2006);
+    $version4 = str_replace('"version":5','"version":4',substr($body,0,strpos($body,'"shared_exchange"')));
+    $version4 = preg_replace('/,"currency":"USD","received_on":"2025-05-01","base_amount":8000,[^}]+/', '', $version4);
+    $version4 = str_replace('"amount":16000,"label":"Billet"', '"amount":8000,"label":"Billet"', $version4);
+    $fourth = $p->restoreProject(streamOf($version4 . hash('sha256', $version4) . "\n"), 'Version 4');
+    check($p->expenseGroup($fourth)['total'] === 1003);
+    $version3 = str_replace('"version":4','"version":3',str_replace(',"cancellation":"blocked"', '', $version4));
     $third = $p->restoreProject(streamOf($version3 . hash('sha256', $version3) . "\n"), 'Version 3');
     check(array_column($p->expenseGroup($third)['expenses'], 'cancellation') === ['blocked']);
     $version2 = str_replace('"version":3','"version":2',preg_replace('/,"(?:sharing_state|author_id|rate_valid_on)":(?:null|[0-9]+|"[^"]*")/', '', $version3));

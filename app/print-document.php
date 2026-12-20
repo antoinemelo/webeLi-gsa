@@ -3,19 +3,24 @@ declare(strict_types=1);
 
 // Les données de la pièce enregistrée déterminent les parties et le solde.
 $issued = $page === 'claim';
-$attached = $canManage && !$issued && $projects->attachment($projectId, $page, $documentId);
+$attached = $canManage && !$issued ? $projects->attachment($projectId, $page, $documentId) : null;
 $quote = $page === 'quote' || $claimKind === 'quote';
 $documentDate = $document['received_on'] ?? $document['created_on'];
 $contact = $issued ? $participant : $project['providers'][$document['provider_id']];
 $projectParty = ['name' => $project['name'], 'public_info' => ''];
 $parties = $issued ? [$projectParty, $contact] : [$contact, $projectParty];
 $heading = $quote ? ($issued ? 'Devis' : 'Devis reçu') : ($issued ? 'Facture' : 'Facture reçue');
+$baseAmount = $document['base_amount'] ?? $document['amount'];
+if ($attached) {
+    $fileSource = documentUrl($projectId, $page, $contact['id'], $documentId);
+    $fileTitle = $heading . ' · ' . $contact['name'];
+}
 if ($sendable) {
     $number = $outgoing['number'];
     $paid = $outgoing['paid'];
 } else {
     $number = $quote ? $documentId : ($projects->pieceNumbers($projectId)[($issued ? 'd' : 'f') . $documentId] ?? null);
-    $paid = $quote ? 0 : $document['amount'] - $projects->matching($projectId, $issued)['bills'][$documentId]['open'];
+    $paid = $quote ? 0 : $baseAmount - $projects->matching($projectId, $issued)['bills'][$documentId]['open'];
 }
 $caption = $document['label'] !== '' ? $document['label'] : ($issued ? $charge : ($quote ? 'Montant devisé' : 'Montant facturé'));
 $decisions = ['accepted' => 'Accepté', 'refused' => 'Refusé', 'pending' => 'En attente'];
@@ -28,8 +33,8 @@ if (($_GET['from'] ?? '') === 'editor') {
 <div class="report-tools">
     <a href="<?= h($backUrl) ?>">‹ <?= $fromStatement ? 'Extrait de compte' : 'Retour' ?></a>
     <?php if ($attached): ?>
-        <a class="file-button" data-view-file aria-haspopup="dialog" data-title="<?= h($heading . ' · ' . $contact['name']) ?>"
-           href="<?= h(documentUrl($projectId, $page, $contact['id'], $documentId)) ?>&amp;attachment=1"><?php appIcon('eye'); ?> Justificatif</a>
+        <a class="file-button" data-view-file type="<?= h($attached['mime']) ?>" aria-haspopup="dialog" data-title="<?= h($fileTitle) ?>"
+           href="<?= h($fileSource) ?>&amp;attachment=1"><?php appIcon('eye'); ?> Justificatif</a>
     <?php endif; ?>
     <?php if ($sendable): ?>
         <button class="file-button" type="button" aria-haspopup="dialog" aria-controls="send-document">
@@ -69,7 +74,15 @@ if (($_GET['from'] ?? '') === 'editor') {
 <?php endif; ?>
 <article class="paper" aria-labelledby="paper-title">
     <div class="paper-heading">
-        <h1 id="paper-title"><?= $heading ?><?php if ($number): ?> <span>n° <?= $number ?></span><?php endif; ?></h1>
+        <h1 id="paper-title" aria-label="<?= $heading . ($number ? ' n° ' . $number : '') ?>"><?php
+            if ($attached) {
+                attachmentLink($fileSource, $attached['mime'], $fileTitle);
+                [$kind, $direction] = explode(' ', $heading);
+                echo '<span class="piece-type">', $kind, '</span> ', $direction;
+            } else {
+                echo $heading;
+            }
+            if ($number): ?> <span>n° <?= $number ?></span><?php endif; ?></h1>
         <?php if ($documentDate): ?>
             <time datetime="<?= h($documentDate) ?>"><?= h(dayLabel($documentDate)) ?></time>
         <?php endif; ?>
@@ -90,7 +103,7 @@ if (($_GET['from'] ?? '') === 'editor') {
         <div class="paper-total"><dt>Total</dt><dd><?= units($document['amount']) ?> <?= h($document['currency'] ?? $currency) ?></dd></div>
         <?php if ($paid): ?>
             <div><dt><?= $issued ? 'Déjà réglé' : 'Déjà versé' ?></dt><dd><?= units($paid) ?></dd></div>
-            <div class="paper-due"><dt>Reste à payer</dt><dd><?= units($document['amount'] - $paid) ?> <?= h($currency) ?></dd></div>
+            <div class="paper-due"><dt>Reste à payer</dt><dd><?= units($baseAmount - $paid) ?> <?= h($currency) ?></dd></div>
         <?php endif; ?>
     </dl>
     <?php if (!empty($document['rate_valid_on'])): ?>
