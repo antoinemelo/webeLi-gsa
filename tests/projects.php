@@ -76,6 +76,12 @@ try {
     rejects(fn () => Rates::checkDay('2025-02-29'));
 
     $rates = $account->rates();
+    if (Rates::today() >= '2026-12-15') {
+        $dec = new Rates(new PDO('sqlite::memory:'));
+        $dec->restoreArchive();
+        check($dec->forDay('2026-12-15', static fn () => throw new DomainException('HTTP 503'))['valid_on'] === '2026-12-13');
+        check(!$dec->cached('2026-12-15') && !$dec->quotePair('2026-12-12', 'EUR', 'CHF'));
+    }
     $db = new PDO('sqlite:' . $dir . '/msa.sqlite');
     $attempts = static fn () => $db->query('SELECT day FROM fx_attempts ORDER BY day')->fetchAll(PDO::FETCH_COLUMN);
     check($attempts() === []);
@@ -385,6 +391,10 @@ try {
     check($friday->forDay($december, static fn ($day) => $day === '2025-12-12'
         ? str_replace(',15.12.2025', '', $publication) : null)['valid_on'] === '2025-12-14');
     check(!$friday->cached($december));
+    $week = new Rates(new PDO('sqlite::memory:'));
+    $prior = $week->forDay($december, static fn ($day) => $day === '2025-12-12'
+        ? str_replace(',15.12.2025', '', $publication) : throw new DomainException('HTTP 503'));
+    check($prior['valid_on'] === '2025-12-14' && !$week->cached($december));
     $db->exec('DELETE FROM fx_daily; DELETE FROM eur_chf');
     check(!in_array($today, $attempts(), true));
     $db->prepare('INSERT INTO fx_attempts VALUES (?, ?)')->execute([$today, time() + 900]);

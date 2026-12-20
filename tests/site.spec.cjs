@@ -1,6 +1,6 @@
 const { createRequire } = require('node:module');
 const { execFileSync } = require('node:child_process');
-const { mkdtempSync, rmSync, existsSync, readFileSync } = require('node:fs');
+const { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 // Resolve the runner installed by npx without adding Node to the application.
@@ -854,9 +854,14 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await page.getByLabel('Montant', {exact:true}).fill('50');
     await button('Enregistrer le mouvement').click();
     await expect(budgetRow('Rabais')).toHaveText(["−50",'—',"−100","−50"]);
-    const beforeEdit = await page.locator('.budget tr > *').evaluateAll(cells => cells.map(c => [c.offsetWidth, c.offsetHeight]));
+    const budgetDimensions = async () => {
+      // La réponse HTML peut arriver avant la feuille de style du budget.
+      await expect(page.locator('.budget').first()).toHaveCSS('table-layout','fixed');
+      return page.locator('.budget tr > *').evaluateAll(cells => cells.map(c => [c.offsetWidth, c.offsetHeight]));
+    };
+    const beforeEdit = await budgetDimensions();
     await button('Modifier le budget').click();
-    const duringEdit = await page.locator('.budget tr > *').evaluateAll(cells => cells.map(c => [c.offsetWidth, c.offsetHeight]));
+    const duringEdit = await budgetDimensions();
     expect(duringEdit).toEqual(beforeEdit);
     await button('Modifier le budget').click();
     await expect(budgetRow('Caisse').first()).toHaveText("575");
@@ -922,11 +927,11 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await button('+ Inviter').click();
     await checkLayout('inviter');
     await page.getByLabel('Adresse courriel', {exact:true}).fill(email);
-    await page.getByLabel('Rôle').selectOption('admin');
+    await invite.getByLabel('Rôle').selectOption('admin');
     await button('Envoyer l’invitation').click();
     await expect(invite.getByRole('alert')).toContainText('ne peut pas être invité');
-    await expect(page.getByLabel('Rôle')).toHaveValue('admin');
-    await page.getByLabel('Rôle').selectOption('entry');
+    await expect(invite.getByLabel('Rôle')).toHaveValue('admin');
+    await invite.getByLabel('Rôle').selectOption('entry');
     await page.getByLabel('Adresse courriel', {exact:true}).fill('guest@example.invalid');
     await button('Envoyer l’invitation').click();
     await expect(page.getByRole('status')).toContainText('test');
@@ -1501,6 +1506,50 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
   const file = page.locator('input[name=attachment]');
   const sql = query => execFileSync('php',['-r','require "bootstrap.php"; echo (new PDO("sqlite:$storage/msa.sqlite"))->query($argv[1])->fetchColumn();',query],{cwd,env,encoding:'utf8'});
   const goto = path => page.goto(url + '?p=1&page=' + path);
+  const checkAttachment = async type => {
+    for (const width of [320,360,440,441,850,1280]) {
+      await page.setViewportSize({width,height:780});
+      await page.screenshot({path:test.info().outputPath(type+'-statut-'+width+'.png')});
+      expect(await page.locator('.journal').evaluate(t => t.scrollWidth <= t.clientWidth)).toBe(true);
+      const layout = await page.locator('.piece-kind').evaluate(cell => {
+        const rect = selector => cell.querySelector(selector).getBoundingClientRect();
+        const box = cell.getBoundingClientRect();
+        const style = getComputedStyle(cell);
+        const dot = rect('.op-invoice, .op-decision');
+        const icon = rect('.view-file');
+        const date = cell.nextElementSibling.querySelector('time').getBoundingClientRect();
+        return {
+          singleLine: box.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) < 1.5 * parseFloat(style.lineHeight),
+          centered: [icon,dot].every(r => Math.abs(r.top + r.height / 2 - box.top - box.height / 2) < 3),
+          separated: icon.left >= box.left && icon.right < rect('.op-number').left && dot.right < date.left,
+          typeHidden: rect('.piece-type').width <= 1 && !cell.querySelector('.invoice-short')?.offsetWidth,
+        };
+      });
+      expect(layout,type+' à '+width+' px').toEqual({singleLine:true,centered:true,separated:true,typeHidden:width<=850});
+    }
+    await page.setViewportSize({width:360,height:760});
+  };
+  const checkRemoval = async (type,width) => {
+    await page.setViewportSize({width,height:760});
+    const field = page.locator('.attachment');
+    const remove = field.getByRole('checkbox',{name:'Retirer le justificatif'});
+    const row = field.locator('.remove-file');
+    await expect(remove).not.toBeChecked();
+    await expect(field.locator('.removal-note')).toBeHidden();
+    await field.screenshot({path:test.info().outputPath(type+'-retrait-'+width+'.png')});
+    expect(await row.evaluate(el => {
+      const r = el.getBoundingClientRect(), box = el.querySelector('input').getBoundingClientRect();
+      return r.height >= 44 && r.height < 55 && el.scrollWidth <= el.clientWidth && box.width >= 16 && box.width <= 24
+        && Math.abs(box.top + box.height / 2 - r.top - r.height / 2) < 1;
+    })).toBe(true);
+    await row.click();
+    await expect(remove).toBeChecked();
+    await expect(field.locator('.removal-note')).toBeVisible();
+    await field.screenshot({path:test.info().outputPath(type+'-retrait-coché-'+width+'.png')});
+    await remove.press('Space');
+    await expect(remove).not.toBeChecked();
+    await page.setViewportSize({width:360,height:760});
+  };
   const print = async (text, contact, label, total) => {
     await link('Imprimer').click();
     await expect(page.locator('.paper')).toContainText(text);
@@ -1514,6 +1563,40 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     expect((await page.pdf({format:'A4'})).length).toBeGreaterThan(5000);
     await page.emulateMedia({media:'screen'});
     await page.screenshot({path:test.info().outputPath(label+'.png'), fullPage:true});
+    if (label === 'devis-emis' || label === 'facture-emise') {
+      const filename = label === 'devis-emis' ? 'devis-12.pdf' : 'facture-100011.pdf';
+      const mailbox = join(directory,'mail-test',filename+'.eml');
+      await button('Envoyer').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText('test10@example.invalid');
+      await expect(dialog).toContainText(filename);
+      await dialog.getByLabel('Message').fill('Bonjour, voici votre document demandé.');
+      await page.screenshot({path:test.info().outputPath('envoi-'+label+'.png')});
+      const payload = await dialog.locator('form').evaluate(form=>Object.fromEntries(new FormData(form)));
+      expect(existsSync(mailbox)).toBe(false);
+      await button('Confirmer l’envoi').click();
+      await expect(page.getByRole('status')).toContainText('Aucun envoi externe');
+      const raw = readFileSync(mailbox,'utf8');
+      expect(raw).toContain('To: test10@example.invalid');
+      expect(raw).toContain('filename="'+filename+'"');
+      const parts = [...raw.matchAll(/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)/g)]
+          .map(m=>Buffer.from(m[1],'base64'));
+      expect(parts).toHaveLength(2);
+      expect(parts[0].toString()).toContain('document demandé');
+      expect(parts[0].toString()).not.toContain('Confidentiel');
+      const pdf = test.info().outputPath(filename);
+      writeFileSync(pdf,parts[1]);
+      const contents = execFileSync('pdftotext',[pdf,'-'],{encoding:'utf8'});
+      expect(contents).toContain(text);
+      expect(contents).toContain(contact);
+      expect(contents).not.toMatch(/Confidentiel|@/);
+      expect(contents).toContain(label==='devis-emis' ? '100 EUR' : '60 CHF');
+      const replay = await page.request.post(page.url(),{form:{...payload,message:'Autre message'}});
+      expect(await replay.text()).toContain('Envoi expiré');
+      expect(readFileSync(mailbox,'utf8')).toBe(raw);
+    } else {
+      await expect(button('Envoyer')).toHaveCount(0);
+    }
     await link('‹ Retour').click();
   };
   try {
@@ -1561,12 +1644,17 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await page.getByLabel('Devise').selectOption('EUR');
     await page.getByLabel('Libellé').fill('Excursion');
     await button('Enregistrer le devis').click();
+    await expect(link('Envoyer')).toHaveAttribute('href', /send=1/);
     await expect(page.locator('tfoot td')).toHaveText(["0","4'950","4'950","0"]);
     await print('Devis n° 12','Rue des Tests','devis-emis','100.- EUR');
     await goto('ops&kind=quote&party=d11');
     await expect(page.locator('.doc-line strong')).toHaveText("95");
     await expect(page.getByRole('img',{name:'En attente'})).toHaveCSS('color','rgb(224, 120, 11)');
     await expect(page.locator('.op-file')).toHaveCount(0);
+    await page.locator('.doc-line').click();
+    await link('Envoyer').click();
+    await expect(page.getByRole('dialog')).toContainText('test10@example.invalid');
+    await button('Annuler').click();
     await goto('claim&person=11&doc=12');
     await expect(heading('Modifier un devis')).toBeVisible();
     await expect(page.getByLabel('Devise')).toHaveValue('EUR');
@@ -1693,6 +1781,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await expect(page.locator('.doc-line strong')).toHaveText("585");
     await expect(page.getByRole('img',{name:'En attente'})).toBeVisible();
     await expect(page.getByRole('img',{name:'Justificatif joint'})).toBeVisible();
+    await checkAttachment('devis');
     await page.locator('.view-file').click();
     await expect(page.locator('.viewer-page img')).toBeVisible();
     await page.locator('.viewer-page img').evaluate(el=>el.decode());
@@ -1704,10 +1793,21 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await expect(heading('Modifier un devis')).toBeVisible();
     await expect(page.getByLabel('Devise')).toHaveValue('EUR');
     await expect(received).toHaveValue('15.12.2025');
+    await checkRemoval('devis',320);
+    await checkRemoval('devis',1280);
     await link('Imprimer').click();
     await expect(page.locator('.paper-total dd')).toHaveText('650.- EUR');
     await expect(page.locator('.paper time')).toHaveText('15.12.2025');
-    await link('Voir le justificatif').click();
+    await expect(link('Justificatif').locator('.app-icon')).toBeVisible();
+    for (const width of [1280,360]) {
+      await page.setViewportSize({width,height:760});
+      await page.screenshot({path:test.info().outputPath(width === 360 ? 'justificatif-mobile.png' : 'justificatif-desktop.png')});
+      expect(await link('Justificatif').evaluate(link => {
+        const box = link.getBoundingClientRect(), bar = link.parentNode.getBoundingClientRect();
+        return Math.abs(box.left + box.width/2 - bar.left - bar.width/2) < 1 && parseFloat(getComputedStyle(link).borderWidth) > 0;
+      })).toBe(true);
+    }
+    await link('Justificatif').click();
     await expect(page.locator('.viewer-page img')).toBeVisible();
     await button('Fermer le justificatif').click();
     await expect(link('Modifier')).toBeVisible();
@@ -1731,9 +1831,16 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await page.getByRole('button',{name:/Fiches sans montant dû/}).click();
     await link('Factures de AUBERGE').click();
     await page.getByLabel('Montant facturé').fill('600');
+    const invoiceDue = page.getByLabel('Échéance');
+    await expect(invoiceDue).toHaveAttribute('placeholder','jj.mm.aaaa');
+    await invoiceDue.fill('15.12.2030');
+    await invoiceDue.press('Tab');
     await file.setInputFiles({name:'justificatif.pdf',mimeType:'application/pdf',buffer:pdf});
     await expect(page.locator('#file-info')).toContainText('→',{timeout:60000});
+    await expect(invoiceDue).toHaveValue('15.12.2030');
     await button('Enregistrer la facture').click();
+    await expect(page.getByRole('status')).toBeVisible();
+    expect(sql('SELECT due_on FROM invoices WHERE id=1')).toBe('2030-12-15');
     await print('Facture reçue n° 100012','Lausanne','facture-recue');
     await goto('ops&kind=invoice&party=c1');
     await page.locator('.view-file').click();
@@ -1745,28 +1852,19 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await expect(page.getByRole('img',{name:'Justificatif joint'})).toBeVisible();
     await expect(page.locator('.op-decision')).toHaveCount(0);
     await expect(page.getByRole('img',{name:'Facture ouverte'})).toBeVisible();
-    for (const width of [320,360,1280]) {
-      await page.setViewportSize({width,height:780});
-      await page.screenshot({path:test.info().outputPath('facture-statut-'+width+'.png')});
-      expect(await page.locator('.journal').evaluate(t => t.scrollWidth <= t.clientWidth)).toBe(true);
-      expect(await page.locator('.invoice-kind').evaluate(cell => {
-        const text = cell.getBoundingClientRect();
-        const style = getComputedStyle(cell);
-        const dot = cell.querySelector('.op-invoice').getBoundingClientRect();
-        return text.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) < 1.5 * parseFloat(style.lineHeight)
-          && Math.abs(dot.top + dot.height / 2 - text.top - text.height / 2) < 3;
-      })).toBe(true);
-    }
-    await page.setViewportSize({width:360,height:760});
+    await expect(page.locator('.doc-line time')).toHaveText('15.12.2030');
+    await checkAttachment('facture');
     await page.locator('.doc-line').click();
     await expect(page.locator('.op-details:visible').getByRole('link',{name:'Imprimer'}).locator('svg[aria-hidden="true"]')).toBeVisible();
     await link('Imprimer').click();
     await expect(page.locator('.paper')).toContainText('Facture reçue n° 100012');
-    await link('Voir le justificatif').click();
+    await link('Justificatif').click();
     await expect(page.locator('.viewer-page canvas')).toBeVisible();
     await button('Fermer le justificatif').click();
     await link('Modifier').click();
-    await expect(link('Voir le justificatif')).toBeVisible();
+    await expect(link('Justificatif')).toBeVisible();
+    await checkRemoval('facture',360);
+    await checkRemoval('facture',1280);
     const download = await page.getByRole('link',{name:/Télécharger le PDF/}).getAttribute('href');
     const response = await page.request.get(url+download);
     const bytes = await response.body();
@@ -1775,7 +1873,12 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     const pages = buffer => execFileSync('pdfinfo',['-'],{input:buffer,encoding:'utf8'}).match(/Pages:\s+(\d+)/)[1];
     expect(pages(bytes)).toBe(pages(pdf));
     expect(execFileSync('pdftotext',['-','-'],{input:bytes,encoding:'utf8'})).toContain('Deuxième page');
-    await file.setInputFiles({name:'faux.pdf',mimeType:'application/pdf',buffer:Buffer.from('invalid')});
+    const replacement = {name:'faux.pdf',mimeType:'application/pdf',buffer:Buffer.from('invalid')};
+    await file.setInputFiles(replacement);
+    await page.getByLabel('Retirer le justificatif').check();
+    await expect(file).toHaveValue('');
+    await file.setInputFiles(replacement);
+    await expect(page.getByLabel('Retirer le justificatif')).not.toBeChecked();
     await button('Enregistrer la facture').click();
     await expect(page.getByRole('alert')).toContainText('Choisissez un PDF');
     expect((await (await page.request.get(url+download)).body()).equals(bytes)).toBe(true);
@@ -2351,7 +2454,7 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await expect(guest.locator('.group-payment')).toContainText('noe → julie');
     await expect(guest.locator('.group-payment details')).toHaveCount(0);
     await expect(guest.locator('.group-expenses summary strong')).toHaveText("6'540.-");
-    await guest.locator('.group-expenses summary').click();
+    await guest.locator('.group-expenses > details > summary').click();
     await expect(guest.locator('.group-expenses details > small')).toHaveText("Montant exact · 6'540.01");
     await expect(guest.locator('.group-expenses details > div strong')).toHaveText(["3'270.01","3'270.-"]);
     expect(await guest.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -2360,8 +2463,19 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await expect(guest.getByLabel('Montant (CHF)')).toHaveValue('6540.01');
     await guest.getByLabel('Libellé').fill('Hébergement en ville');
     await button(guest,'Enregistrer les modifications').click();
-    await expect(guest.locator('.group-expenses summary')).toContainText('Hébergement en ville');
-    await expect(guest.locator('.group-expenses summary')).toHaveCount(1);
+    const expenses = guest.locator('.group-expenses > details > summary.row');
+    await expect(expenses).toContainText('Hébergement en ville');
+    await expect(expenses).toHaveCount(1);
+    await guest.locator('.group-add > summary').click();
+    await guest.getByLabel('Libellé').fill('Saisie en double');
+    await guest.getByLabel('Montant (CHF)').fill('23');
+    await button(guest,'Enregistrer la dépense').click();
+    await expenses.filter({hasText:'Saisie en double'}).click();
+    await guest.locator('.group-expenses > details[open] .cancel-expense > summary').click();
+    await button(guest,'Confirmer l’annulation').click();
+    await expect(guest.getByRole('status')).toContainText('Dépense annulée');
+    await expect(expenses).toHaveCount(1);
+    await expect(guest.locator('.group-totals strong').last()).toHaveText("3'270.01");
     await guest.goto(url+'?page=projects');
     await expect(guest.locator('.project-list small')).toHaveText('Partage des frais');
     await guest.locator('.project-list a').click();
@@ -2386,6 +2500,10 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await guest.reload();
     await expect(guest.locator('.group-payment')).toHaveCount(0);
     await expect(guest.locator('.group-totals strong').last()).toHaveText('0.-');
+    await expenses.click();
+    await expect(guest.getByText('Annuler ma dépense',{exact:true})).toHaveCount(0);
+    await expect(guest.locator('.cancel-expense')).toContainText('Annulation impossible');
+    await expect(guest.getByRole('link',{name:'Modifier ma dépense'})).toBeVisible();
     await guest.emulateMedia({media:'print'});
     await expect(guest.locator('.group-actions')).toBeHidden();
     await expect(guest.getByText('Décompte final',{exact:true})).toBeVisible();
@@ -2410,6 +2528,89 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await expect(page.getByRole('status')).toContainText('Accès retiré');
     expect((await guest.request.get(url+'?p=1&page=sharing')).status()).toBe(404);
     expect(readFileSync(join(directory,'server-18101.log'),'utf8')).not.toMatch(/PHP (?:Warning|Notice|Fatal error|Parse error)/);
+  } finally {
+    await guest.close();
+    try { run('stop'); } finally { rmSync(directory,{force:true,recursive:true}); }
+  }
+});
+
+test('superadmins et rôles par projet sur ordinateur et mobile', async ({page, browser}) => {
+  test.setTimeout(100000);
+  const directory = mkdtempSync(join(tmpdir(), 'gsa-roles-'));
+  const cwd = join(__dirname,'..');
+  const env = {...process.env, MSA_PORT:'18105', MSA_STORAGE_DIR:directory, MSA_MAIL_TEST:'1'};
+  const run = command => execFileSync(join(cwd,'server',command+'.sh'), {env,encoding:'utf8'});
+  const url = 'http://127.0.0.1:18105/';
+  const guest = await browser.newPage({viewport:{width:360,height:760},isMobile:true,hasTouch:true});
+  const email = 'lea@example.invalid';
+  const login = async () => {
+    await guest.goto(url+'?page=code');
+    await guest.getByLabel('Adresse courriel ou identifiant').fill(email);
+    await guest.getByRole('button',{name:'Demander un code local'}).click();
+    await expect(guest.getByRole('status')).toBeVisible();
+    const pin = readFileSync(join(directory,'mail-test/2.txt'),'utf8').match(/code GSA est (\d{4})/)[1];
+    await guest.getByLabel('Code à 4 chiffres').fill(pin);
+    await guest.getByRole('button',{name:'Valider le code'}).click();
+    await expect(guest).toHaveURL(/page=sharing/);
+  };
+  try {
+    const code = run('start').match(/[a-f0-9]{24}/)[0];
+    await page.goto(url);
+    await page.getByLabel('Code d’activation').fill(code);
+    await page.getByLabel('Adresse courriel').fill('noe@example.invalid');
+    await page.getByLabel('Mot de passe').fill('Essai!42');
+    await page.getByRole('button',{name:'Créer mon compte administrateur'}).click();
+    await expect(page.getByRole('heading',{name:'Mes projets'})).toBeVisible();
+    execFileSync('php',['-r',`
+      require 'bootstrap.php'; require "$app/Accounts.php"; require "$app/Projects.php"; require "$app/Rates.php";
+      $p=(new Accounts($storage))->projects(1);
+      $p->createProject('Randonnée'); $p->createProject('Festival');
+      $db=new PDO("sqlite:$storage/msa.sqlite");
+      $db->exec("INSERT INTO users(email,password_hash) VALUES ('lea@example.invalid',''),('louis@example.invalid','');
+          INSERT INTO project_access VALUES(1,2,'sharing'),(1,3,'entry'),(2,3,'viewer')");
+    `],{cwd,env});
+    await login();
+    await expect(guest.locator('[href="?page=roles"]')).toHaveCount(0);
+    expect((await guest.request.get(url+'?page=roles')).status()).toBe(403);
+    await headerLink(page,'Utilisateurs et rôles');
+    await expect(page.locator('.account-roles')).toHaveCount(2);
+    await page.screenshot({path:test.info().outputPath('roles.png'),fullPage:true});
+    const search = page.getByRole('searchbox');
+    await search.fill('lea randonnee');
+    await page.getByRole('button',{name:'Rechercher',exact:true}).click();
+    await expect(page.locator('.account-roles')).toHaveCount(1);
+    await page.getByText('Nommer superadmin',{exact:true}).click();
+    await page.getByRole('button',{name:'Confirmer la nomination'}).click();
+    await expect(page.getByRole('status')).toContainText('accordé');
+    await expect(search).toHaveValue('lea randonnee');
+    await guest.reload();
+    await expect(guest.getByLabel('Mot de passe')).toBeVisible();
+    await login();
+    await headerLink(guest,'Mises à jour');
+    await expect(guest.getByRole('heading')).toHaveText('Mises à jour');
+    await headerLink(guest,'Utilisateurs et rôles');
+    await expect(guest.locator('.account-roles')).toHaveCount(2);
+    await expect(guest.getByText('Propriétaire',{exact:true})).toHaveCount(2);
+    await expect(guest.locator('.role-choice select')).toHaveCount(2);
+    await guest.screenshot({path:test.info().outputPath('roles-mobile.png'),fullPage:true});
+    expect(await guest.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const festival = guest.locator('.member-role').filter({hasText:'Festival'}).filter({has:guest.locator('select')});
+    await festival.locator('select').selectOption('admin');
+    await festival.getByRole('button',{name:'Appliquer'}).tap();
+    await expect(guest.getByRole('status')).toContainText('enregistré');
+    await expect(festival.locator('select')).toHaveValue('admin');
+    await expect(guest.locator('.role-choice select').last()).toHaveValue('entry');
+    expect((await guest.request.get(url+'?p=2&page=overview')).status()).toBe(404);
+    await page.getByText('Retirer le rôle de superadmin',{exact:true}).click();
+    await page.getByRole('button',{name:'Confirmer le retrait'}).click();
+    await expect(page.getByRole('status')).toContainText('retiré');
+    await guest.reload();
+    await expect(guest.getByLabel('Mot de passe')).toBeVisible();
+    await login();
+    expect((await guest.request.get(url+'?page=updates')).status()).toBe(403);
+    const csrf = await guest.locator('[name=csrf]').first().inputValue();
+    expect((await guest.request.post(url+'?page=roles',{form:{csrf,action:'grant-superadmin',guest:3}})).status()).toBe(403);
+    expect(readFileSync(join(directory,'server-18105.log'),'utf8')).not.toMatch(/PHP (?:Warning|Notice|Fatal error|Parse error)/);
   } finally {
     await guest.close();
     try { run('stop'); } finally { rmSync(directory,{force:true,recursive:true}); }
@@ -2475,6 +2676,13 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     await button('Menu').tap();
     await expect(link('Configuration du projet')).toBeVisible();
     await button('Menu').tap();
+    const iconPositions = () => page.locator('.project-nav > a:not(.pencil)').evaluateAll(links =>
+      links.map(link => {
+        const {x,y,width,height} = link.getBoundingClientRect();
+        return [x+width/2,y+height/2];
+      }));
+    const initialPositions = await iconPositions();
+    expect(initialPositions).toHaveLength(4);
     await link('Acteurs économiques').tap();
     await page.locator('.actor-tabs a').last().tap();
     await expect(page.locator('.actor-tabs [aria-current]')).toHaveText('Prestataires');
@@ -2483,7 +2691,9 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     const rail = await page.locator('.project-nav').boundingBox();
     expect(size.width).toBeCloseTo(48,0);
     expect(size.height).toBeCloseTo(48,0);
-    expect(rail.y-size.y).toBeGreaterThan(size.height/2);
+    expect(rail.y-size.y).toBeCloseTo(19,0);
+    expect(size.x+size.width/2).toBeCloseTo(rail.x+rail.width/2,0);
+    expect(await iconPositions()).toEqual(initialPositions);
     expect(await pencil.evaluate(el=>{
       const box=el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+5));
@@ -2492,6 +2702,8 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     await page.locator('.project-nav .pencil').tap();
     await expect(page.locator('.project-nav .pencil')).toHaveAttribute('aria-pressed','true');
     await link('Opérations').tap();
+    await expect(link('Opérations')).toHaveAttribute('aria-current','page');
+    expect(await iconPositions()).toEqual(initialPositions);
     for (const [name,value] of [['party','c1'],['kind','quote'],['item','1']]) {
       const field=page.locator('.doc-filters [name='+name+']');
       expect(await field.evaluate(el=>{
@@ -2520,12 +2732,13 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     const sent = new URLSearchParams((await refresh).postData());
     expect([...sent.keys()].sort()).toEqual(['action','csrf','currency','date','refresh_rate']);
     await expect(page.getByRole('alert')).toContainText('Une demande vient déjà');
-    await expect(page.getByText(/Nouvelle tentative automatique/)).toBeVisible();
-    await expect(button('Mettre à jour le cours OFDF')).toBeDisabled();
-    // Le serveur retrouve un bulletin couvrant le dimanche avant la relance automatique.
+    await expect(page.getByText(/Nouvelle tentative automatique/)).toHaveCount(0);
+    await expect(button('Mettre à jour le cours OFDF')).toBeEnabled();
+    // Seule une action explicite relit le cours. Aucun envoi par minuterie.
     fixture(`(new Rates($db))->import('<wechselkurse><datum>28.02.2025</datum><gueltigkeit>01.03.2025,02.03.2025,03.03.2025</gueltigkeit>'
       . '<devise code="eur"><waehrung>1 EUR</waehrung><kurs>0.95</kurs></devise>'
       . '<devise code="usd"><waehrung>1 USD</waehrung><kurs>0.80</kurs></devise></wechselkurse>', '2025-03-01');`);
+    await button('Mettre à jour le cours OFDF').tap();
     await expect(page.getByRole('status')).toContainText('1 EUR = 0.95 CHF',{timeout:8000});
     await expect(page.getByLabel('Montant devisé')).toHaveValue('180');
     await expect(page.getByLabel('Accepté',{exact:true})).toBeChecked();
@@ -2533,7 +2746,7 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     expect(fixture('echo $p->quotes(1)[1]["status"];')).toBe('pending');
     await button('Enregistrer le devis').tap();
     await expect(page.locator('.doc-line strong')).toHaveText('171');
-    // Une dépense suit le même parcours. Changer de date annule la relance en attente.
+    // Une dépense suit le même parcours. Changer de date efface le message.
     fixture(`$db->prepare("INSERT INTO fx_attempts VALUES ('2024-12-15',?),('manual:2024-12-15',?)")->execute([time()+900,time()+30]);`);
     await page.goto(url+'?p=1&page=spend&target=1');
     await page.locator('#payment [name=label]').fill('Billet');
@@ -2544,7 +2757,8 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     await button('Enregistrer la dépense').tap();
     await expect(page.getByRole('alert')).toContainText('15.12.2024');
     await button('Mettre à jour le cours OFDF').tap();
-    await expect(page.getByText(/Nouvelle tentative automatique/)).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Une demande vient déjà');
+    await expect(page.getByText(/Nouvelle tentative automatique/)).toHaveCount(0);
     await day.fill('03.03.2025');
     await expect(page.getByText(/Nouvelle tentative automatique/)).toHaveCount(0);
     await button('Mettre à jour le cours OFDF').tap();
@@ -2562,6 +2776,9 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
       await link('Documents').tap();
       await link(title).tap();
       await expect(page.locator('.doc-line')).toHaveCount(2);
+      await expect(page.locator('.piece-kind')).toHaveCount(2);
+      await expect(page.locator('.piece-kind small')).toHaveCount(0);
+      await expect(page.locator(title==='Devis' ? '.piece-type' : '.invoice-short').first()).toBeVisible();
       await expect(page.locator('table')).not.toContainText('.-');
       for (const side of [issued,received]) {
         await link(side).tap();

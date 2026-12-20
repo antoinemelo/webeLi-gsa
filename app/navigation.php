@@ -81,6 +81,9 @@ if ($project && $actors && !$readOnly && !$archived) {
             $tools['Configuration du projet'] = ['gear-six', '?page=settings' . $context, 'settings-link'];
         }
         if ($currentProject) $tools['Mes projets'] = ['squares-four', '?page=projects', ''];
+        if ($siteAdmin && $page !== 'roles') {
+            $tools['Utilisateurs et rôles'] = ['user-gear', '?page=roles', ''];
+        }
         if ($siteAdmin && $page !== 'updates') {
             $tools['Mises à jour'] = ['arrows-clockwise', '?page=updates' . $context, ''];
         } elseif ($page === 'updates' && $context) {

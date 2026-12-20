@@ -65,10 +65,11 @@ final class Accounts
     private function loginAccount(string $identifier): ?array
     {
         $user = $this->account(trim($identifier));
-        if (!$user || ($user['site_admin'] && $user['password_hash'] === '')) {
+        // L’administrateur réservé avant activation n’a ni mot de passe ni profil de connexion.
+        if (!$user || ($user['site_admin'] && $user['password_hash'] === '' && !$user['revision'])) {
             return null;
         }
-        if (!$user['site_admin'] && !$this->run('SELECT 1 FROM project_access WHERE user_id = ?', [$user['id']])->fetchColumn()) {
+        if (!$user['site_admin'] && !$this->run('SELECT 1 FROM project_members WHERE user_id = ?', [$user['id']])->fetchColumn()) {
             return null;
         }
         return $user;
@@ -152,9 +153,35 @@ final class Accounts
 
     public function siteAdmin(int $id): ?string
     {
-        $query = $this->db->prepare("SELECT email FROM users WHERE id = ? AND site_admin = 1 AND password_hash <> ''");
+        $query = $this->db->prepare("SELECT email FROM users WHERE id = ? AND site_admin = 1
+            AND (password_hash <> '' OR EXISTS (SELECT 1 FROM login_preferences WHERE user_id = users.id))");
         $query->execute([$id]);
         return $query->fetchColumn() ?: null;
+    }
+
+    public function changeSiteAdmin(int $admin, int $user, bool $grant): void
+    {
+        // Sérialiser le contrôle et la modification, y compris si deux superadmins se retirent mutuellement le rôle.
+        $this->db->exec('BEGIN IMMEDIATE');
+        try {
+            if ($admin === $user || !$this->siteAdmin($admin)) {
+                throw new DomainException('Seul un autre superadmin peut modifier ce rôle.');
+            }
+            $target = $this->account($user);
+            if (!$target || (bool) $target['site_admin'] === $grant) {
+                throw new DomainException('Le compte ou son rôle a changé. Rechargez la liste.');
+            }
+            // Conserver le mode choisi, y compris pour un invité qui se connecte uniquement par code.
+            // Un changement de privilèges impose une nouvelle connexion à la personne concernée.
+            $this->run('INSERT INTO login_preferences(user_id,mode) VALUES (?,?)
+                ON CONFLICT(user_id) DO UPDATE SET revision = revision + 1', [$user, $target['mode']]);
+            $this->run("UPDATE access_codes SET hash = '', sent = 0 WHERE user_id = ?", [$user]);
+            $this->run('UPDATE users SET site_admin = ? WHERE id = ?', [(int) $grant, $user]);
+            $this->db->exec('COMMIT');
+        } catch (Throwable $e) {
+            $this->db->exec('ROLLBACK');
+            throw $e;
+        }
     }
 
     public function authenticate(string $email, string $password, string $code, string $client): int

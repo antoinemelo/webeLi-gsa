@@ -63,7 +63,9 @@ Sur ordinateur, le crayon se trouve dans l’en-tête. Sur smartphone, il dépas
 du centre du bandeau. Il donne accès aux modifications autorisées pour la vue ouverte.
 Sur un devis ou une facture, il ouvre la fiche à modifier. Dans le registre et
 l’extrait de compte, il permet de choisir directement la ligne à corriger.
-**Voir le justificatif** ouvre la photo ou le PDF depuis la fiche ou le formulaire.
+Le bouton **Justificatif** avec un œil ouvre la photo ou le PDF depuis la fiche
+ou le formulaire. Le crayon du téléphone conserve sa taille et les quatre icônes
+du bandeau restent à la même place quand il apparaît.
 Le menu du téléphone regroupe le profil, la liste des projets et, selon les droits,
 la configuration et les mises à jour.
 
@@ -96,6 +98,10 @@ le tri et la taille de la page. Si une fiche change de place, GSA retrouve sa pa
 et reçues. Choisir un sens, rechercher ou trier les résultats et toucher
 une ligne pour ouvrir la pièce imprimable. **Retour** retrouve le filtre
 et la page de la liste.
+Chaque ligne indique le tiers, le sens de la pièce, son numéro, son état,
+la date et le montant. Le libellé reste consultable dans la fiche et la recherche
+le prend en compte. Sur téléphone, l’icône du justificatif, quand il existe,
+remplace « Fact. » ou « Devis ». La toucher ouvre directement la pièce jointe.
 
 Dans **Configuration du projet → Exercice comptable**, choisir les dates de
 début et de fin. GSA propose l’année civile en cours. Les dates peuvent
@@ -428,12 +434,31 @@ ou depuis la fiche de la pièce. Vérifier le document, puis sélectionner
 **Imprimer** pour l’envoyer à l’imprimante ou l’enregistrer en PDF si le
 navigateur le permet. Seules les informations publiques du tiers sont reprises.
 
+Pour envoyer une facture ou un devis émis, ouvrir la pièce dans **Documents**
+et choisir **Envoyer**. Ce raccourci existe aussi dans les opérations et après
+l’enregistrement. Vérifier l’adresse et le montant, personnaliser le message,
+puis choisir **Confirmer l’envoi**. Pour corriger l’adresse, modifier la fiche
+du client ou du participant avant de rouvrir la pièce.
+
+L’envoi est réservé au propriétaire et aux administrateurs du projet actif.
+Le courriel reprend la version enregistrée et inclut un PDF. Si les caractères
+utilisés ne sont pas représentables par les polices du PDF, la fenêtre le
+signale et le courriel contient la pièce complète en texte UTF-8. Les notes
+internes et justificatifs privés restent dans GSA. Une modification de la pièce
+ou du destinataire nécessite une nouvelle confirmation. La confirmation de
+transmission au serveur de courrier ne garantit pas la réception.
+En développement, les courriels de documents restent dans `storage/mail-test/`
+au format `.eml`, y compris lorsque la machine dispose d’un service de messagerie.
+
 Les devis et factures reçus acceptent un justificatif, y compris lors de
 la création du prestataire avec sa première facture. Choisir une photo ou
 un PDF de 25 Mo maximum. GSA réduit localement les fichiers de plus de
 500 Ko avant l’enregistrement. Seul le fichier final, de 500 000 octets au
 maximum, est conservé dans la base privée. Sur la fiche, le fichier peut être
-téléchargé, remplacé ou retiré. Conserver l’original séparément si nécessaire.
+téléchargé, remplacé ou retiré. Cocher **Retirer le justificatif** puis enregistrer
+la pièce pour confirmer le retrait. Avant l’enregistrement, décocher la case
+pour conserver le fichier ou choisir un nouveau fichier pour le remplacer.
+Conserver l’original séparément si nécessaire.
 Si le PDF est verrouillé, signé et trop volumineux, ou impossible à réduire,
 utiliser une version plus légère. Un échec conserve le justificatif précédent.
 
@@ -487,6 +512,16 @@ L’administration peut aussi corriger ses propres remboursements. Avant la vers
 0.5.0, GSA ne conservait pas l’auteur. Pour ces anciennes dépenses, le payeur peut
 faire la correction. Les anciens remboursements restent consultables.
 
+Pour retirer sa propre saisie, déplier la dépense, choisir **Annuler ma dépense**
+et confirmer. Le total, les parts et les soldes sont recalculés. Les remboursements
+restent indépendants. Un remboursement même partiel interdit uniquement
+l’annulation des dépenses déjà saisies pour lesquelles le bénéficiaire avait
+avancé les frais du payeur. Si le décompte compense des dettes entre plusieurs
+personnes sans avance directe entre elles, les avances du bénéficiaire et les
+parts dues par le payeur sont protégées. Les nouvelles dépenses restent annulables.
+Pour les données antérieures à la version 0.6.0, GSA utilise les dates des
+dépenses et des remboursements pour reconstituer cet ordre.
+
 Dans **Personnes**, choisir **Retirer** et confirmer. Les personnes inscrites
 par nom et celles qui disposent de droits de gestion peuvent être réintégrées.
 Le retrait du partage conserve les droits de gestion. Si le partage constituait
@@ -517,6 +552,22 @@ remboursements.
 
 Les mises à jour sont réservées à l’administration du site. Les projets partagés
 apparaissent dans **Mes projets**.
+
+### Utilisateurs et rôles
+
+Le superadmin ouvre **Utilisateurs et rôles** dans l’en-tête ou le menu du
+téléphone. La recherche accepte un nom, un courriel, un identifiant, un projet
+ou un rôle. Sur la fiche d’un autre compte, sélectionner le rôle du projet et
+choisir **Appliquer**. Le propriétaire et les rôles des projets archivés sont
+affichés en lecture seule.
+
+**Nommer superadmin** et **Retirer le rôle de superadmin** demandent une
+confirmation séparée. Un superadmin peut gérer les autres superadmins, changer
+les rôles sur tous les projets, créer ou importer des projets et installer les
+mises à jour. Consulter les comptes et les justificatifs d’un projet dépend
+toujours des droits propres à ce projet. Le changement de rôle du site conserve
+les accès aux projets, invalide les codes en cours et impose une reconnexion.
+Un superadmin ne peut pas retirer son propre rôle.
 
 ## Connexion et profil
 
@@ -618,10 +669,14 @@ un cours antérieur déjà enregistré, même plus ancien. La confirmation indiq
 alors la date du cours retenu. La date de la pièce reste inchangée. Le cours
 n’est jamais recopié à une date pour laquelle il ne figurait pas dans le bulletin.
 
-En cas d’échec du bouton, GSA affiche la cause et un compte à rebours. Si la page
-reste visible, le navigateur effectue une nouvelle tentative après 30 secondes.
-Modifier la date ou la devise annule cette relance. Le bouton ne transmet pas
-le justificatif. Vérifier le taux puis confirmer l’enregistrement du devis ou
+L’installation intègre au cache le cours du 13 décembre 2026 sauvegardé par GSA
+à partir du bulletin OFDF publié le 11 décembre. Elle préserve les cours déjà
+présents. Pour le 15 décembre, le cours du 14 reste prioritaire sur celui du 13
+si celui du 15 manque.
+
+En cas d’échec, GSA affiche la cause et attend une action de l’utilisateur.
+Le navigateur ne relance plus la recherche automatiquement. Le bouton ne transmet
+pas le justificatif. Vérifier le taux puis confirmer l’enregistrement du devis ou
 du mouvement. Après un premier échec de l’enregistrement, joindre à nouveau
 tout fichier signalé comme manquant. Les recherches déclenchées par l’enregistrement
 restent espacées de 15 minutes par date.
@@ -656,9 +711,9 @@ La première commande recalcule les empreintes des fichiers de `app/` dans
 l’installation simulée et le retour arrière sur des bases temporaires.
 Ces commandes ne publient rien.
 
-Le test facultatif du site demande Node, Playwright, Chromium et les outils
+Le test facultatif du site demande Node, Playwright, Chromium, `pdftotext` et les outils
 de traitement des justificatifs. Il utilise des bases temporaires et les ports
-18091, 18093, 18095, 18097, 18098, 18099, 18100, 18101 et 18104. Il contrôle le démarrage, l’activation, les
+18091, 18093, 18095, 18097, 18098, 18099, 18100, 18101, 18104 et 18105. Il contrôle le démarrage, l’activation, les
 accès, la connexion sur mobile et ordinateur et les parcours de saisie.
 
 ```bash

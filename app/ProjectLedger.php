@@ -444,6 +444,23 @@ trait ProjectLedger
         return (string) $this->query("SELECT notes FROM $table WHERE project_id = ? AND id = ?", [$id, $party])->fetchColumn();
     }
 
+    public function claimRecipient(int $id, int $doc, int $person): string
+    {
+        $email = $this->query("SELECT c.email FROM participants c JOIN debtor_documents d
+            ON d.project_id=c.project_id AND d.participant_id=c.id
+            JOIN projects p ON p.id=c.project_id JOIN project_users a ON a.project_id=p.id
+            WHERE p.id=? AND d.id=? AND c.id=? AND a.user_id=? AND a.role IN ('owner','admin')
+                AND p.archived=0 AND c.archived=0", [$id,$doc,$person,$this->owner])->fetchColumn();
+        if (!$email) throw new DomainException('Destinataire indisponible pour cette pièce.');
+        return $email;
+    }
+
+    public function participantEmail(int $id, int $person): string
+    {
+        $this->settings($id, false, true);
+        return (string) $this->query('SELECT email FROM participants WHERE project_id=? AND id=?', [$id,$person])->fetchColumn();
+    }
+
     public function saveParticipant(int $id, int $person, string $name, string $email = '',
         ?string $info = null, ?string $notes = null): void
     {
@@ -453,17 +470,18 @@ trait ProjectLedger
             throw new DomainException('Indiquez un nom.');
         }
         $this->updateLedger($id, function () use ($id, $person, $name, $email, $info, $notes) {
+            if ((!$person || $email !== '') && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254
+                || preg_match('/[\r\n,]/', $email)
+                || $this->query('SELECT 1 FROM participants WHERE project_id=? AND email=? AND id<>?', [$id,$email,$person])->fetchColumn())) {
+                throw new DomainException('Adresse invalide ou déjà utilisée pour ce projet.');
+            }
             if ($person) {
-                if (!$this->query('UPDATE participants SET name = ?, public_info = COALESCE(?, public_info),
+                if (!$this->query('UPDATE participants SET name = ?, email = COALESCE(?, email), public_info = COALESCE(?, public_info),
                     notes = COALESCE(?, notes) WHERE project_id = ? AND id = ?',
-                    [$name, self::contactText($info), self::contactText($notes), $id, $person])->rowCount()) {
+                    [$name, $email === '' ? null : $email, self::contactText($info), self::contactText($notes), $id, $person])->rowCount()) {
                     throw new DomainException('Fiche introuvable.');
                 }
                 return;
-            }
-            if (!filter_var($email, FILTER_VALIDATE_EMAIL)
-                || $this->query('SELECT 1 FROM participants WHERE project_id = ? AND email = ?', [$id, $email])->fetchColumn()) {
-                throw new DomainException('Adresse invalide ou déjà utilisée pour ce projet.');
             }
             $this->query('INSERT INTO participants(project_id, name, email, public_info, notes) VALUES (?, ?, ?, ?, ?)',
                 [$id, $name, $email, self::contactText($info ?? ''), self::contactText($notes ?? '')]);

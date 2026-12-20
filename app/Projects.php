@@ -282,10 +282,11 @@ final class Projects
 
     private function settings(int $id, bool $allowArchived = false, bool $management = false): array
     {
-        $project = $this->query('SELECT p.*, a.role,
+        $project = $this->query("SELECT p.*, a.role,
             (EXISTS(SELECT 1 FROM movements WHERE project_id = p.id) OR EXISTS(SELECT 1 FROM manual_entries WHERE project_id = p.id)
-              OR EXISTS(SELECT 1 FROM shared_expenses WHERE project_id = p.id)) AS locked FROM projects p
-            JOIN project_users a ON a.project_id = p.id WHERE p.id = ? AND a.user_id = ?', [$id, $this->owner])->fetch();
+              OR EXISTS(SELECT 1 FROM shared_expenses WHERE project_id = p.id AND cancellation<>'cancelled')
+              OR EXISTS(SELECT 1 FROM shared_refunds WHERE project_id = p.id)) AS locked FROM projects p
+            JOIN project_users a ON a.project_id = p.id WHERE p.id = ? AND a.user_id = ?", [$id, $this->owner])->fetch();
         if (!$project || (!$allowArchived && $project['role'] === 'viewer')
             || ($management && !in_array($project['role'], ['owner', 'admin'], true))) {
             throw new DomainException('Projet indisponible.');
@@ -542,7 +543,7 @@ final class Projects
         $words = preg_split('/\s+/u', self::fold(trim($term)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $matched = [];
         foreach ($lines as $line) {
-            if ((bool) $line['archived'] !== $archived) {
+            if ((bool) ($line['archived'] ?? false) !== $archived) {
                 continue;
             }
             $text = self::fold($line['name'] . ' ' . ($line['category'] ?? ''));

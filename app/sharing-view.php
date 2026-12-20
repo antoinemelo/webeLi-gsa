@@ -168,6 +168,19 @@ $sharingUrl = '?p=' . $projectId . '&amp;page=sharing';
                 <?php endif; ?>
                 <?php if (!$readOnly && $expense['author_id'] === $group['me']): ?>
                     <a class="doc-edit" href="<?= $sharingUrl ?>&amp;expense=<?= $expense['id'] ?>#expense"><?php pencil(); ?> Modifier ma dépense</a>
+                    <?php if ($expense['cancellation'] === 'allowed'): ?>
+                        <details class="cancel-expense">
+                            <summary>Annuler ma dépense</summary>
+                            <form method="post" action="<?= $sharingUrl ?>">
+                                <?php actionField('cancel-shared-expense'); ?>
+                                <input type="hidden" name="expense" value="<?= $expense['id'] ?>">
+                                <small>Retirer « <?= h($expense['label']) ?> » de <?= units($expense['amount']) ?> <?= $currency ?> du partage et recalculer les soldes du groupe ?</small>
+                                <button>Confirmer l’annulation</button>
+                            </form>
+                        </details>
+                    <?php else: ?>
+                        <small class="cancel-expense">Annulation impossible. Un remboursement a déjà été enregistré.</small>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <?php foreach ($expense['parts'] as $key => $amount): ?>
                     <div class="row"><div><?= h($members[$key]['name']) ?></div><strong><?= units($amount) ?></strong></div>

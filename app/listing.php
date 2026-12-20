@@ -43,6 +43,7 @@ function searchControls(string $url, string $entity, string $search, int $size, 
     $feminine = in_array($entity, ['opération', 'facture'], true);
     $plural = $entity === 'devis' ? 'devis' : $entity . 's';
     $placeholder = match ($entity) {
+        'utilisateur' => 'Nom, courriel, projet ou rôle…',
         'opération', 'facture', 'devis' => 'Nom, n°, montant, date…',
         'mouvement' => 'Nom, poste, montant, date…', 'prestataire', 'fournisseur' => 'Nom ou poste…', default => "Nom du {$entity}…",
     };

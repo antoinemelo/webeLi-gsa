@@ -5,11 +5,16 @@ $attached = $documentId ? $projects->attachment($projectId, $page, $documentId) 
 <div class="attachment">
     <?php if ($attached): ?>
         <?php $fileUrl = h(documentUrl($projectId, $page, $providerId, $documentId)) . '&amp;attachment=1'; ?>
-        <a data-view-file aria-haspopup="dialog" href="<?= $fileUrl ?>">Voir le justificatif</a>
-        <a download href="<?= $fileUrl ?>">
-            Télécharger <?= $attached['mime'] === 'application/pdf' ? 'le PDF' : 'la photo' ?> · <?= ceil($attached['bytes'] / 1000) ?> Ko
+        <a class="file-button" data-view-file aria-haspopup="dialog" href="<?= $fileUrl ?>"><?php appIcon('eye'); ?> Justificatif</a>
+        <a class="file-download" download href="<?= $fileUrl ?>">
+            <?php appIcon('download-simple'); ?> Télécharger <?= $attached['mime'] === 'application/pdf' ? 'le PDF' : 'la photo' ?>
+            <span><?= ceil($attached['bytes'] / 1000) ?> Ko</span>
         </a>
-        <label class="remove-file"><input type="checkbox" name="remove_file" value="1" <?= input('remove_file') === '1' ? 'checked' : '' ?>>Retirer le justificatif</label>
+        <label class="remove-file">
+            <input type="checkbox" name="remove_file" value="1" <?= input('remove_file') === '1' ? 'checked' : '' ?>>
+            Retirer le justificatif
+        </label>
+        <small class="removal-note">Retrait à l’enregistrement. Décochez pour annuler.</small>
     <?php endif; ?>
     <label><?= $attached ? 'Remplacer le justificatif' : 'Justificatif' ?>
         <input type="file" name="attachment" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,.heic,.heif,application/pdf"

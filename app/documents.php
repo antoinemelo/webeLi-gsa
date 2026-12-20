@@ -22,8 +22,9 @@ $category = $submitted ? (int) input('target') : ($document['budget_id'] ?? $ite
     <form method="post" class="stack">
         <?php actionField('participant'); ?>
         <label>Nom<input name="name" required maxlength="100" value="<?= h($submitted ? input('name') : ($participant['name'] ?? '')) ?>"></label>
+        <label>Adresse courriel<input type="email" name="email" required maxlength="254"
+            value="<?= h($submitted || !$participant ? input('email') : $projects->participantEmail($projectId, $participant['id'])) ?>"></label>
         <?php if (!$participant): ?>
-            <label>Adresse courriel<input type="email" name="email" required value="<?= h(input('email')) ?>"></label>
             <small><?= $charge ?> initiale de <?= wholeUnits($fee) ?>. Le crayon permet de la corriger.</small>
         <?php endif; ?>
         <?php contactFields($projects, $projectId, $participant, true, $error); ?>

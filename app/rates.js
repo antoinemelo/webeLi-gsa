@@ -11,16 +11,12 @@ for (const button of document.querySelectorAll('button[name=refresh_rate]')) {
         message.hidden = true;
         button.before(message);
     }
-    const countdown = document.createElement('small');
-    button.after(countdown);
     const url = form.getAttribute('action') || location.href;
-    let timer, request;
+    let request;
 
     function reset() {
-        clearInterval(timer);
         request?.abort();
         button.disabled = false;
-        countdown.textContent = '';
         message.textContent = '';
         message.hidden = true;
     }
@@ -29,23 +25,7 @@ for (const button of document.querySelectorAll('button[name=refresh_rate]')) {
         message.setAttribute('role', role);
         message.textContent = text;
     }
-    function wait(seconds, retry) {
-        const until = Date.now() + seconds * 1000;
-        function tick() {
-            const left = Math.ceil((until - Date.now()) / 1000);
-            if (left > 0) {
-                countdown.textContent = (retry ? 'Nouvelle tentative automatique dans ' : 'Vous pourrez réessayer dans ') + left + ' s.';
-                return;
-            }
-            clearInterval(timer);
-            countdown.textContent = '';
-            if (retry && !document.hidden) refresh(false);
-            else button.disabled = false;
-        }
-        timer = setInterval(tick, 1000);
-        tick();
-    }
-    async function refresh(retry) {
+    async function refresh() {
         reset();
         request = new AbortController();
         const {signal} = request;
@@ -65,8 +45,7 @@ for (const button of document.querySelectorAll('button[name=refresh_rate]')) {
                 return;
             }
             show(data.error, 'alert');
-            if (data.retryIn) wait(data.retryIn, retry);
-            else button.disabled = false;
+            button.disabled = false;
         } catch {
             if (signal.aborted) return;
             show('Mise à jour impossible. Vérifiez votre connexion et votre session GSA.', 'alert');
@@ -80,6 +59,6 @@ for (const button of document.querySelectorAll('button[name=refresh_rate]')) {
     form.addEventListener('submit', event => {
         if (event.submitter !== button) return;
         event.preventDefault();
-        refresh(true);
+        refresh();
     });
 }

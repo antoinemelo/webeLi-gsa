@@ -8,13 +8,13 @@ final class Updates
         'gsa-logo.svg', 'gsa-complet.svg', 'gsa-compact.svg', 'gsa-complet-fond-fonce.svg', 'gsa-compact-fond-fonce.svg',
         'assets.php', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'chevron.svg', 'print.js',
         'navigation.php', 'navigation.js', 'viewer.js', 'pdfjs.js', 'pdf-worker.js', 'pdfjs-LICENSE.txt',
-        'Projects.php', 'ProjectSchema.php', 'Rates.php', 'rates.js', 'project.php', 'ProjectLedger.php', 'ProjectTransfer.php',
+        'Projects.php', 'ProjectSchema.php', 'Rates.php', 'ofdf-archive.php', 'rates.js', 'project.php', 'ProjectLedger.php', 'ProjectTransfer.php',
         'documents.php', 'balances.php', 'Budget.php', 'BudgetVersions.php', 'BudgetAmounts.php',
         'Chart.php', 'ProjectChart.php', 'plan-view.php', 'types-dialog.php', 'group-view.php', 'Book.php', 'book-view.php',
         'ProjectIcons.php', 'icons.js', 'icons.json', 'Phosphor.woff2', 'Phosphor-LICENSE.txt',
-        'listing.php', 'catalogue.php', 'settings.php', 'Matching.php', 'Sharing.php', 'Invitations.php', 'Journal.php',
+        'listing.php', 'catalogue.php', 'settings.php', 'roles.php', 'Matching.php', 'Sharing.php', 'Invitations.php', 'Journal.php',
         'entry.php', 'entry.js', 'calendar.js', 'receipts.js', 'settings.js', 'budget-view.php', 'budget-dialogs.php', 'share-view.php', 'sharing-view.php', 'document-list.php',
-        'print-document.php', 'payment-detail.php', 'Attachment.php', 'attachment-field.php', 'file-viewer.php', 'attachment.js', 'return.js', 'Reports.php', 'reports-view.php'];
+        'print-document.php', 'DocumentMail.php', 'DocumentPdf.php', 'payment-detail.php', 'Attachment.php', 'attachment-field.php', 'file-viewer.php', 'attachment.js', 'return.js', 'Reports.php', 'reports-view.php'];
     private const NAME = '/\A(?:VERSION|Phosphor\.woff2|(?:icons|manifest)\.json|(?:Phosphor|pdfjs)-LICENSE\.txt|icon-(?:180|192|512)\.png|[a-zA-Z][a-zA-Z0-9_-]*\.(?:php|css|js|svg))\z/';
 
     public function __construct(private readonly Closure $download)

@@ -10,9 +10,14 @@ $contact = $issued ? $participant : $project['providers'][$document['provider_id
 $projectParty = ['name' => $project['name'], 'public_info' => ''];
 $parties = $issued ? [$projectParty, $contact] : [$contact, $projectParty];
 $heading = $quote ? ($issued ? 'Devis' : 'Devis reçu') : ($issued ? 'Facture' : 'Facture reçue');
-$number = $quote ? $documentId : ($projects->pieceNumbers($projectId)[($issued ? 'd' : 'f') . $documentId] ?? null);
+if ($sendable) {
+    $number = $outgoing['number'];
+    $paid = $outgoing['paid'];
+} else {
+    $number = $quote ? $documentId : ($projects->pieceNumbers($projectId)[($issued ? 'd' : 'f') . $documentId] ?? null);
+    $paid = $quote ? 0 : $document['amount'] - $projects->matching($projectId, $issued)['bills'][$documentId]['open'];
+}
 $caption = $document['label'] !== '' ? $document['label'] : ($issued ? $charge : ($quote ? 'Montant devisé' : 'Montant facturé'));
-$paid = $quote ? 0 : $document['amount'] - $projects->matching($projectId, $issued)['bills'][$documentId]['open'];
 $decisions = ['accepted' => 'Accepté', 'refused' => 'Refusé', 'pending' => 'En attente'];
 $backUrl = '?p=' . $projectId . '&page=' . $formBack;
 if (($_GET['from'] ?? '') === 'editor') {
@@ -23,11 +28,45 @@ if (($_GET['from'] ?? '') === 'editor') {
 <div class="report-tools">
     <a href="<?= h($backUrl) ?>">‹ <?= $fromStatement ? 'Extrait de compte' : 'Retour' ?></a>
     <?php if ($attached): ?>
-        <a data-view-file aria-haspopup="dialog" data-title="<?= h($heading . ' · ' . $contact['name']) ?>"
-           href="<?= h(documentUrl($projectId, $page, $contact['id'], $documentId)) ?>&amp;attachment=1">Voir le justificatif</a>
+        <a class="file-button" data-view-file aria-haspopup="dialog" data-title="<?= h($heading . ' · ' . $contact['name']) ?>"
+           href="<?= h(documentUrl($projectId, $page, $contact['id'], $documentId)) ?>&amp;attachment=1"><?php appIcon('eye'); ?> Justificatif</a>
+    <?php endif; ?>
+    <?php if ($sendable): ?>
+        <button class="file-button" type="button" aria-haspopup="dialog" aria-controls="send-document">
+            <?php appIcon('paper-plane-tilt'); ?> Envoyer
+        </button>
     <?php endif; ?>
     <button type="button" class="text" data-print><?php printLabel(); ?></button>
 </div>
+<?php if ($notice): ?><p role="status"><?= h($notice) ?></p><?php endif; ?>
+<?php if ($sendable):
+    $sendToken = bin2hex(random_bytes(16));
+    $_SESSION['outgoing'][$sendToken] = $snapshot;
+    $_SESSION['outgoing'] = array_slice($_SESSION['outgoing'], -16, null, true);
+?>
+    <dialog id="send-document" aria-labelledby="send-title" <?= ($_GET['send'] ?? '') === '1' ? 'data-open' : '' ?>>
+        <h2 id="send-title"><?= $quote ? 'Envoyer le devis' : 'Envoyer la facture' ?></h2>
+        <p class="caption"><?= h($outgoing['data']['title']) ?> · <?= h($outgoing['data']['total']) ?></p>
+        <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
+        <form class="stack" method="post">
+            <?php actionField('send-document'); ?>
+            <input type="hidden" name="send_token" value="<?= $sendToken ?>">
+            <div>Destinataire <strong><?= h($contact['name']) ?></strong><small><?= h($outgoing['recipient']) ?></small></div>
+            <label>Message
+                <textarea rows="4" maxlength="1500" name="message"><?= h($error ? input('message')
+                    : "Bonjour,\n\nVoici votre " . ($quote ? 'devis' : 'facture') . " pour le projet « " . $project['name'] . " ».\n\nMeilleures salutations") ?></textarea>
+            </label>
+            <small><?= $outgoing['pdf'] ? 'Pièce jointe · ' . h($outgoing['filename'])
+                : 'Le document sera inclus dans le courriel sans PDF pour conserver tous les caractères.' ?></small>
+            <?php if ($local): ?><small>Essai local · Aucun courriel ne sera envoyé.</small><?php endif; ?>
+            <div class="invite-actions">
+                <button type="submit">Confirmer l’envoi</button>
+                <button type="button" class="text" data-close>Annuler</button>
+            </div>
+        </form>
+    </dialog>
+    <script src="?asset=settings-js&amp;v=<?= APP_VERSION ?>" defer></script>
+<?php endif; ?>
 <article class="paper" aria-labelledby="paper-title">
     <div class="paper-heading">
         <h1 id="paper-title"><?= $heading ?><?php if ($number): ?> <span>n° <?= $number ?></span><?php endif; ?></h1>

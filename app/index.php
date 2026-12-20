@@ -80,7 +80,12 @@ $catalogue = $projects?->catalogue() ?? [];
 $active = array_filter($catalogue, static fn ($row) => !$row['archived']);
 $projectId = (int) ($_GET['p'] ?? (count($active) === 1 ? array_key_first($active) : 0));
 $page = $_GET['page'] ?? 'overview';
-if (($catalogue[$projectId]['role'] ?? '') === 'sharing') {
+$sitePages = ['roles', 'updates', 'new-project'];
+if ($email && !$siteAdmin && in_array($page, $sitePages, true)) {
+    http_response_code(403);
+    exit('Accès réservé à l’administration du site.');
+}
+if (($catalogue[$projectId]['role'] ?? '') === 'sharing' && !in_array($page, $sitePages, true)) {
     if ($page === 'overview' && $_SERVER['REQUEST_METHOD'] === 'GET') redirectProject($projectId, 'sharing');
     if (!in_array($page, ['sharing','projects','profile'], true)) {
         http_response_code(403);
@@ -127,10 +132,6 @@ if ($email && $page === 'documents' && ($_GET['report'] ?? '') === 'plan') {
         redirectProject($projectId, PLAN_PAGE . (($_GET['edit'] ?? '') === '1' ? '&edit=1' : ''));
     }
 }
-if ($email && !$siteAdmin && in_array($page, ['updates', 'new-project'], true)) {
-    http_response_code(403);
-    exit('Accès réservé à l’administration du site.');
-}
 if ($email && isset($catalogue[$projectId]) && in_array($page, ['payment', 'receipt', 'quotes', 'fee'], true)) {
     $incoming = in_array($page, ['fee','receipt'], true);
     $party = (int) ($_GET[$incoming ? 'person' : 'provider'] ?? 0);
@@ -150,14 +151,14 @@ if ($email && isset($catalogue[$projectId]) && in_array($page, ['payment', 'rece
 }
 $documents = ['quote', 'invoice', 'claim'];
 $groups = ['documents', 'ops', 'sharing', 'advances', 'settlement', 'budget-flow'];
-$globalPages = ['profile', 'updates', 'projects', 'new-project'];
+$globalPages = ['profile', 'projects', ...$sitePages];
 if (!in_array($page, ['overview', 'debitors', 'participant', 'creditors', 'provider', 'budget-item', 'receive', 'spend', 'settings', ...$globalPages, ...$groups, ...$documents], true)) {
     $page = 'overview';
 }
 if ($email && !$projectId && !in_array($page, $globalPages, true)) {
     $page = 'projects';
 }
-if ($page === 'projects' || $page === 'new-project') {
+if (in_array($page, ['projects', 'new-project', 'roles'], true)) {
     $projectId = 0;
 }
 $archived = ($_GET['archived'] ?? '') === '1';
@@ -417,6 +418,14 @@ function redirectProject(int $id, string $page): never
     exit;
 }
 
+$sendable = $project && !empty($canManage) && $page === 'claim' && $document
+    && ($_GET['print'] ?? '') === '1' && $participant && !$participant['archived'];
+if ($sendable) {
+    require_once __DIR__ . '/DocumentMail.php';
+    $outgoing = DocumentMail::prepare($projects, $project, $participant, $document);
+    $snapshot = hash('sha256', serialize([$projectId, $documentId, $outgoing]));
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($siteAdmin && $page === 'projects' && !$_POST && !$_FILES && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
@@ -467,6 +476,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$email) {
             http_response_code(403);
             throw new DomainException('Connectez-vous avec un compte administrateur du site.');
+        }
+        if ($action === 'send-document') {
+            if (!$sendable) {
+                http_response_code(403);
+                throw new DomainException('Envoi réservé aux pièces émises d’un projet actif.');
+            }
+            $token = input('send_token');
+            $expected = $_SESSION['outgoing'][$token] ?? null;
+            unset($_SESSION['outgoing'][$token]);
+            if ($expected !== $snapshot) {
+                throw new DomainException('Envoi expiré ou pièce modifiée. Vérifiez la pièce avant de confirmer à nouveau.');
+            }
+            DocumentMail::send($outgoing, input('message'), $storage);
+            $_SESSION['notice'] = $local ? 'Courriel de test déposé dans storage/mail-test. Aucun envoi externe.'
+                : 'Courriel transmis au serveur de messagerie pour ' . $outgoing['recipient'] . '.';
+            unset($_GET['send']);
+            header('Location: ./?' . http_build_query($_GET), true, 303);
+            exit;
+        }
+        if ($siteAdmin && $page === 'roles' && in_array($action, ['change-role','grant-superadmin','remove-superadmin'], true)) {
+            $guest = (int) input('guest');
+            $search = mb_substr(trim(input('q')), 0, 80);
+            $resultPage = max(1, (int) input('result_page'));
+            if ($action === 'change-role') {
+                $accounts->changeRole($_SESSION['user'], (int) input('project'), $guest, input('role'), input('previous'));
+                $_SESSION['notice'] = 'Rôle du projet enregistré.';
+            } else {
+                $grant = $action === 'grant-superadmin';
+                $accounts->changeSiteAdmin($_SESSION['user'], $guest, $grant);
+                $_SESSION['notice'] = $grant ? 'Rôle de superadmin accordé.' : 'Rôle de superadmin retiré.';
+            }
+            $_SESSION['roles_filter'] = [$search, $resultPage];
+            header('Location: ./?page=roles', true, 303);
+            exit;
         }
         if ($page === 'projects' && $action === 'export-project') {
             $id = (int) input('source');
@@ -570,7 +613,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $accounts->invite($_SESSION['user'], $projectId, input('email'), input('role'));
                 $_SESSION['notice'] = Accounts::localMailbox() ? 'Invitation de test déposée dans storage/mail-test.' : 'Invitation envoyée.';
             } elseif ($action === 'change-role') {
-                $accounts->changeRole($_SESSION['user'], $projectId, (int) input('guest'), input('role'));
+                $accounts->changeRole($_SESSION['user'], $projectId, (int) input('guest'), input('role'), input('previous') ?: null);
                 $_SESSION['notice'] = 'Rôle enregistré.';
             } else {
                 $accounts->revoke($_SESSION['user'], $projectId, (int) input('guest'));
@@ -681,6 +724,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $projects->addSharedExpense($projectId, input('label'), input('amount'), input('date'),
                     (array) ($_POST['shares'] ?? []), input('request'), (int) input('payer'), (int) input('expense'));
                 $_SESSION['notice'] = input('expense') ? 'Dépense modifiée.' : 'Dépense partagée.';
+            } elseif ($action === 'cancel-shared-expense') {
+                $projects->cancelSharedExpense($projectId, (int) input('expense'));
+                $_SESSION['notice'] = 'Dépense annulée. Les parts et les soldes ont été recalculés.';
             } elseif ($group['manage'] && $action === 'shared-refund') {
                 $projects->refundShare($projectId, (int) input('sender'), (int) input('recipient'),
                     input('amount'), input('date'), input('request'), (int) input('refund'));
@@ -814,7 +860,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'search' && $page === 'documents' && ($_GET['report'] ?? '') === 'budget') {
             redirectProject($projectId, BUDGET_PAGE . ($editing ? '&edit=1' : ''));
         }
-        if (($register || in_array($page, ['overview', 'debitors', 'creditors', 'projects', 'ops'], true)) && $action === 'search') {
+        if (($register || in_array($page, ['overview', 'debitors', 'creditors', 'projects', 'roles', 'ops'], true)) && $action === 'search') {
             if ($page === 'ops' && isset($_POST['kind'])) {
                 $kind = input('kind');
                 $partyFilter = input('party');
@@ -875,7 +921,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-if ($email && $page === 'projects') {
+if ($siteAdmin && $page === 'roles') {
+    if (isset($_SESSION['roles_filter']) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        [$search, $resultPage] = $_SESSION['roles_filter'];
+        unset($_SESSION['roles_filter']);
+    }
+    $listing = Projects::directory($accounts->roleDirectory($_SESSION['user']), $search, $resultPage, $size);
+} elseif ($email && $page === 'projects') {
     if (isset($_SESSION['project_filter']) && $_SERVER['REQUEST_METHOD'] === 'GET') {
         [$search, $resultPage] = $_SESSION['project_filter'];
         unset($_SESSION['project_filter']);

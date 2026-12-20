@@ -34,6 +34,14 @@ final class Rates
         return (new DateTimeImmutable('now', new DateTimeZone('Europe/Zurich')))->format('Y-m-d');
     }
 
+    // À l’installation, compléter le cache sans remplacer les bulletins déjà présents.
+    public function restoreArchive(): void
+    {
+        $insert = $this->db->prepare('INSERT INTO fx_daily(valid_on,published_on,EUR,USD)
+            VALUES(?,?,?,?) ON CONFLICT(valid_on) DO NOTHING');
+        foreach (require __DIR__ . '/ofdf-archive.php' as $row) $insert->execute($row);
+    }
+
     public static function checkDay(string $day): void
     {
         if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $day, $date)
@@ -172,7 +180,8 @@ final class Rates
         $request = curl_init(self::URL . '?d=' . str_replace('-', '', $day) . '&locale=fr');
         curl_setopt_array($request, [
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT_MS => $limit ? max(1, (int) (($limit - microtime(true)) * 1000)) : 4000, CURLOPT_MAXFILESIZE => 300000,
+            CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT_MS => $limit ? min(1800, max(1, (int) (($limit - microtime(true)) * 1000))) : 4000,
+            CURLOPT_MAXFILESIZE => 300000,
             CURLOPT_USERAGENT => 'WebeLi-GSA',
         ]);
         $xml = curl_exec($request);
@@ -222,12 +231,9 @@ final class Rates
                 if ($xml === null) continue;
                 $this->import($xml, $day, $candidate);
                 break;
-            } catch (OutsideRateValidity $e) {
-                $reason = $e->getMessage();
             } catch (DomainException $e) {
-                $reason = $e->getMessage();
-                // Une erreur peut être propre à la date demandée. Essayer la veille une fois.
-                if ($offset > 0) break;
+                // Une erreur 503 sur plusieurs dates ne doit pas masquer un bulletin antérieur.
+                $reason ??= $e->getMessage();
             }
         }
         if ($known = $this->latest($day)) return $known;

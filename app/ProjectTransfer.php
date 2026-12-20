@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Archives MSA v3, avec lecture des versions 1 et 2. Une ligne JSON par enregistrement, y compris pour les justificatifs.
+// Archives MSA v4, avec lecture des versions 1 à 3. Une ligne JSON par enregistrement, y compris pour les justificatifs.
 // Les tables, les colonnes et l’ordre d’insertion sont exclusivement définis ici.
 trait ProjectTransfer
 {
@@ -56,9 +56,10 @@ trait ProjectTransfer
             $project = $this->settings($id, true);
             if ($project['role'] !== 'owner') throw new DomainException('Export réservé au propriétaire du projet.');
             $data = array_intersect_key($project, array_flip(self::ARCHIVE_FIELDS));
-            $write(['format'=>'MSA', 'version'=>3, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
+            $write(['format'=>'MSA', 'version'=>4, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
             foreach (self::ARCHIVE_TABLES as $table => $columns) {
                 $columns .= self::EXTRA_COLUMNS[$table] ?? '';
+                if ($table === 'shared_expenses') $columns .= ',cancellation';
                 $write($table);
                 if ($table === 'share_members') {
                     // Ne conserver qu'un nom lisible. Aucun identifiant de connexion ne voyage.
@@ -184,7 +185,7 @@ trait ProjectTransfer
         try {
             $header = $read();
             $data = $header['project'] ?? null;
-            self::checkArchive(($header['format'] ?? '') === 'MSA' && in_array($header['version'] ?? 0, [1,2,3], true)
+            self::checkArchive(($header['format'] ?? '') === 'MSA' && in_array($header['version'] ?? 0, [1,2,3,4], true)
                 && is_int($header['budget'] ?? null) && is_array($data) && count($data) === count(self::ARCHIVE_FIELDS)
                 && !array_diff(self::ARCHIVE_FIELDS, array_keys($data))
                 && is_int($data['fee']) && $data['fee'] >= 0 && $data['fee'] <= 9999999999
@@ -204,7 +205,8 @@ trait ProjectTransfer
                 if ($header['version'] === 1 && $table === 'shared_expenses') break;
                 self::checkArchive($read() === $table);
                 $types = $this->query('SELECT name,type FROM pragma_table_info(?)', [$table])->fetchAll(PDO::FETCH_KEY_PAIR);
-                if ($header['version'] === 3) $columns .= self::EXTRA_COLUMNS[$table] ?? '';
+                if ($header['version'] >= 3) $columns .= self::EXTRA_COLUMNS[$table] ?? '';
+                if ($header['version'] >= 4 && $table === 'shared_expenses') $columns .= ',cancellation';
                 $keys = explode(',', $columns);
                 if ($table === 'journal_numbers') {
                     $expected = $this->pieceNumbers($id);
@@ -229,6 +231,7 @@ trait ProjectTransfer
                 $this->query('UPDATE movements SET rate_valid_on=paid_on WHERE project_id=? AND published_on IS NOT NULL', [$id]);
                 $this->query('UPDATE quotes SET rate_valid_on=received_on WHERE project_id=? AND published_on IS NOT NULL', [$id]);
             }
+            if ($header['version'] < 4) ProjectSchema::protectExpenses($this->db, $id);
             $this->query("UPDATE share_members SET user_id=?,sharing_state='account' WHERE project_id=? AND id=?",
                 [$this->owner, $id, reset($ids['share_members'])]);
             $this->chooseBudget($id, $ids['budget_versions'][$header['budget']]);

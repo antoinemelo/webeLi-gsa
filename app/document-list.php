@@ -136,10 +136,12 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
             . ($editing && $editable ? '&amp;edit=1&amp;return=edit' : '&amp;print=1');
         $label = $row['label'] !== $row['name'] ? $row['label'] : '';
         $invoice = $row['invoiceStatus'];
+        $piece = in_array($row['type'], ['quote', 'invoice'], true);
+        if ($piece) [$kindName, $direction] = explode(' ', $row['title'], 2);
         $invoiceLabel = match ($invoice) {
             'open' => 'Facture ouverte', 'overdue' => 'Facture échue', 'paid' => 'Facture réglée', default => '',
         };
-        $tooltip = implode(' · ', array_filter([$row['name'], $direct && $invoice ? $label : '',
+        $tooltip = implode(' · ', array_filter([$row['name'], $direct && $piece ? $label : '',
             $invoice || $row['assigned'] || $row['decision'] ? $row['state'] : '',
             $row['attached'] ? 'Justificatif joint' : '']));
         $description = implode(' · ', array_filter([$label, $row['details']], 'strlen'));
@@ -156,8 +158,19 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
                         <details><summary class="op-trigger" aria-controls="op-info-<?= $index ?>" title="<?= h($tooltip) ?>"><span class="op-name"><?= h($row['name']) ?></span></summary></details>
                     <?php endif; ?>
                 </th>
-                <td class="doc-kind<?= $invoice ? ' invoice-kind' : '' ?>">
-                    <?php if ($invoice): ?><span class="invoice-short" aria-hidden="true">Fact.</span><span class="invoice-full">Facture</span> <?= str_ends_with($row['title'], 'émise') ? 'émise' : 'reçue' ?>
+                <td class="doc-kind<?= $piece ? ' piece-kind' : '' ?>">
+                    <?php if ($row['attached']): ?>
+                        <a class="view-file" href="<?= $base . h($row['source']) ?>&amp;attachment=1"
+                            aria-label="Ouvrir le justificatif · <?= h($row['title'] . ' · ' . $row['name']) ?>" aria-haspopup="dialog">
+                            <svg class="op-file" role="img" aria-label="Justificatif joint" viewBox="0 0 20 20"
+                                fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                <title>Justificatif joint</title>
+                                <path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h5"/>
+                            </svg>
+                        </a>
+                    <?php endif; ?>
+                    <?php if ($piece): ?>
+                        <?php if ($invoice): ?><span class="invoice-short" aria-hidden="true">Fact.</span><?php endif; ?><span class="piece-type"><?= h($kindName) ?></span> <?= h($direction) ?>
                     <?php else: ?><?= h($row['title']) ?><?php endif; ?>
                     <?php if ($row['number'] || $invoice): ?>
                         <span class="op-number"><?= $row['number'] ? '#' . $row['number'] : '' ?>
@@ -173,19 +186,9 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
                                     <circle cx="6" cy="6" r="5" fill="currentColor"/>
                                 </svg>
                             <?php endif; ?>
-                            <?php if ($row['attached']): ?>
-                                <a class="view-file" href="<?= $base . h($row['source']) ?>&amp;attachment=1"
-                                    aria-label="Ouvrir le justificatif · <?= h($row['name']) ?>" aria-haspopup="dialog">
-                                <svg class="op-file" role="img" aria-label="Justificatif joint" viewBox="0 0 20 20"
-                                    fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                                    <title>Justificatif joint</title>
-                                    <path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h5"/>
-                                </svg>
-                                </a>
-                            <?php endif; ?>
                         </span>
                     <?php endif; ?>
-                    <?php if ($direct && $label && (!$invoice || $debtorPanel)): ?><small><?= h($label) ?></small><?php endif; ?>
+                    <?php if ($direct && $label && (!$piece || $debtorPanel)): ?><small><?= h($label) ?></small><?php endif; ?>
                 </td>
                 <td<?= $invoice ? ' title="' . ($row['date'] ? 'Échéance de paiement' : 'Sans échéance') . '"' : '' ?>>
                     <?php if ($row['date']): ?><time datetime="<?= h($row['date']) ?>"><?= dayLabel($row['date']) ?></time><?php else: ?>—<?php endif; ?>
@@ -218,6 +221,9 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
                             <a class="doc-edit" href="<?= $editUrl ?>"><?php pencil(); ?> Modifier</a>
                             <?php if (in_array($row['type'], ['invoice', 'quote'], true)): ?>
                                 <a class="doc-edit" href="<?= $base . h($row['edit']) ?>&amp;print=1&amp;from=ops"><?php printLabel(); ?></a>
+                                <?php if (str_starts_with($row['edit'], 'claim&')): ?>
+                                    <a class="doc-edit" href="<?= $base . h($row['edit']) ?>&amp;print=1&amp;from=ops&amp;send=1"><?php appIcon('paper-plane-tilt'); ?> Envoyer</a>
+                                <?php endif; ?>
                             <?php endif; ?>
                         <?php endif; ?>
                     </td>

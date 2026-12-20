@@ -176,6 +176,13 @@ final class ProjectSchema
                     UPDATE movements SET rate_valid_on = paid_on WHERE published_on IS NOT NULL;
                     UPDATE quotes SET rate_valid_on = received_on WHERE published_on IS NOT NULL;");
             }
+            if (!$db->query("SELECT 1 FROM pragma_table_info('shared_expenses') WHERE name = 'cancellation'")->fetchColumn()) {
+                $db->exec("ALTER TABLE shared_expenses ADD COLUMN cancellation TEXT NOT NULL DEFAULT 'allowed'
+                    CHECK(cancellation IN ('allowed','blocked','cancelled'))");
+                self::protectExpenses($db);
+            }
+            require_once __DIR__ . '/Rates.php';
+            (new Rates($db))->restoreArchive();
             if ($standalone) {
                 $db->exec('COMMIT');
             }
@@ -190,11 +197,33 @@ final class ProjectSchema
     private static function ready(PDO $db): bool
     {
         return (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'budget_automatic_source'
-            AND EXISTS (SELECT 1 FROM pragma_table_info('share_members') WHERE name = 'sharing_state')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('shared_expenses') WHERE name = 'cancellation')
             AND EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'project_access' AND sql LIKE '%viewer%')
             AND EXISTS (SELECT 1 FROM pragma_table_info('quotes') WHERE name = 'received_on')
             AND EXISTS (SELECT 1 FROM pragma_table_info('budget_amounts') WHERE name = 'created_on')
             AND EXISTS (SELECT 1 FROM pragma_table_info('debtor_documents') WHERE name = 'income_budget_id')")->fetchColumn();
+    }
+
+    // Les remboursements restent indépendants. Seule la possibilité d’annuler change.
+    // Pour les anciennes données, la date est le seul repère disponible pour l’ordre des saisies.
+    public static function protectExpenses(PDO $db, ?int $project = null, ?int $refund = null): void
+    {
+        $filter = $project === null ? '' : 'AND r.project_id = :project';
+        $filter .= $refund === null ? ' AND e.paid_on <= r.paid_on' : ' AND r.id = :refund';
+        $statement = $db->prepare("WITH involved AS (
+            SELECT r.id AS refund, e.id AS expense,
+                (e.payer_id = r.recipient AND s.member_id = r.sender) AS direct
+            FROM shared_refunds r JOIN shared_expenses e ON e.project_id = r.project_id
+            JOIN shared_parts s ON s.expense_id = e.id
+            WHERE e.cancellation <> 'cancelled' AND s.amount > 0 AND s.member_id <> e.payer_id
+                AND (e.payer_id = r.recipient OR s.member_id = r.sender) $filter
+        )
+        UPDATE shared_expenses SET cancellation = 'blocked' WHERE cancellation = 'allowed'
+            AND id IN (SELECT expense FROM involved WHERE direct
+                OR refund NOT IN (SELECT refund FROM involved WHERE direct))");
+        if ($project !== null) $statement->bindValue(':project', $project, PDO::PARAM_INT);
+        if ($refund !== null) $statement->bindValue(':refund', $refund, PDO::PARAM_INT);
+        $statement->execute();
     }
 
     private static function installAccess(PDO $db): void

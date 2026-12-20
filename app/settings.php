@@ -25,7 +25,7 @@ $currency = $form['base_currency'];
     <h1><?= $creating ? 'Nouveau projet' : 'Configuration du projet' ?></h1>
     <?php if (!$creating):
         $access = $accounts->accessList($_SESSION['user'], $projectId);
-        $roles = ['owner' => 'Propriétaire'] + Accounts::ROLES;
+        $roles = Accounts::PROJECT_ROLES;
     ?>
         <section class="access" aria-labelledby="access">
             <div class="balance-heading">
@@ -44,6 +44,7 @@ $currency = $form['base_currency'];
                                 <form method="post" class="role-choice">
                                     <?php actionField('change-role'); ?>
                                     <input type="hidden" name="guest" value="<?= $guest['id'] ?>">
+                                    <input type="hidden" name="previous" value="<?= $guest['role'] ?>">
                                     <select name="role" aria-label="Accès de <?= h($guest['email']) ?>">
                                         <?php foreach (Accounts::ROLES as $value => $label): ?>
                                             <option value="<?= $value ?>" <?= $guest['role'] === $value ? 'selected' : '' ?>><?= $label ?></option>

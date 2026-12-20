@@ -82,7 +82,7 @@ try {
     // Une référence à un autre projet, même avec une somme de contrôle valide, doit faire échouer toute l’opération.
     $body = substr($data, 0, -65);
     foreach (['"claim_id":1'=>'"claim_id":99', '"credit":"advance1"'=>'"credit":"advance99"',
-        '"version":3'=>'"version":4', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501', '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
+        '"version":4'=>'"version":5', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501', '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
         $broken = str_replace($from, $to, $body);
         check($broken !== $body);
         rejects(fn () => $p->restoreProject(streamOf($broken . hash('sha256', $broken) . "\n"), 'Copie'));
@@ -110,7 +110,11 @@ try {
     check(!$group['people'][4]['active']);
     rejects(fn () => $guest->expenseGroup($copy));
     rejects(fn () => $p->addSharedExpense($copy, 'Nouveau', '10', $date, [3,4], $key()));
-    $version2 = str_replace('"version":3','"version":2',preg_replace('/,"(?:sharing_state|author_id|rate_valid_on)":(?:null|[0-9]+|"[^"]*")/', '', $body));
+    check(reset($group['expenses'])['cancellation'] === 'blocked');
+    $version3 = str_replace('"version":4','"version":3',str_replace(',"cancellation":"blocked"', '', $body));
+    $third = $p->restoreProject(streamOf($version3 . hash('sha256', $version3) . "\n"), 'Version 3');
+    check(array_column($p->expenseGroup($third)['expenses'], 'cancellation') === ['blocked']);
+    $version2 = str_replace('"version":3','"version":2',preg_replace('/,"(?:sharing_state|author_id|rate_valid_on)":(?:null|[0-9]+|"[^"]*")/', '', $version3));
     $older = $p->restoreProject(streamOf($version2 . hash('sha256', $version2) . "\n"), 'Version 2');
     check($p->expenseGroup($older)['total'] === 1003);
     $legacy = str_replace('"version":2','"version":1',substr($version2,0,strpos($version2,'"shared_expenses"')));

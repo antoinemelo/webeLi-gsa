@@ -4,6 +4,7 @@ declare(strict_types=1);
 trait Invitations
 {
     public const ROLES = ['sharing' => 'Partage uniquement', 'viewer' => 'Visualisation', 'entry' => 'Saisie', 'admin' => 'Administration'];
+    public const PROJECT_ROLES = ['owner' => 'Propriétaire'] + self::ROLES;
 
     private function run(string $sql, array $args): PDOStatement
     {
@@ -31,6 +32,35 @@ trait Invitations
             WHERE a.project_id = ? ORDER BY a.role = 'owner' DESC, u.email", [$project])->fetchAll();
     }
 
+    public function roleDirectory(int $admin): array
+    {
+        if (!$this->siteAdmin($admin)) throw new DomainException('Accès réservé aux superadmins.');
+        $rows = $this->run("SELECT u.id, u.email, u.site_admin, p.name, p.username,
+                a.role, j.id AS project_id, j.name AS project, j.archived, j.icon, s.sharing_state
+            FROM users u LEFT JOIN profiles p ON p.user_id=u.id
+            LEFT JOIN project_members a ON a.user_id=u.id
+            LEFT JOIN projects j ON j.id=a.project_id
+            LEFT JOIN share_members s ON s.project_id=j.id AND s.user_id=u.id
+            WHERE u.id<>? ORDER BY u.site_admin DESC, COALESCE(NULLIF(p.name,''),u.email) COLLATE NOCASE,
+                u.id, j.archived, j.name COLLATE NOCASE, j.id", [$admin]);
+        $people = [];
+        foreach ($rows as $row) {
+            $id = $row['id'];
+            $people[$id] ??= [
+                'id' => $id, 'email' => $row['email'], 'name' => $row['name'] ?: $row['email'],
+                'site_admin' => (bool) $row['site_admin'], 'projects' => [],
+                'category' => $row['email'] . ' ' . $row['username'] . ($row['site_admin'] ? ' Superadmin' : ''),
+            ];
+            if (!$row['project_id']) continue;
+            $people[$id]['category'] .= ' ' . $row['project'] . ' ' . self::PROJECT_ROLES[$row['role']];
+            $people[$id]['projects'][] = [
+                'id' => $row['project_id'], 'name' => $row['project'], 'icon' => $row['icon'],
+                'archived' => $row['archived'], 'role' => $row['role'], 'sharing' => $row['sharing_state'] === 'account',
+            ];
+        }
+        return $people;
+    }
+
     public function revoke(int $admin, int $project, int $user): void
     {
         $this->manager($admin, $project);
@@ -40,14 +70,17 @@ trait Invitations
         }
     }
 
-    public function changeRole(int $admin, int $project, int $user, string $role): void
+    public function changeRole(int $admin, int $project, int $user, string $role, ?string $previous = null): void
     {
         if ($admin === $user || !isset(self::ROLES[$role]) || !$this->run("UPDATE project_access SET role = ?
-            WHERE project_id = ? AND user_id = ? AND EXISTS (
-                SELECT 1 FROM project_users a JOIN projects p ON p.id = a.project_id
-                WHERE p.id = ? AND a.user_id = ? AND a.role IN ('admin', 'owner') AND p.archived = 0
-            )", [$role, $project, $user, $project, $admin])->rowCount()) {
-            throw new DomainException('Modification de rôle indisponible.');
+            WHERE project_id = ? AND user_id = ? AND role = COALESCE(?,role)
+            AND EXISTS (SELECT 1 FROM projects p WHERE p.id = project_access.project_id
+                AND p.archived = 0 AND p.owner_id <> project_access.user_id)
+            AND (EXISTS (SELECT 1 FROM users WHERE id = ? AND site_admin = 1)
+                OR EXISTS (SELECT 1 FROM project_users a WHERE a.project_id = project_access.project_id
+                    AND a.user_id = ? AND a.role IN ('admin', 'owner')))",
+            [$role, $project, $user, $previous, $admin, $admin])->rowCount()) {
+            throw new DomainException('Modification de rôle indisponible. Vérifiez les accès actuels.');
         }
     }
 
@@ -62,8 +95,9 @@ trait Invitations
         try {
             $name = $this->manager($admin, $project);
             $this->run("INSERT INTO users(email, password_hash) VALUES (?, '') ON CONFLICT(email) DO NOTHING", [$email]);
-            $user = $this->guest($email);
-            if (!$user || $user['id'] === $admin) {
+            $user = $this->account($email);
+            if (!$user || $user['id'] === $admin || $this->run('SELECT 1 FROM projects WHERE id=? AND owner_id=?',
+                [$project, $user['id']])->fetchColumn()) {
                 throw new DomainException('Ce compte ne peut pas être invité.');
             }
             if ($newOnly && $this->run('SELECT 1 FROM project_members WHERE project_id=? AND user_id=?',
@@ -79,7 +113,7 @@ trait Invitations
             } else {
                 $invitation .= "Accès au partage des frais et à la gestion du projet · " . self::ROLES[$role] . ".\n";
             }
-            if ($this->account($user['id'])['mode'] === 'password') {
+            if ($user['mode'] === 'password') {
                 $this->deliver($user, $invitation . "Connectez-vous avec votre mot de passe habituel.\n", true);
             } else {
                 $this->issue($user, $invitation);
@@ -89,12 +123,6 @@ trait Invitations
             $this->db->exec('ROLLBACK');
             throw $e;
         }
-    }
-
-    private function guest(string $email): ?array
-    {
-        return $this->run('SELECT id, email, password_hash FROM users WHERE site_admin = 0 AND email = ?',
-            [trim($email)])->fetch() ?: null;
     }
 
     public static function localMailbox(): bool

@@ -27,7 +27,8 @@ if ($statementPreview && !in_array($page, $documents, true)) {
     require __DIR__ . '/payment-detail.php';
     return;
 }
-if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') === '1' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') === '1'
+    && ($_SERVER['REQUEST_METHOD'] === 'GET' || ($sendable && input('action') === 'send-document'))) {
     require __DIR__ . '/print-document.php';
     return;
 }
@@ -63,6 +64,9 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
     <p role="status"><?= h($notice) ?>
         <?php if ($canManage && ($savedPrint[0] ?? null) === $projectId): ?>
             <a class="saved-print" href="<?= h($savedPrint[1]) ?>"><?php printLabel(); ?></a>
+            <?php if (str_contains($savedPrint[1], '&page=claim&')): ?>
+                <a class="saved-print" href="<?= h($savedPrint[1]) ?>&amp;send=1"><?php appIcon('paper-plane-tilt'); ?> Envoyer</a>
+            <?php endif; ?>
         <?php endif; ?>
     </p>
 <?php endif; ?>

@@ -38,7 +38,8 @@ function actionField(string $action): void
 
 $minPasswordLength = Accounts::MIN_PASSWORD_LENGTH;
 $title = $group['name'] ?? $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexion') : match ($page) {
-    'profile' => 'Mon profil', 'projects' => 'Mes projets', 'new-project' => 'Nouveau projet', default => 'Mises à jour',
+    'profile' => 'Mon profil', 'projects' => 'Mes projets', 'new-project' => 'Nouveau projet',
+    'roles' => 'Utilisateurs et rôles', default => 'Mises à jour',
 });
 ?>
 <!doctype html>
@@ -75,7 +76,9 @@ $withNav = $currentProject && !$limitedAccess;
         </a>
     </header>
 <?php endif; ?>
-<?php if ($email && in_array($page, ['projects', 'new-project'], true)): ?>
+<?php if ($siteAdmin && $page === 'roles'): ?>
+    <?php require __DIR__ . '/roles.php'; ?>
+<?php elseif ($email && in_array($page, ['projects', 'new-project'], true)): ?>
     <main class="workspace catalogue">
         <?php require __DIR__ . '/catalogue.php'; ?>
     </main>
@@ -94,7 +97,7 @@ $withNav = $currentProject && !$limitedAccess;
                     <button class="text" type="submit">Se déconnecter</button>
                 </form>
             </div>
-            <p class="caption"><?= h($email) ?></p>
+            <p class="caption"><?= h($email) ?><?= $siteAdmin ? ' · Superadmin' : '' ?></p>
             <?php if ($notice): ?><p role="status"><?= h($notice) ?></p><?php endif; ?>
             <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
             <form class="stack profile-form" method="post">

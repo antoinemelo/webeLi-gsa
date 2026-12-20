@@ -20,8 +20,9 @@ trait Sharing
             OR EXISTS (SELECT 1 FROM manual_entries WHERE project_id=s.project_id AND 'advance'||s.id IN (debit,credit))
             OR EXISTS (SELECT 1 FROM project_account_codes WHERE project_id=s.project_id AND account_key='advance'||s.id))"
             : "AND ($active
-            OR s.id IN (SELECT payer_id FROM shared_expenses WHERE project_id=s.project_id)
-            OR s.id IN (SELECT member_id FROM shared_parts WHERE project_id=s.project_id)
+            OR s.id IN (SELECT payer_id FROM shared_expenses WHERE project_id=s.project_id AND cancellation<>'cancelled')
+            OR s.id IN (SELECT member_id FROM shared_parts t JOIN shared_expenses e ON e.id=t.expense_id
+                WHERE t.project_id=s.project_id AND e.cancellation<>'cancelled')
             OR s.id IN (SELECT sender FROM shared_refunds WHERE project_id=s.project_id)
             OR s.id IN (SELECT recipient FROM shared_refunds WHERE project_id=s.project_id))";
         $rows = $this->query("SELECT s.id,s.participant_id,$active AS active,
@@ -74,14 +75,15 @@ trait Sharing
         if (!$me || !$people[$me]['active']) throw new DomainException('Invitation indisponible.');
         $expenses = [];
         $total = 0;
-        foreach ($this->query('SELECT id,label,amount,payer_id,paid_on,author_id FROM shared_expenses
-                WHERE project_id=? ORDER BY paid_on DESC,id DESC', [$id]) as $row) {
+        foreach ($this->query("SELECT id,label,amount,payer_id,paid_on,author_id,cancellation FROM shared_expenses
+                WHERE project_id=? AND cancellation<>'cancelled' ORDER BY paid_on DESC,id DESC", [$id]) as $row) {
             $expenses[$row['id']] = $row + ['parts'=>[]];
             $people[$row['payer_id']]['advanced'] += $row['amount'];
             $people[$row['payer_id']]['peers'] += $row['amount'];
             $total += $row['amount'];
         }
         foreach ($this->query('SELECT expense_id,member_id,amount FROM shared_parts WHERE project_id=? ORDER BY member_id', [$id]) as $row) {
+            if (!isset($expenses[$row['expense_id']])) continue;
             $expenses[$row['expense_id']]['parts'][$row['member_id']] = $row['amount'];
             $people[$row['member_id']]['part'] += $row['amount'];
             $people[$row['member_id']]['peers'] -= $row['amount'];
@@ -207,6 +209,20 @@ trait Sharing
         });
     }
 
+    public function cancelSharedExpense(int $id, int $expense): void
+    {
+        $this->writeGroup($id, function ($group) use ($id, $expense) {
+            $row = $group['expenses'][$expense] ?? null;
+            if (!$row || $row['author_id'] !== $group['me']) {
+                throw new DomainException('Vous ne pouvez annuler que vos propres dépenses.');
+            }
+            if ($row['cancellation'] !== 'allowed') {
+                throw new DomainException('Annulation impossible. Un remboursement a déjà été enregistré.');
+            }
+            $this->query("UPDATE shared_expenses SET cancellation='cancelled' WHERE project_id=? AND id=?", [$id,$expense]);
+        });
+    }
+
     public function refundShare(int $id, int $sender, int $recipient, string $amount, string $date, string $key, int $edit = 0): void
     {
         $this->updateGroup($id, $key, $date, $amount, function ($group, $value) use ($id,$sender,$recipient,$date,$key,$edit) {
@@ -222,6 +238,7 @@ trait Sharing
             } else {
                 $this->query('INSERT INTO shared_refunds(project_id,sender,recipient,amount,paid_on,request_id,author_id)
                     VALUES(?,?,?,?,?,?,?)', [$id,$sender,$recipient,$value,$date,$key,$group['me']]);
+                ProjectSchema::protectExpenses($this->db, $id, (int) $this->db->lastInsertId());
             }
         });
     }

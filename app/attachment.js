@@ -8,6 +8,11 @@
     const save = form.querySelector('button[type=submit]');
     let pending;
     form.addEventListener('submit', event => { if (pending) event.preventDefault(); });
+    form.elements.remove_file?.addEventListener('change', event => {
+        if (!event.target.checked || !input.files.length) return;
+        input.value = '';
+        input.dispatchEvent(new Event('change'));
+    });
     input.addEventListener('change', async () => {
         pending?.abort();
         pending = null;

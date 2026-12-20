@@ -12,7 +12,7 @@ for (const trigger of document.querySelectorAll('[aria-haspopup="dialog"][aria-c
         }
         trigger.focus();
     });
-    if (dialog.querySelector('[role="alert"]:not([hidden])')) dialog.showModal();
+    if (dialog.hasAttribute('data-open') || dialog.querySelector('[role="alert"]:not([hidden])')) dialog.showModal();
 }
 
 for (const tools of document.querySelectorAll('.file-tools')) {
