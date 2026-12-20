@@ -70,10 +70,10 @@ $listUrl .= ($editing ? '&amp;edit=1' : '') . ($archived ? '&amp;archived=1' : '
             <input type="hidden" name="result_page" value="<?= $listing['page'] ?? 1 ?>">
         </form>
     <?php endif; ?>
-    <?php if (!$archived && !$readOnly && ($canManage || $editing)): ?>
+    <?php if (!$archived && !$readOnly && ($editing || (!$dues && $canManage))): ?>
         <div class="party-actions">
-            <?php if ($canManage): ?>
-                <a href="<?= $base . ($dues ? 'claim&amp;kind=quote' : 'quote&amp;from=creditors') . ($editing ? '&amp;edit=1' : '') ?>">+ Devis</a>
+            <?php if (!$dues && $canManage): ?>
+                <a href="<?= $base ?>quote&amp;from=creditors<?= $editing ? '&amp;edit=1' : '' ?>">+ Devis</a>
             <?php endif; ?>
             <?php if ($editing): ?><a href="<?= $base . $type ?>&amp;edit=1">+ Ajouter</a><?php endif; ?>
         </div>

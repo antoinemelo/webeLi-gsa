@@ -432,8 +432,9 @@ Chaque nouvelle facture augmente le montant à recevoir. Les participations,
 créances et cotisations initiales figurent déjà parmi les factures.
 Pour les corriger, activer le crayon.
 
-**+ Devis** ouvre la saisie d’un devis émis chez les débiteurs et d’un devis
-reçu chez les créanciers. Le lien sous le titre ouvre l’historique correspondant.
+Pour créer un devis émis, choisir **Opérations → + Nouveau → Devis émis**.
+Chez les créanciers, **+ Devis** ouvre la saisie d’un devis reçu.
+Le lien sous le titre ouvre l’historique correspondant.
 À la création ou à la modification, choisir la **Devise** à côté du montant.
 La liste propose les devises activées dans la configuration du projet et conserve
 la devise d’un devis existant. Les anciens devis reprennent la devise de base.

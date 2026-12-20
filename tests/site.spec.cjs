@@ -1708,6 +1708,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
           ('2025-12-16','2025-12-16',95000000,80000000)");
     `],{cwd,env});
     await goto('debitors');
+    await expect(page.locator('.party-actions')).toHaveCount(0);
     for (const width of [320, 360, 390, 560, 561, 1280]) {
       await page.setViewportSize({width,height:760});
       const nav = await page.locator('nav').evaluate(el => ({
@@ -1717,7 +1718,12 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
       expect(nav.right).toBeLessThan(width);
     }
     await page.setViewportSize({width:360,height:760});
-    await link('+ Devis').click();
+    await button('Modifier les participants').click();
+    await expect(link('+ Ajouter')).toBeVisible();
+    await expect(link('+ Devis')).toHaveCount(0);
+    await goto('ops');
+    await page.locator('.new-doc summary').click();
+    await link('Devis émis').click();
     await expect(heading('Ajouter un devis')).toBeVisible();
     await page.locator('[name=person]').selectOption('11');
     await expect(page.getByLabel('Date de réception')).toHaveCount(0);
@@ -1728,8 +1734,9 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await page.getByLabel('Libellé').fill('Excursion');
     await button('Enregistrer le devis').click();
     await expect(link('Envoyer')).toHaveAttribute('href', /send=1/);
-    await expect(page.locator('tfoot td')).toHaveText(["0","4'950","4'950","0"]);
     await print('Devis n° 12','Rue des Tests','devis-emis','100.- EUR');
+    await goto('debitors');
+    await expect(page.locator('tfoot td')).toHaveText(["0","4'950","4'950","0"]);
     await goto('ops&kind=quote&party=d11');
     await expect(page.locator('.doc-line strong')).toHaveText("95");
     await expect(page.getByRole('img',{name:'En attente'})).toHaveCSS('color','rgb(224, 120, 11)');
