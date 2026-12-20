@@ -955,7 +955,20 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
     padding: env(safe-area-inset-top) max(1.5rem, calc((100% - var(--container)) / 2)) 0;
     border-bottom: 1px solid var(--line); background: white;
 }
-.brand { font: 700 2.15rem/1 "Courier New", "Liberation Mono", monospace; letter-spacing: -.045em; color: var(--ink); }
+.brand img { display: block; width: auto; height: 3.35rem; }
+.sign-in {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100vh; min-height: 100svh; gap: clamp(1rem, 3vh, 2rem);
+    padding-block: max(1rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-bottom));
+}
+.sign-in .brand img { height: auto; width: min(54vw, 12rem); }
+.sign-in main.login { margin: 0; }
+@media screen and (max-height: 740px) {
+    .sign-in .brand img { width: min(56vw, 11.5rem); aspect-ratio: 949 / 490; }
+}
+@media screen and (prefers-color-scheme: dark) {
+    .sign-in { background: #10252d; }
+}
 .project-brand, .header-actions, .tools, .tools a, .project-nav > a, .actor-tabs, .register-header, .role-choice {
     display: flex; align-items: center;
 }
@@ -1029,6 +1042,7 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
     html:has(.with-nav) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
     .with-nav { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
     .topbar { padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); }
+    .topbar .brand img { height: 2.95rem; }
     .project-brand { gap: .6rem; }
     .project-brand .project-glyph { font-size: 1.6rem; width: 2.5rem; height: 2.5rem; }
     .header-actions .edit-toggle.pencil { display: none; }

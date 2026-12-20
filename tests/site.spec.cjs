@@ -2220,18 +2220,34 @@ test('transfert privé du projet et logo GSA', async ({page}) => {
     const code = run('start').match(/[a-f0-9]{24}/)[0];
     await page.setViewportSize({width:360,height:760});
     await page.goto(url);
-    await expect(page.locator('.brand svg text')).toHaveText('g');
-    await expect(page.locator('.brand')).toHaveCSS('font-family', /Courier New/);
+    const brand = page.locator('.brand img');
+    await expect(brand).toHaveAccessibleName('GSA · Gérer ses activités');
+    for (const [width,height,colorScheme,variant] of [
+      [1280,850,'light','complet'], [390,844,'dark','complet-fond-fonce'],
+      [360,720,'dark','compact-fond-fonce'], [320,640,'light','compact'],
+    ]) {
+      await page.setViewportSize({width,height});
+      await page.emulateMedia({colorScheme});
+      await expect.poll(() => brand.evaluate(el=>new URL(el.currentSrc).searchParams.get('asset'))).toBe('gsa-'+variant);
+      await brand.evaluate(el=>el.decode());
+      const box = await brand.boundingBox();
+      expect(box.width / box.height).toBeCloseTo(949 / (height <= 740 ? 490 : 634), 2);
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+      await page.screenshot({path:test.info().outputPath('logo-'+variant+'.png'), fullPage:true});
+    }
+    await page.setViewportSize({width:360,height:760});
     const icon = await page.request.get(new URL(await page.locator('[rel=icon]').getAttribute('href'), url).href);
-    expect(await icon.text()).toContain('>g</text>');
+    expect(await icon.body()).toEqual(readFileSync(join(cwd,'app','brand.svg')));
     const manifest = await (await page.request.get(new URL(await page.locator('[rel=manifest]').getAttribute('href'), url).href)).json();
     expect(manifest.short_name).toBe('GSA');
+    expect(manifest.icons.some(icon=>icon.purpose==='maskable')).toBe(true);
     const apple = await page.locator('[rel=apple-touch-icon]').getAttribute('href');
     for (const {src, sizes} of [...manifest.icons, {src:apple, sizes:'180x180'}]) {
       const response = await page.request.get(new URL(src, url).href);
       const png = await response.body();
       expect(response.headers()['content-type']).toBe('image/png');
       expect(png.readUInt32BE(16)+'x'+png.readUInt32BE(20)).toBe(sizes);
+      expect(Buffer.compare(png,readFileSync(join(cwd,'app','icon-'+sizes.split('x')[0]+'.png')))).toBe(0);
     }
     await page.getByLabel('Code d’activation').fill(code);
     await page.getByLabel('Adresse courriel').fill('proprietaire@example.invalid');
@@ -2403,7 +2419,10 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     await button('Créer mon compte administrateur').tap();
     const cookie = (await (await login).headersArray()).find(h=>h.name.toLowerCase()==='set-cookie' && /Max-Age=604(800|799)/.test(h.value));
     expect(cookie?.value).toMatch(/HttpOnly.*SameSite=Lax/i);
-    await expect(page.locator('.brand')).toContainText('GSA');
+    await expect(page.locator('.brand')).toHaveAccessibleName('GSA · Mes projets');
+    await expect(page.locator('.brand img')).toHaveAttribute('src', /asset=gsa-logo&v=/);
+    await page.locator('.brand img').evaluate(el=>el.decode());
+    await page.screenshot({path:test.info().outputPath('logo-mes-projets.png')});
     fixture(`
       $id=$p->createProject('Escapade');
       $key=fn()=>bin2hex(random_bytes(16));

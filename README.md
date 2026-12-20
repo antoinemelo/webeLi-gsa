@@ -635,7 +635,7 @@ accès, la connexion sur mobile et ordinateur et les parcours de saisie.
 npx playwright test tests/site.spec.cjs --workers=1
 ```
 
-Définir `MSA_TEST_OFFLINE=0` pour inclure la consultation de GitHub. Les captures sont dans `test-results/`.
+Définir `MSA_TEST_OFFLINE=0` pour inclure la consultation de GitHub. Les captures sont dans `test-results/playwright/`.
 
 La publication est une étape manuelle distincte. Une fois les changements
 approuvés, inclure le code testé et son manifeste dans le même commit sur

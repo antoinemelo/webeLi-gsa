@@ -10,6 +10,9 @@ $assets = [
     'manifest' => ['manifest.json', 'application/manifest+json'],
     'chevron' => ['chevron.svg', 'image/svg+xml'],
 ];
+foreach (['gsa-logo', 'gsa-complet', 'gsa-compact', 'gsa-complet-fond-fonce', 'gsa-compact-fond-fonce'] as $logo) {
+    $assets[$logo] = [$logo . '.svg', 'image/svg+xml'];
+}
 foreach ([180, 192, 512] as $size) {
     $assets["icon-$size"] = ["icon-$size.png", 'image/png'];
 }

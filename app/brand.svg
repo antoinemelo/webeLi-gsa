@@ -1,10 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 100 100" aria-hidden="true">
-    <defs>
-        <linearGradient id="lagoon" x2="1" y2="1">
-            <stop stop-color="#007da5"/>
-            <stop offset="1" stop-color="#00ac88"/>
-        </linearGradient>
-    </defs>
-    <rect width="100" height="100" rx="26" fill="url(#lagoon)"/>
-    <text x="50" y="64" text-anchor="middle" font-family="Courier New, Liberation Mono, monospace" font-weight="700" font-size="93" fill="white">g</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="gsa-icon-title">
+  <title id="gsa-icon-title">gsa — icône</title>
+  <defs>
+    <linearGradient id="gsa-icon-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop stop-color="#076F94"/>
+      <stop offset=".53" stop-color="#007C80"/>
+      <stop offset="1" stop-color="#06866A"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#gsa-icon-gradient)"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" transform="translate(-47 -30) scale(.707)" d="M523 227
+  C534 210 550 202 568 202
+  C591 202 607 218 604 242
+  C593 346 568 451 533 521
+  C551 509 574 494 592 483
+  C603 476 619 488 609 500
+  C578 536 527 582 480 611
+  C443 635 403 646 365 646
+  C301 646 245 614 239 567
+  C235 532 271 508 311 502
+  C320 500 327 506 322 514
+  C303 543 321 568 356 572
+  C417 579 475 533 492 439
+  C466 457 428 470 387 470
+  C310 470 261 427 262 360
+  C263 274 343 200 435 200
+  C470 200 501 210 523 227 Z
+  M440 255
+  C396 255 358 290 351 338
+  C345 381 371 408 413 408
+  C461 408 502 369 506 322
+  C510 282 482 255 440 255 Z"/>
 </svg>

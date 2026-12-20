@@ -46,13 +46,13 @@ $title = $group['name'] ?? $project['name'] ?? (!$email ? ($setup ? 'Créer mon 
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-    <meta name="theme-color" content="#007f89">
+    <meta name="theme-color" content="#007C80">
     <meta name="apple-mobile-web-app-title" content="GSA">
     <meta name="mobile-web-app-capable" content="yes">
     <title><?= h($title) ?> · GSA</title>
-    <link rel="manifest" href="?asset=manifest">
+    <link rel="manifest" href="?asset=manifest&amp;v=<?= APP_VERSION ?>">
     <link rel="icon" type="image/svg+xml" href="?asset=favicon&amp;v=<?= APP_VERSION ?>">
-    <link rel="apple-touch-icon" sizes="180x180" href="?asset=icon-180&amp;v=1">
+    <link rel="apple-touch-icon" sizes="180x180" href="?asset=icon-180&amp;v=<?= APP_VERSION ?>">
     <link rel="stylesheet" href="?asset=style&amp;v=<?= APP_VERSION ?>">
 </head>
 <?php
@@ -60,8 +60,21 @@ $currentProject = ($project || isset($group)) ? $catalogue[$projectId] : null;
 $limitedAccess = ($currentProject['role'] ?? '') === 'sharing';
 $withNav = $currentProject && !$limitedAccess;
 ?>
-<body<?= $withNav ? ' class="with-nav"' : '' ?>>
-<?php require __DIR__ . '/navigation.php'; ?>
+<body<?= !$email ? ' class="sign-in"' : ($withNav ? ' class="with-nav"' : '') ?>>
+<?php if ($email): ?>
+    <?php require __DIR__ . '/navigation.php'; ?>
+<?php else: ?>
+    <header>
+        <a class="brand" href="./">
+            <picture>
+                <source media="(max-height: 740px) and (prefers-color-scheme: dark)" srcset="?asset=gsa-compact-fond-fonce&amp;v=<?= APP_VERSION ?>">
+                <source media="(max-height: 740px)" srcset="?asset=gsa-compact&amp;v=<?= APP_VERSION ?>">
+                <source media="(prefers-color-scheme: dark)" srcset="?asset=gsa-complet-fond-fonce&amp;v=<?= APP_VERSION ?>">
+                <img src="?asset=gsa-complet&amp;v=<?= APP_VERSION ?>" alt="GSA · Gérer ses activités" width="949" height="634">
+            </picture>
+        </a>
+    </header>
+<?php endif; ?>
 <?php if ($email && in_array($page, ['projects', 'new-project'], true)): ?>
     <main class="workspace catalogue">
         <?php require __DIR__ . '/catalogue.php'; ?>
@@ -127,7 +140,7 @@ $withNav = $currentProject && !$limitedAccess;
     </main>
 <?php else: ?>
 <main class="<?= $email ? 'admin' : 'login' ?>">
-    <p class="caption"><?= $email ? 'Administration du site' : 'GÉRER SES ACTIVITÉS' ?></p>
+    <?php if ($email): ?><p class="caption">Administration du site</p><?php endif; ?>
     <h1><?= h($title) ?></h1>
     <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
     <?php if ($codeLogin): ?>

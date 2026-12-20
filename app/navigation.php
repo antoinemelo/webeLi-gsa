@@ -37,12 +37,11 @@ function editToggle(string $label, bool $editing, int $id, bool $actors): void
             <span class="badge">Lecture seule</span>
         <?php endif; ?>
     <?php else: ?>
-        <a class="brand" href="<?= $email ? '?page=projects' : './' ?>" aria-label="<?= $email ? 'GSA · Mes projets' : 'GSA · Gérer ses activités' ?>">
-            <?php readfile(__DIR__ . '/brand.svg'); ?>
-            GSA
+        <a class="brand" href="?page=projects" aria-label="GSA · Mes projets">
+            <img src="?asset=gsa-logo&amp;v=<?= APP_VERSION ?>" alt="GSA" width="947" height="490">
         </a>
     <?php endif; ?>
-    <?php if ($email):
+    <?php
         $context = $projectId && isset($catalogue[$projectId]) ? '&amp;p=' . $projectId : '';
         $tools = [];
         if ($currentProject && !$currentProject['archived'] && in_array($currentProject['role'], ['owner', 'admin'], true)) {
@@ -69,7 +68,6 @@ function editToggle(string $label, bool $editing, int $id, bool $actors): void
                 <?php endforeach; ?>
             </div>
         </div>
-    <?php endif; ?>
 </header>
 <?php if ($withNav):
     $section = match (true) {
@@ -105,4 +103,4 @@ function editToggle(string $label, bool $editing, int $id, bool $actors): void
     <?php endforeach; ?>
 </nav>
 <?php endif; ?>
-<?php if ($email): ?><script src="?asset=navigation-js&amp;v=<?= APP_VERSION ?>" defer></script><?php endif; ?>
+<script src="?asset=navigation-js&amp;v=<?= APP_VERSION ?>" defer></script>

@@ -5,6 +5,7 @@ final class Updates
 {
     public const REPOSITORY = 'antoinemelo/webeLi-gsa';
     private const REQUIRED = ['VERSION', 'index.php', 'Accounts.php', 'Updates.php', 'view.php', 'style.css', 'brand.svg',
+        'gsa-logo.svg', 'gsa-complet.svg', 'gsa-compact.svg', 'gsa-complet-fond-fonce.svg', 'gsa-compact-fond-fonce.svg',
         'assets.php', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'chevron.svg', 'print.js',
         'navigation.php', 'navigation.js', 'viewer.js', 'pdfjs.js', 'pdf-worker.js', 'pdfjs-LICENSE.txt',
         'Projects.php', 'ProjectSchema.php', 'Rates.php', 'project.php', 'ProjectLedger.php', 'ProjectTransfer.php',
