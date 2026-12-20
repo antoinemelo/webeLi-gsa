@@ -826,7 +826,9 @@ puis créer le compte administrateur depuis la page de connexion.
 Laisser `MSA_DEV` désactivé sur cette installation.
 
 Sous **Mes projets → Mises à jour**, vérifier la version puis
-confirmer l’installation. GSA relit le manifeste sur le dépôt public, vérifie
+confirmer l’installation. Un indicateur affiche la version en cours
+d’installation et le temps écoulé. Garder la page ouverte jusqu’à la
+confirmation ou au message d’erreur. GSA relit le manifeste sur le dépôt public, vérifie
 le commit et les empreintes SHA-256 des fichiers, sauvegarde SQLite et active
 la nouvelle version. Les anciennes versions restent disponibles. Seul le
 contenu de `app/` est mis à jour. Les modifications du lanceur et des outils

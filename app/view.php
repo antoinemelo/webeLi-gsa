@@ -169,6 +169,7 @@ $withNav = $currentProject && !$limitedAccess;
         <?php if (Accounts::localMailbox() && !$notice): ?><small>Essai local · Les codes restent dans le dossier privé storage/mail-test/ sur cet ordinateur.</small><?php endif; ?>
         <a class="back" href="./">Connexion par mot de passe</a>
     <?php elseif (!$email): ?>
+        <?php if ($setup) $progressMessage = 'Configuration de GSA en cours…'; ?>
         <form method="post" class="stack">
             <?php actionField('login'); ?>
             <?php if ($setup): ?>
@@ -197,20 +198,32 @@ $withNav = $currentProject && !$limitedAccess;
         </div>
         <?php if ($notice): ?><p role="status"><?= h($notice) ?></p><?php endif; ?>
         <?php if ($candidate && !$local): ?>
-            <p>Une sauvegarde sera créée avant l’installation.</p>
+            <?php $progressMessage = 'Installation en cours…'; ?>
             <form method="post" class="stack">
                 <?php actionField('install'); ?>
                 <input type="hidden" name="id" value="<?= h($candidate['id']) ?>">
+                <span>Une sauvegarde sera créée avant l’installation.</span>
                 <button type="submit">Installer la version <?= h($candidate['version']) ?></button>
                 <a class="text" href="?page=projects">Plus tard</a>
             </form>
         <?php else: ?>
+            <?php $progressMessage = 'Vérification des mises à jour…'; ?>
             <form method="post">
                 <?php actionField('check'); ?>
                 <button type="submit">Vérifier les mises à jour</button>
             </form>
             <?php if ($local): ?><small>En test, la vérification laisse vos fichiers intacts.</small><?php endif; ?>
         <?php endif; ?>
+    <?php endif; ?>
+    <?php if (isset($progressMessage)): ?>
+        <div class="install-progress" hidden>
+            <strong role="status"><?= h($progressMessage) ?></strong>
+            <span role="timer" aria-label="Temps écoulé">00:00</span>
+            <?php if ($email && $candidate && !$local): ?>
+                <p>GSA <?= h($candidate['version']) ?> · Gardez cette page ouverte jusqu’à la fin de l’installation.</p>
+            <?php endif; ?>
+        </div>
+        <script src="?asset=installation-js&amp;v=<?= APP_VERSION ?>" defer></script>
     <?php endif; ?>
 </main>
 <?php endif; ?>

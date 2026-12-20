@@ -51,6 +51,23 @@ button:hover { background: #005f61; }
 .version strong { margin-left: auto; font-variant-numeric: tabular-nums; }
 .badge { border-radius: .55rem; background: #d9f5ed; color: var(--ink); font-size: .8rem; padding: .22rem .55rem; }
 .admin small { margin-top: .8rem; text-align: center; }
+.admin > form[aria-busy=true], .login > form[aria-busy=true],
+main:has(> .install-progress:not([hidden])) > :is([role=status],[role=alert]) { display: none; }
+.install-progress:not([hidden]) {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+    gap: .75rem; padding: 1rem; border-radius: .9rem; background: #eefaf8;
+    border: 1px solid #a2d5cf; color: var(--ink);
+}
+.install-progress::before {
+    content: ''; width: 1.25rem; height: 1.25rem; border: .2rem solid #b7e6e0;
+    border-top-color: #007769; border-right-color: #0096b1; border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .install-progress::before { animation: install-spin 1s linear infinite; }
+}
+@keyframes install-spin { to { transform: rotate(1turn); } }
+.install-progress [role=timer] { font-variant-numeric: tabular-nums; font-weight: 600; }
+.install-progress p { grid-column: 1 / -1; margin: 0; font-size: .92rem; color: #285864; }
 [role="alert"] { color: #9e331e; }
 [role="status"] { color: var(--ink); }
 @media (max-height: 740px) {

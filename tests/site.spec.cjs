@@ -3096,3 +3096,92 @@ test('règlement des écarts de facture sur mobile et ordinateur', async ({page}
     try {run('stop')} finally {rmSync(directory, {force:true,recursive:true})}
   }
 });
+
+test('indicateur pendant une installation lente et reprise après erreur', async ({page}, info) => {
+  test.setTimeout(60000);
+  const cwd = join(__dirname, '..');
+  const directory = mkdtempSync(join(tmpdir(), 'gsa-installation-'));
+  const env = {...process.env, MSA_PORT:'18145', MSA_STORAGE_DIR:directory, MSA_MAIL_TEST:'1'};
+  const run = command => execFileSync(join(cwd, 'server', command + '.sh'), {env, encoding:'utf8'});
+  const url = 'http://127.0.0.1:18145/?page=updates';
+  // Afficher la vue réelle sans autoriser l’installation sur le serveur de développement.
+  const render = state => execFileSync('php', ['-r', `
+    require 'app/Accounts.php'; require 'app/ProjectIcons.php';
+    define('APP_VERSION', trim(file_get_contents('app/VERSION')));
+    $version = APP_VERSION; $project = null; $projectId = 0;
+    $page = 'updates'; $email = 'admin@example.invalid'; $siteAdmin = true;
+    $codeLogin = $local = false; $_SESSION['csrf'] = 'test';
+    $candidate = $argv[1] === 'install' ? ['id'=>'test-id','version'=>'999.0.0'] : null;
+    $notice = $candidate ? 'La version 999.0.0 est disponible.' : '';
+    $error = $argv[1] === 'error' ? 'Installation annulée.' : '';
+    require 'app/view.php';
+  `,state],{cwd,env,encoding:'utf8'});
+  const requests = [];
+  let release;
+  try {
+    run('start');
+    await page.route(url, async route => {
+      if (route.request().method() === 'GET') {
+        return route.fulfill({contentType:'text/html; charset=utf-8', body:render('check')});
+      }
+      const data = new URLSearchParams(route.request().postData());
+      requests.push(Object.fromEntries(data));
+      await new Promise(resolve => { release = resolve });
+      await route.fulfill({contentType:'text/html; charset=utf-8', body:render(data.get('action') === 'check' ? 'install' : 'error')});
+    });
+    // Chromium suspend les requêtes de sélecteurs pendant une navigation.
+    // Observer l’affichage depuis la page jusqu’à la réponse du serveur.
+    const states = [];
+    page.on('console', message => {
+      if (message.text().startsWith('install-test ')) states.push(JSON.parse(message.text().slice(13)));
+    });
+    await page.addInitScript(() => {
+      document.addEventListener('submit', event => {
+        if (event.defaultPrevented) return;
+        const form = event.target;
+        const panel = document.querySelector('.install-progress');
+        function report() {
+          console.log('install-test ' + JSON.stringify({
+            visible:panel.getClientRects().length > 0, text:panel.innerText,
+            disabled:form.querySelector('button').disabled, hidden:!form.getClientRects().length,
+            overflow:document.documentElement.scrollWidth > innerWidth,
+            blocked:!form.dispatchEvent(new Event('submit', {cancelable:true}))
+          }));
+        }
+        requestAnimationFrame(report);
+        setTimeout(report, 1500);
+      });
+    });
+    const browser = await page.context().newCDPSession(page);
+    const capture = async name => {
+      const image = await browser.send('Page.captureScreenshot');
+      writeFileSync(info.outputPath(name), Buffer.from(image.data, 'base64'));
+    };
+    const button = page.locator('main button[type=submit]');
+    for (const width of [320,1200]) {
+      requests.length = states.length = 0;
+      await page.setViewportSize({width,height:720});
+      await page.goto(url);
+      await button.click({noWaitAfter:true});
+      await expect.poll(()=>requests.length).toBe(1);
+      await expect.poll(()=>states[0]?.text).toContain('Vérification des mises à jour');
+      release();
+      await expect(button).toHaveText('Installer la version 999.0.0');
+      await button.click({noWaitAfter:true});
+      await expect.poll(()=>requests.length).toBe(2);
+      await expect.poll(()=>states.at(-1)?.text).toMatch(/Installation en cours…[\s\S]+00:0[1-9]/);
+      expect(states.at(-1)).toMatchObject({visible:true, disabled:true, hidden:true, overflow:false, blocked:true});
+      expect(states.at(-1).text).toContain('GSA 999.0.0');
+      expect(requests[1]).toEqual({action:'install',csrf:'test',id:'test-id'});
+      await capture('installation-' + width + '.png');
+      release();
+      await expect(page.getByRole('alert')).toHaveText('Installation annulée.');
+      await expect(page.locator('.install-progress')).toBeHidden();
+      await expect(button).toBeEnabled();
+      expect(requests).toHaveLength(2);
+    }
+  } finally {
+    release?.();
+    try { run('stop') } finally { rmSync(directory,{force:true,recursive:true}) }
+  }
+});

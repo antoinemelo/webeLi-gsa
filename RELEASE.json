@@ -1,7 +1,7 @@
 {
     "repository": "antoinemelo/webeLi-gsa",
     "format": 1,
-    "version": "0.6.3",
+    "version": "0.6.4",
     "files": {
         "Accounts.php": "590266f5737fbb2c9852aa3e691a615957eb528a708bdb45e4eaa4b47d00b91d",
         "Attachment.php": "558c8f282cff742989690853a991c13e85d67b22a4e83a35d5e4930faf84d52a",
@@ -26,9 +26,9 @@
         "Rates.php": "58ec8fb9ac31f1512e472c3137f06fa1972aa584ddc8160bf74efdfc786c58e7",
         "Reports.php": "b4d1622dfce39b358b9cca0d8d30c7bac7072b47217189700b0eb04dc94eeef4",
         "Sharing.php": "b3e83cf3917ec9281390b359e5c14f922e624365a7da07ad0f2bbb79a8e62046",
-        "Updates.php": "e17725f67672bf40a809b4e6fa129f44f92390416de840b57507e39fc7226373",
-        "VERSION": "c9f56eb9348cbc8345bdaea7ca24c9f960e1598af05472794760a2682ff07a8c",
-        "assets.php": "9a8fadf994c07c5d4da9b46730cdbfbc71c8777437e04a0c29500b1961a724bd",
+        "Updates.php": "ddbabbf41bd822425acf0344c374e7a2d853df9af73a5a374e43ca12bdc85576",
+        "VERSION": "20c121886eb4f762044c6507745f6494525432ac22b41f5a73a8e5bf15b8b90e",
+        "assets.php": "1a53c840e99333509f2729df6a32103d18a1436487b5da309fb8d6b14b05b875",
         "attachment-field.php": "ba2d02dd645d4ac4c7f69b765814f5cddb948c257979e8f099a460acb787bfdb",
         "attachment.js": "bfc6ce483a08670aba097c10626e3f2607b34fb72d9f918ee196882957ab0bd4",
         "balances.php": "08ee3b343a1c5e81de30812569d6afb33d2fbb5500feb821d16cc439b8243b64",
@@ -57,6 +57,7 @@
         "icons.js": "499a390e1fe654df53a93f62a410f65623f83ef60c2cb9ffa5a34b8e6df1d282",
         "icons.json": "1c952b1161ba71bd5a49e31b19a1e0bf796f292871803694b32d0b5d9fcd0dd2",
         "index.php": "1fe79c85521dcff15b0fb971ab930fa8504c28b0027b6ee4171bb4688d400eee",
+        "installation.js": "58cb4bc0d0b432b23e967b9b71b8928467edc184143531de613159086e2cfb0c",
         "listing.php": "8964b0ab86bf5ed7db90a320c83e527b32bd14da444b31a5eff785d3cd0882fe",
         "manifest.json": "d8845d393e3dd7db5686058f0577f0b17e3ebe82f1acc08e113ff9331f9965db",
         "navigation.js": "9106f4df0b0a28cd182cf0d6a992273bf352f80f9a1367fb67a7fc41becd4350",
@@ -79,9 +80,9 @@
         "settings.php": "ec8249a503957a3449f08892f68f0a9ef20f1f20dd8dec1076957875da3481d0",
         "share-view.php": "8026ee1bf9c117b173405d6b1f9449950b37cc1c8458d2d790aa816746533821",
         "sharing-view.php": "855155aefa4d24310d72c3ef7c11b4b759b7ff26f6b874df00057d5c777ddcc2",
-        "style.css": "9d1807b78f5d544d9bbf432f4cddb7f6b95fc3dc9ce949dde5d8eaec9c459662",
+        "style.css": "191c4652496c9fed9bec453201643515fff0c0168f96c188ba7120792a939fe5",
         "types-dialog.php": "ea3adeea8b57a98a48e1a61e1bc338803e55112b058a07e903a9ccb5dce94e88",
-        "view.php": "bfd5ea8ff59c88af85584016280929509e94cc683f89ca35729dbe97b63b2750",
+        "view.php": "1b8bd0e1b92950e8e7a455110899b8f74f5a362caf3f85c1dbb4affa43827eb5",
         "viewer.js": "10c600c988b7e2a1d5780c06f2a9cb29f2de6e4dac3d267a8e8b25da969c3c9f"
     }
 }
