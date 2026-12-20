@@ -1,7 +1,7 @@
 {
     "repository": "antoinemelo/webeLi-gsa",
     "format": 1,
-    "version": "0.6.7",
+    "version": "0.6.8",
     "files": {
         "Accounts.php": "590266f5737fbb2c9852aa3e691a615957eb528a708bdb45e4eaa4b47d00b91d",
         "Attachment.php": "558c8f282cff742989690853a991c13e85d67b22a4e83a35d5e4930faf84d52a",
@@ -27,7 +27,7 @@
         "Reports.php": "b4d1622dfce39b358b9cca0d8d30c7bac7072b47217189700b0eb04dc94eeef4",
         "Sharing.php": "b3e83cf3917ec9281390b359e5c14f922e624365a7da07ad0f2bbb79a8e62046",
         "Updates.php": "ddbabbf41bd822425acf0344c374e7a2d853df9af73a5a374e43ca12bdc85576",
-        "VERSION": "a44c09a63563688578d3d87354e992d7ce974922707d70d563fbf884ac571c5f",
+        "VERSION": "798a8d19f2adf20f8711b3c93b6b312369b11d7a7e7043fe533c13c268ac78be",
         "assets.php": "1a53c840e99333509f2729df6a32103d18a1436487b5da309fb8d6b14b05b875",
         "attachment-field.php": "ba2d02dd645d4ac4c7f69b765814f5cddb948c257979e8f099a460acb787bfdb",
         "attachment.js": "bfc6ce483a08670aba097c10626e3f2607b34fb72d9f918ee196882957ab0bd4",
@@ -79,7 +79,7 @@
         "settings.js": "f8a428f8589bcfe94c42e1ab23293ad40276d2c818f51f9bde4758748d4e9fb0",
         "settings.php": "ec8249a503957a3449f08892f68f0a9ef20f1f20dd8dec1076957875da3481d0",
         "share-view.php": "8026ee1bf9c117b173405d6b1f9449950b37cc1c8458d2d790aa816746533821",
-        "sharing-view.php": "22500e241fdbcddc16b0727820cd410e2a2e73629b44a25dfac4eb14451e5346",
+        "sharing-view.php": "b90eb23bfb4ef57ee66e28dd0aa746e9ecd6e8ddb611f2c8033c8c323e02dee8",
         "style.css": "67c05f0557b704fb5a8ff8c94840240720e3333e9d7267de5b31c8879ab2700c",
         "types-dialog.php": "ea3adeea8b57a98a48e1a61e1bc338803e55112b058a07e903a9ccb5dce94e88",
         "view.php": "1b8bd0e1b92950e8e7a455110899b8f74f5a362caf3f85c1dbb4affa43827eb5",

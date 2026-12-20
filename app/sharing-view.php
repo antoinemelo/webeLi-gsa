@@ -189,7 +189,7 @@ $sharingUrl = '?p=' . $projectId . '&amp;page=sharing';
                 </tbody>
             </table>
         </div>
-        <small>Un solde positif est à recevoir, un solde négatif à verser.</small>
+        <small>Solde positif, à recevoir; négatif, à verser.</small>
         <?php endif; ?>
     </section>
     <section class="group-expenses">
