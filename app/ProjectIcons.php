@@ -64,7 +64,7 @@ final class ProjectIcons
                 </div>
             </details>
         </div>
-        <script src="?icons-js" defer></script>
+        <script src="?asset=icons-js&amp;v=<?= APP_VERSION ?>" defer></script>
         <?php
     }
 }

@@ -194,6 +194,6 @@ if (!$flow && !$document && !$error && !empty($party['due']) && !$party['archive
         <?php endif; ?>
         <button type="submit"><?= $document ? 'Enregistrer la modification' : ($flow ? 'Enregistrer le mouvement' : ($income ? 'Enregistrer l’encaissement' : 'Enregistrer la dépense')) ?></button>
     </form>
-    <?php if (!$flow): ?><script src="?entry-js" defer></script><?php endif; ?>
+    <?php if (!$flow): ?><script src="?asset=entry-js&amp;v=<?= APP_VERSION ?>" defer></script><?php endif; ?>
     <?php endif; ?>
 </div>

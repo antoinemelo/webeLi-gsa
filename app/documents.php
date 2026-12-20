@@ -1,26 +1,27 @@
 <?php
 declare(strict_types=1);
 
+$submitted = $error || !empty($rateRefreshed);
 $statuses = ['pending' => 'En attente', 'accepted' => 'Accepté', 'refused' => 'Refusé'];
-$amountValue = $error ? input('amount') : ($document ? units($document['amount'], true) : '');
-$note = $error ? input('label') : ($document['label'] ?? '');
-$decision = $error ? input('status') : ($document['status'] ?? 'pending');
+$amountValue = $submitted ? input('amount') : ($document ? units($document['amount'], true) : '');
+$note = $submitted ? input('label') : ($document['label'] ?? '');
+$decision = $submitted ? input('status') : ($document['status'] ?? 'pending');
 $claim = $page === 'claim';
 $isQuote = $page === 'quote' || ($claim && $claimKind === 'quote');
-$quoteCode = $error && isset($_POST['currency']) ? input('currency') : ($document['currency'] ?? $currency);
+$quoteCode = $submitted && isset($_POST['currency']) ? input('currency') : ($document['currency'] ?? $currency);
 $quoteCodes = array_unique([...$project['currencies'], $document['currency'] ?? $currency]);
 $number = !$isQuote && $document ? ($projects->pieceNumbers($projectId)[($claim ? 'd' : 'f') . $documentId] ?? null) : null;
 $active = array_filter($claim ? $project['people'] : $project['providers'], static fn ($row) => !$row['archived']);
 $partyKey = $claim ? 'person' : 'provider';
-$chosen = $error ? (int) input($partyKey) : ($claim ? $personId : ($document['provider_id'] ?? $providerId));
-$category = $error ? (int) input('target') : ($document['budget_id'] ?? $itemId ?: $provider['budget_id'] ?? 0);
+$chosen = $submitted ? (int) input($partyKey) : ($claim ? $personId : ($document['provider_id'] ?? $providerId));
+$category = $submitted ? (int) input('target') : ($document['budget_id'] ?? $itemId ?: $provider['budget_id'] ?? 0);
 ?>
 <div class="entry documents">
 <?php if ($page === 'participant'): ?>
     <h1><?= ($participant ? 'Modifier le ' : 'Ajouter un ') . mb_strtolower($debtor) ?></h1>
     <form method="post" class="stack">
         <?php actionField('participant'); ?>
-        <label>Nom<input name="name" required maxlength="100" value="<?= h($error ? input('name') : ($participant['name'] ?? '')) ?>"></label>
+        <label>Nom<input name="name" required maxlength="100" value="<?= h($submitted ? input('name') : ($participant['name'] ?? '')) ?>"></label>
         <?php if (!$participant): ?>
             <label>Adresse courriel<input type="email" name="email" required value="<?= h(input('email')) ?>"></label>
             <small><?= $charge ?> initiale de <?= wholeUnits($fee) ?>. Le crayon permet de la corriger.</small>
@@ -54,7 +55,7 @@ $category = $error ? (int) input('target') : ($document['budget_id'] ?? $itemId 
             <a href="<?= $base ?>ops&amp;kind=invoice&amp;party=c<?= $providerId ?>"><small>Total facturé ›</small><strong><?= $provider['total'] === null ? '—' : wholeUnits($provider['total']) ?></strong></a>
         </div>
     <?php endif; ?>
-    <form method="post" class="stack document-form" <?= $claim ? '' : 'enctype="multipart/form-data"' ?>>
+    <form method="post" class="stack document-form" id="document-form" <?= $claim ? '' : 'enctype="multipart/form-data"' ?>>
         <?php actionField($page); ?>
         <input type="hidden" name="request" value="<?= bin2hex(random_bytes(16)) ?>">
         <?php if (($claim && $participant) || ($page === 'invoice' && $provider)): ?>
@@ -72,7 +73,7 @@ $category = $error ? (int) input('target') : ($document['budget_id'] ?? $itemId 
         <?php if ($claim): ?>
             <input type="hidden" name="kind" value="<?= h($claimKind) ?>">
             <?php if ($isQuote):
-                $incomeItem = $error ? (int) input('income_item') : ($document ? $document['income_budget_id'] : $incomePost);
+                $incomeItem = $submitted ? (int) input('income_item') : ($document ? $document['income_budget_id'] : $incomePost);
             ?>
                 <?php if ($incomeItems || $automaticIncome): ?>
                     <label>Poste de revenu
@@ -110,7 +111,7 @@ $category = $error ? (int) input('target') : ($document['budget_id'] ?? $itemId 
         <?php if ($page === 'quote'): ?>
             <label>Date de réception
                 <input type="date" name="date" required max="<?= $today ?>"
-                    value="<?= h($error && isset($_POST['date']) ? input('date') : ($document['received_on'] ?? $today)) ?>">
+                    value="<?= h($submitted && isset($_POST['date']) ? input('date') : ($document['received_on'] ?? $today)) ?>">
             </label>
         <?php endif; ?>
         <?php if ($isQuote && count($quoteCodes) === 1): ?>
@@ -122,7 +123,7 @@ $category = $error ? (int) input('target') : ($document['budget_id'] ?? $itemId 
         <?php endif; ?>
         <label>Libellé<input name="label" maxlength="200" placeholder="Facultatif" value="<?= h($note) ?>"></label>
         <?php if (!$isQuote): ?>
-            <label class="due-date">Échéance<input type="date" name="due" value="<?= h($error ? input('due') : ($document['due_on'] ?? '')) ?>"></label>
+            <label class="due-date">Échéance<input type="date" name="due" value="<?= h($submitted ? input('due') : ($document['due_on'] ?? '')) ?>"></label>
         <?php else: ?>
             <fieldset>
                 <legend>Décision</legend>

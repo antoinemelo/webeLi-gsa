@@ -7,7 +7,7 @@ $form = $project ?? [
     'debtors' => 'participants', 'creditors' => 'providers', 'locked' => false,
     'fiscal_start' => substr($today, 0, 4) . '-01-01', 'fiscal_end' => substr($today, 0, 4) . '-12-31',
 ];
-if ($error && in_array(input('action'), ['create-project','settings'], true)) {
+if (($error || !empty($rateRefreshed)) && in_array(input('action'), ['create-project','settings'], true)) {
     $form['name'] = input('name');
     $form['fiscal_start'] = input('fiscal_start');
     $form['fiscal_end'] = input('fiscal_end');
@@ -25,7 +25,7 @@ $currency = $form['base_currency'];
     <h1><?= $creating ? 'Nouveau projet' : 'Configuration du projet' ?></h1>
     <?php if (!$creating):
         $access = $accounts->accessList($_SESSION['user'], $projectId);
-        $roles = ['owner' => 'Propriétaire', 'admin' => 'Administration', 'entry' => 'Saisie', 'sharing' => 'Partage uniquement'];
+        $roles = ['owner' => 'Propriétaire'] + Accounts::ROLES;
     ?>
         <section class="access" aria-labelledby="access">
             <div class="balance-heading">
@@ -38,7 +38,20 @@ $currency = $form['base_currency'];
                         <div>
                             <?php if ($guest['name']): ?><strong><?= h($guest['name']) ?></strong> · <?php endif; ?>
                             <?= h($guest['email']) ?>
-                            <small><?= $roles[$guest['role']] ?><?= $self ? ' · Vous' : '' ?></small>
+                            <?php if ($self || $guest['role'] === 'owner'): ?>
+                                <small><?= $roles[$guest['role']] ?><?= $self ? ' · Vous' : '' ?></small>
+                            <?php else: ?>
+                                <form method="post" class="role-choice">
+                                    <?php actionField('change-role'); ?>
+                                    <input type="hidden" name="guest" value="<?= $guest['id'] ?>">
+                                    <select name="role" aria-label="Accès de <?= h($guest['email']) ?>">
+                                        <?php foreach (Accounts::ROLES as $value => $label): ?>
+                                            <option value="<?= $value ?>" <?= $guest['role'] === $value ? 'selected' : '' ?>><?= $label ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <button class="text">Appliquer</button>
+                                </form>
+                            <?php endif; ?>
                         </div>
                         <?php if (!$self && $guest['role'] !== 'owner'): ?>
                             <form method="post">
@@ -58,11 +71,11 @@ $currency = $form['base_currency'];
                 <?php actionField('invite'); ?>
                 <label>Adresse courriel<input type="email" name="email" maxlength="254" value="<?= h(input('email')) ?>" required autofocus></label>
                 <label>Rôle<select name="role">
-                    <option value="sharing" <?= input('role') === 'sharing' ? 'selected' : '' ?>>Partage uniquement</option>
-                    <option value="entry" <?= input('role') === 'entry' ? 'selected' : '' ?>>Saisie</option>
-                    <option value="admin" <?= input('role') === 'admin' ? 'selected' : '' ?>>Administration</option>
+                    <?php foreach (Accounts::ROLES as $value => $label): ?>
+                        <option value="<?= $value ?>" <?= input('role') === $value ? 'selected' : '' ?>><?= $label ?></option>
+                    <?php endforeach; ?>
                 </select></label>
-                <small>Le partage donne accès aux dépenses communes et au décompte final. La saisie permet de consulter le projet, d’ajouter des fiches et de saisir des paiements. L’administration permet aussi de corriger, de configurer et d’inviter.</small>
+                <small>Chaque invité participe au partage des frais, sans fiche de tiers. La visualisation permet aussi de consulter la gestion. La saisie ajoute la création de fiches et les paiements. L’administration permet de corriger, de configurer et d’inviter.</small>
                 <?php if (Accounts::localMailbox()): ?><small>Essai local · Aucun courriel ne sera envoyé.</small><?php endif; ?>
                 <div class="invite-actions">
                     <button type="submit">Envoyer l’invitation</button>
@@ -75,9 +88,9 @@ $currency = $form['base_currency'];
             <a href="<?= $base . h(PLAN_PAGE) ?>">Plan comptable ›</a>
         </div>
         <?php require __DIR__ . '/types-dialog.php'; ?>
-        <script src="?settings-js" defer></script>
+        <script src="?asset=settings-js&amp;v=<?= APP_VERSION ?>" defer></script>
     <?php endif; ?>
-    <form method="post" class="stack">
+    <form method="post" class="stack" id="settings-form">
         <?php actionField($creating ? 'create-project' : 'settings'); ?>
         <label>Nom du projet<input name="name" required maxlength="100" value="<?= h($form['name']) ?>"></label>
         <?php ProjectIcons::picker($form); ?>
@@ -88,7 +101,7 @@ $currency = $form['base_currency'];
                 <label>Fin de l’exercice<input type="date" name="fiscal_end" required value="<?= h($form['fiscal_end']) ?>"></label>
             </div>
         </fieldset>
-        <script src="?calendar-js" defer></script>
+        <script src="?asset=calendar-js&amp;v=<?= APP_VERSION ?>" defer></script>
         <?php if ($creating): ?>
             <label>Montant par personne
                 <input name="fee" inputmode="decimal" placeholder="Facultatif" value="<?= h(input('fee')) ?>">

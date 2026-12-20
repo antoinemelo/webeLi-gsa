@@ -90,7 +90,7 @@ trait ProjectTransfer
 
     private static function checkArchive(bool $valid): void
     {
-        if (!$valid) throw new DomainException('Fichier MSA incomplet ou incohérent. Aucun projet importé.');
+        if (!$valid) throw new DomainException('Fichier de projet incomplet ou incohérent. Aucun projet importé.');
     }
 
     private static function archiveAccount(string $key, array $ids): string
@@ -228,7 +228,7 @@ trait ProjectTransfer
         } catch (Throwable $e) {
             $this->db->rollBack();
             if ($e instanceof DomainException) throw $e;
-            throw new DomainException('Import impossible. Vérifiez le fichier MSA. Aucun projet ajouté.', previous: $e);
+            throw new DomainException('Import impossible. Vérifiez le fichier .msa. Aucun projet ajouté.', previous: $e);
         }
     }
 

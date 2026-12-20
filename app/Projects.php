@@ -284,7 +284,8 @@ final class Projects
             (EXISTS(SELECT 1 FROM movements WHERE project_id = p.id) OR EXISTS(SELECT 1 FROM manual_entries WHERE project_id = p.id)
               OR EXISTS(SELECT 1 FROM shared_expenses WHERE project_id = p.id)) AS locked FROM projects p
             JOIN project_users a ON a.project_id = p.id WHERE p.id = ? AND a.user_id = ?', [$id, $this->owner])->fetch();
-        if (!$project || ($management && $project['role'] === 'entry')) {
+        if (!$project || (!$allowArchived && $project['role'] === 'viewer')
+            || ($management && !in_array($project['role'], ['owner', 'admin'], true))) {
             throw new DomainException('Projet indisponible.');
         }
         if (!$allowArchived && $project['archived']) {
@@ -377,17 +378,30 @@ final class Projects
         }
     }
 
+    // Réutiliser les données déjà chargées pour cette page, après contrôle des droits actuels.
+    private function readableProject(int|array $project): array
+    {
+        if (is_int($project)) return $this->read($project);
+        $role = $this->query('SELECT role FROM project_users WHERE project_id = ? AND user_id = ?',
+            [$project['id'], $this->owner])->fetchColumn();
+        if (!$role || $role !== $project['role']) throw new DomainException('Projet indisponible.');
+        return $project;
+    }
+
     public function read(int $id, ?int $versionId = null): array
     {
         $project = $this->settings($id, true);
         // Totals always cover the whole project, independently of the movement search.
-        $people = $this->query('SELECT b.*, c.public_info,
-            (SELECT MIN(m.id) FROM movements m WHERE m.project_id = b.project_id AND m.participant_id = b.id
-                HAVING COUNT(*) = 1) AS single_receipt,
-            (SELECT MIN(d.id) FROM debtor_documents d WHERE d.project_id = b.project_id AND d.participant_id = b.id
-                AND d.kind <> \'quote\' HAVING COUNT(*) = 1) AS single_invoice
-            FROM debtor_balances b JOIN participants c ON c.id = b.id
-            WHERE b.project_id = ? ORDER BY b.name COLLATE NOCASE, b.id', [$id])->fetchAll();
+        // Group receipts once. The invoice pass below already computes the amount billed per person.
+        $people = $this->query('SELECT c.id, c.project_id, c.name, c.archived, c.public_info,
+                COALESCE(m.received, 0) AS received, COALESCE(m.applied, 0) AS applied, m.single_receipt
+            FROM participants c LEFT JOIN (
+                SELECT participant_id, SUM(base_amount) AS received,
+                    SUM(CASE WHEN unassigned = 0 THEN base_amount ELSE 0 END) AS applied,
+                    CASE WHEN COUNT(*) = 1 THEN MIN(id) END AS single_receipt
+                FROM movements WHERE project_id = ? AND participant_id IS NOT NULL GROUP BY participant_id
+            ) m ON m.participant_id = c.id
+            WHERE c.project_id = ? ORDER BY c.name COLLATE NOCASE, c.id', [$id, $id])->fetchAll();
         $people = $this->withInvoiceBalances($id, $people, true);
         $versions = $this->budgetVersions($id);
         $versionId ??= array_key_first($versions);

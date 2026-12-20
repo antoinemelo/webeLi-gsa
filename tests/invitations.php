@@ -56,7 +56,7 @@ $service->addBudgetItem($id, 'Bus', '500');
 $email = 'guest@example.invalid';
 $accounts->invite($owner, $id, $email, 'entry');
 $mail = file_get_contents("$dir/mail");
-check(str_contains($mail, 'Projet de test') && preg_match('/code MSA est ([0-9]{4})/', $mail, $match) === 1);
+check(str_contains($mail, 'Projet de test') && preg_match('/code GSA est ([0-9]{4})/', $mail, $match) === 1);
 $code = $match[1];
 $guest = $accounts->verifyCode($email, $code);
 check($accounts->profile($guest)['mode'] === 'code' && !$accounts->profile($guest)['has_password']);
@@ -112,9 +112,9 @@ $db = new PDO('sqlite:' . $dir . '/msa.sqlite');
 $db->exec('UPDATE access_codes SET sent = sent - 100');
 $accounts->requestCode('Luc', 'test');
 $mail = file_get_contents("$dir/mail");
-check(str_contains($mail, 'From: MSA <noreply@example.invalid>') && str_contains($mail, 'Subject: Code MSA'));
+check(str_contains($mail, 'From: GSA <noreply@example.invalid>') && str_contains($mail, 'Subject: Code GSA'));
 check(str_contains($mail, 'https://example.invalid/msa/?page=code') && str_contains($mail, 'Content-Transfer-Encoding: 8bit'));
-preg_match('/code MSA est ([0-9]{4})/', $mail, $match);
+preg_match('/code GSA est ([0-9]{4})/', $mail, $match);
 check($accounts->verifyCode($email, $match[1]) === $guest);
 rejects(fn () => $accounts->verifyCode('Luc', $match[1]));
 $accounts->saveProfile($guest, 1, 'luc', 'password', '', '');
@@ -134,7 +134,7 @@ check(count($service->read($id)['items']) === 1);
 $entry->saveBudgetItem($id, 1, 'Transport', '800');
 check($entry->read($id)['planned'] === 80000);
 check($service->read($id)['planned'] === 50000);
-preg_match('/code MSA est ([0-9]{4})/', file_get_contents("$dir/mail"), $match);
+preg_match('/code GSA est ([0-9]{4})/', file_get_contents("$dir/mail"), $match);
 for ($n = 0; $n < 5; $n++) {
     rejects(fn () => $accounts->verifyCode($email, $match[1] === '1111' ? '2222' : '1111'));
 }
@@ -199,5 +199,27 @@ check(!$entry->expenseGroup($id)['suggestions']);
 $after = $service->read($id);
 foreach (['cash','spent','planned','received','budget'] as $field) check($before[$field] === $after[$field]);
 check(count($service->entries($id)) === 1);
+// Changer les droits comptables ne crée ni fiche de tiers ni nouvelle personne à rembourser.
+rejects(fn () => $accounts->changeRole($guest, $id, $guest, 'admin'));
+rejects(fn () => $accounts->changeRole($owner, $id, $guest, 'owner'));
+$accounts->changeRole($owner, $id, $guest, 'viewer');
+check($entry->read($id)['role'] === 'viewer' && count($entry->entries($id)) === 1);
+rejects(fn () => $entry->record($id, 'spend', 1, '1', $today, 'CHF', 'Refus', $key()));
+rejects(fn () => $entry->saveParticipant($id, 0, 'Luc', $email));
+rejects(fn () => $entry->saveProvider($id, 0, 'Librairie', '', 1, ''));
+rejects(fn () => $entry->saveBudgetItem($id, 1, 'Transport', '600'));
+rejects(fn () => $accounts->changeRole($guest, $id, $owner, 'entry'));
+$entry->addSharedExpense($id, 'Train', '20', $today, [$mine, $admin], $key());
+foreach (['entry','admin','sharing'] as $role) {
+    $accounts->changeRole($owner, $id, $guest, $role);
+    $current = $entry->expenseGroup($id);
+    check($current['me'] === $mine && count($current['expenses']) === 2);
+    check($entry->catalogue()[$id]['role'] === $role);
+    check($current['manage'] === ($role === 'admin'));
+}
+rejects(fn () => $entry->read($id));
+check($service->read($id)['people'] === $after['people']);
+rejects(fn () => $entry->entries($after));
+rejects(fn () => $entry->journal($after, '', '', 0, '', 1, 10));
 check(!$db->query('PRAGMA foreign_key_check')->fetch());
 echo "OK — PHP mail() intercepté, code unique, mot de passe, rôles, partage privé, remboursements et révocation.\n";

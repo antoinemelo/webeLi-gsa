@@ -60,7 +60,7 @@ for (const picker of document.querySelectorAll('[data-icon-picker]')) {
     loading = true;
     previous.disabled = next.disabled = true;
     try {
-      const response = await fetch('?icon-catalog');
+      const response = await fetch('?asset=icon-catalog');
       if (!response.ok) throw new Error(String(response.status));
       const catalog = await response.json();
       for (const name of new Set([...suggestions.keys(), ...Object.keys(catalog)])) {

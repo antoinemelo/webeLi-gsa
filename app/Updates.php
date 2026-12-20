@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 final class Updates
 {
-    public const REPOSITORY = 'antoinemelo/webeLi-msa';
+    public const REPOSITORY = 'antoinemelo/webeLi-gsa';
     private const REQUIRED = ['VERSION', 'index.php', 'Accounts.php', 'Updates.php', 'view.php', 'style.css', 'brand.svg',
+        'assets.php', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'chevron.svg', 'print.js',
+        'navigation.php', 'navigation.js', 'viewer.js', 'pdfjs.js', 'pdf-worker.js', 'pdfjs-LICENSE.txt',
         'Projects.php', 'ProjectSchema.php', 'Rates.php', 'project.php', 'ProjectLedger.php', 'ProjectTransfer.php',
         'documents.php', 'balances.php', 'Budget.php', 'BudgetVersions.php', 'BudgetAmounts.php',
         'Chart.php', 'ProjectChart.php', 'plan-view.php', 'types-dialog.php', 'group-view.php', 'Book.php', 'book-view.php',
@@ -12,7 +14,7 @@ final class Updates
         'listing.php', 'catalogue.php', 'settings.php', 'Matching.php', 'Sharing.php', 'Invitations.php', 'Journal.php',
         'entry.php', 'entry.js', 'calendar.js', 'receipts.js', 'settings.js', 'budget-view.php', 'budget-dialogs.php', 'share-view.php', 'sharing-view.php', 'document-list.php',
         'print-document.php', 'payment-detail.php', 'Attachment.php', 'attachment-field.php', 'attachment.js', 'return.js', 'Reports.php', 'reports-view.php'];
-    private const NAME = '/\A(?:VERSION|Phosphor\.woff2|icons\.json|Phosphor-LICENSE\.txt|[a-zA-Z][a-zA-Z0-9_-]*\.(?:php|css|js|svg))\z/';
+    private const NAME = '/\A(?:VERSION|Phosphor\.woff2|(?:icons|manifest)\.json|(?:Phosphor|pdfjs)-LICENSE\.txt|icon-(?:180|192|512)\.png|[a-zA-Z][a-zA-Z0-9_-]*\.(?:php|css|js|svg))\z/';
 
     public function __construct(private readonly Closure $download)
     {
@@ -24,7 +26,7 @@ final class Updates
         $body = '';
         curl_setopt_array($request, [
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-            CURLOPT_USERAGENT => 'WebeLi-MSA',
+            CURLOPT_USERAGENT => 'WebeLi-GSA',
             CURLOPT_HTTPHEADER => ['Accept: application/vnd.github.sha'],
             CURLOPT_CONNECTTIMEOUT => 4,
             CURLOPT_TIMEOUT => 10,

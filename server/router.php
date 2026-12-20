@@ -8,7 +8,7 @@ if (!in_array($path, ['/', '/index.php', '/_health'], true)) {
 }
 if ($path === '/_health') {
     header('Content-Type: application/json');
-    echo '{"status":"ok","app":"msa"}';
+    echo '{"status":"ok","app":"gsa"}';
     exit;
 }
 $_SERVER['SCRIPT_NAME'] = '/index.php';

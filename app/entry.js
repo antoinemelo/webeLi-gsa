@@ -1,7 +1,7 @@
 'use strict';
 const billNames = new Intl.Collator('fr-CH', { sensitivity: 'base', numeric: true });
 const foldName = name => name.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const billAmount = value => value.replace(/\B(?=(\d{3})+(?!\d))/g, "'") + (value.includes('.') ? '' : '.-');
+const billAmount = value => value.replace(/\B(?=(\d{3})+(?!\d))/g, "'");
 
 function billFilter(query) {
     const text = query.trim();

@@ -47,40 +47,14 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
     if ($fromStatement) $backTitle = 'Extrait de compte';
     ?>
     <a class="back" href="<?= $base . $back ?>">‹ <?= $backTitle ?></a>
-<?php else: ?>
-<div class="project-head">
-    <div>
-        <h1><?= h($project['name']) ?></h1>
-        <p class="caption"><?= h(countLabel($project['active_count'], $debtor)) ?> · <?= h(countLabel(count(array_filter($project['providers'], static fn ($provider) => !$provider['archived'])), $creditor)) ?></p>
-    </div>
-    <div class="project-tools">
-    <?php if ($readOnly): ?>
-        <a class="badge" href="?page=projects&amp;archived=1">Archivé</a>
-    <?php elseif ($canManage): ?>
-    <a class="settings-link" href="<?= $base ?>settings" aria-label="Configuration du projet" title="Configuration du projet">
-        <?php appIcon('gear-six'); ?><span>Configuration</span>
-    </a>
-    <?php endif; ?>
-    </div>
-</div>
-<nav class="project-nav" aria-label="Projet">
-    <?php foreach ([
-        'overview' => ['Aperçu', null], 'debitors' => [$debtor . 's', 'users-three'],
-        'creditors' => [$creditor . 's', 'storefront'], 'ops' => ['Opérations', 'arrows-left-right'],
-        'documents' => ['Documents', 'files'], 'sharing' => ['Partage', 'hand-coins'],
-    ] as $key => [$title, $icon]): ?>
-        <a class="nav-<?= $key ?>" href="<?= $base . $key ?>" aria-label="<?= $title ?>" <?= $key === $tab ? 'aria-current="page"' : '' ?>>
-            <?php if ($icon): ?>
-                <?php appIcon($icon); ?>
-            <?php else: ?>
-                <i class="project-glyph" aria-hidden="true">&#<?= ProjectIcons::glyph($project) ?>;</i>
-            <?php endif; ?>
-            <span><?= $title ?></span>
-        </a>
-    <?php endforeach; ?>
-</nav>
 <?php endif; ?>
 <?php if ($error && !$inviteError && !$typeError && !$layoutError && !$budgetError && !$forecastOverlap): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
+<?php if (isset($missingDay) && in_array($page, ['quote','settings'], true)): ?>
+    <button class="refresh-rate" form="<?= $page === 'quote' ? 'document' : 'settings' ?>-form"
+        type="submit" name="refresh_rate" value="<?= h($missingDay) ?>">
+        <?php appIcon('arrows-clockwise'); ?> Mettre à jour le cours OFDF
+    </button>
+<?php endif; ?>
 <?php if ($notice): ?>
     <p role="status"><?= h($notice) ?>
         <?php if ($canManage && ($savedPrint[0] ?? null) === $projectId): ?>
@@ -147,7 +121,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
                     <?php if ($secondary && $secondary !== $primary): ?><span class="movement-extra"><?= h($secondary) ?></span><?php endif; ?>
                 </span>
                 <?php if ($entry['paid_on']): ?><time datetime="<?= h($entry['paid_on']) ?>"><?= dayLabel($entry['paid_on']) ?></time><?php endif; ?>
-                <strong class="<?= $entry['incoming'] ? 'income' : '' ?>"><?= $entry['incoming'] ? '+' : '−' ?><?= wholeUnits($entry['base_amount']) ?></strong>
+                <strong class="<?= $entry['incoming'] ? 'income' : '' ?>"><?= $entry['incoming'] ? '+' : '−' ?><?= tableAmount($entry['base_amount'], true) ?></strong>
             </summary>
             <div class="movement-info">
                 <small>Pièce n° <?= $entry['piece_number'] ?></small>
@@ -157,7 +131,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
                 <?php if ($primary !== $note): ?><span><?= h($note) ?></span><?php endif; ?>
                 <small><?= h(($entry['category'] ? $entry['category'] . ' · ' : '') . $entry['author']) ?></small>
                 <?php if ($entry['currency'] !== $currency): ?>
-                    <small><?= units($entry['amount']) ?> <?= h($entry['currency']) ?> · Taux OFDF <?= Rates::display($entry['rate_numerator'], $entry['rate_denominator']) ?>
+                    <small><?= tableAmount($entry['amount']) ?> <?= h($entry['currency']) ?> · Taux OFDF <?= Rates::display($entry['rate_numerator'], $entry['rate_denominator']) ?>
                         du <?= dayLabel($entry['published_on']) ?></small>
                 <?php endif; ?>
             </div>
@@ -167,6 +141,8 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
     </section>
 <?php elseif (in_array($page, ['debitors', 'creditors'], true)): ?>
     <?php require __DIR__ . '/balances.php'; ?>
+<?php elseif ($register): ?>
+    <?php require __DIR__ . '/document-list.php'; ?>
 <?php elseif ($page === 'documents'): ?>
     <?php require __DIR__ . '/reports-view.php'; ?>
 <?php elseif ($page === 'ops'): ?>
@@ -215,8 +191,8 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
     </div>
 <?php elseif ($page === 'settings' && $reportKey === 'plan'): ?>
     <article class="report" aria-labelledby="report-title"><?php require __DIR__ . '/plan-view.php'; ?></article>
-    <script src="?settings-js" defer></script>
-    <script src="?print-js" defer></script>
+    <script src="?asset=settings-js&amp;v=<?= APP_VERSION ?>" defer></script>
+    <script src="?asset=print-js&amp;v=<?= APP_VERSION ?>" defer></script>
 <?php elseif ($page === 'settings'): ?>
     <?php require __DIR__ . '/settings.php'; ?>
 <?php elseif ($page === 'budget-item'): ?>
@@ -303,7 +279,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
                 <?php endif; ?>
             </div>
         <?php endif; ?>
-        <script src="?settings-js" defer></script>
+        <script src="?asset=settings-js&amp;v=<?= APP_VERSION ?>" defer></script>
     </div>
 <?php else: ?>
     <?php require __DIR__ . '/entry.php'; ?>

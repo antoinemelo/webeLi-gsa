@@ -11,6 +11,14 @@ function h(string $value): string
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function rememberLogin(): void
+{
+    $checked = $_POST ? input('remember') === '1' : !empty($_SESSION['remember_code']);
+    ?>
+    <label class="deposit remember"><input type="checkbox" name="remember" value="1" <?= $checked ? 'checked' : '' ?>>Rester connecté pendant 7 jours</label>
+    <?php
+}
+
 function countLabel(int $count, string $singular): string
 {
     return $count . ' ' . mb_strtolower($singular) . ($count > 1 ? 's' : '');
@@ -37,42 +45,23 @@ $title = $group['name'] ?? $project['name'] ?? (!$email ? ($setup ? 'Créer mon 
 <html lang="fr">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="theme-color" content="#076956">
-    <title><?= h($title) ?> · MSA</title>
-    <link rel="icon" type="image/svg+xml" href="?favicon&amp;v=2">
-    <link rel="stylesheet" href="?style&amp;v=<?= h($version) ?>">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#007f89">
+    <meta name="apple-mobile-web-app-title" content="GSA">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title><?= h($title) ?> · GSA</title>
+    <link rel="manifest" href="?asset=manifest">
+    <link rel="icon" type="image/svg+xml" href="?asset=favicon&amp;v=<?= APP_VERSION ?>">
+    <link rel="apple-touch-icon" sizes="180x180" href="?asset=icon-180&amp;v=1">
+    <link rel="stylesheet" href="?asset=style&amp;v=<?= APP_VERSION ?>">
 </head>
-<body>
-<header>
-    <?php if ($email): ?>
-    <a class="brand" href="?page=projects" aria-label="MSA · Mes projets" title="Mes projets">
-    <?php else: ?>
-    <div class="brand" aria-label="MSA, Making Simple Accounting">
-    <?php endif; ?>
-        <?php readfile(__DIR__ . '/brand.svg'); ?>
-        msa
-    <?= $email ? '</a>' : '</div>' ?>
-    <?php if ($email): ?>
-        <div class="tools">
-        <?php if ($siteAdmin && ($project || isset($group)) && $page !== 'updates'): ?>
-            <a class="text" href="?page=projects" aria-label="Mes projets" title="Mes projets"><?php appIcon('squares-four'); ?><span>Mes projets</span></a>
-        <?php endif; ?>
-        <?php if ($siteAdmin && $page !== 'updates'): ?>
-            <a class="text" href="?page=updates<?= $project ? '&amp;p=' . $projectId : '' ?>" aria-label="Mises à jour" title="Mises à jour"><?php appIcon('arrows-clockwise'); ?><span>Mises à jour</span></a>
-        <?php elseif ($siteAdmin && $projectId && isset($catalogue[$projectId])): ?>
-            <a class="text" href="?p=<?= $projectId ?>"><?php appIcon('house'); ?>Mon projet</a>
-        <?php else: ?>
-            <a class="text" href="?page=projects"><?php appIcon('squares-four'); ?>Mes projets</a>
-        <?php endif; ?>
-        <a class="profile-link" href="?page=profile<?= $projectId && isset($catalogue[$projectId]) ? '&amp;p=' . $projectId : '' ?>" aria-label="Mon profil" title="Mon profil">
-            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <circle cx="12" cy="7.5" r="4"/><path d="M4 21v-1a7 6 0 0 1 7-6h2a7 6 0 0 1 7 6v1"/>
-            </svg>
-        </a>
-        </div>
-    <?php endif; ?>
-</header>
+<?php
+$currentProject = ($project || isset($group)) ? $catalogue[$projectId] : null;
+$limitedAccess = ($currentProject['role'] ?? '') === 'sharing';
+$withNav = $currentProject && !$limitedAccess;
+?>
+<body<?= $withNav ? ' class="with-nav"' : '' ?>>
+<?php require __DIR__ . '/navigation.php'; ?>
 <?php if ($email && in_array($page, ['projects', 'new-project'], true)): ?>
     <main class="workspace catalogue">
         <?php require __DIR__ . '/catalogue.php'; ?>
@@ -134,11 +123,11 @@ $title = $group['name'] ?? $project['name'] ?? (!$email ? ($setup ? 'Créer mon 
     </main>
 <?php elseif ($project): ?>
     <main class="workspace">
-        <?php require __DIR__ . '/project.php'; ?>
+        <?php require __DIR__ . ($page === 'documents' && !isset($_GET['report']) ? '/reports-view.php' : '/project.php'); ?>
     </main>
 <?php else: ?>
 <main class="<?= $email ? 'admin' : 'login' ?>">
-    <p class="caption"><?= $email ? 'Administration du site' : 'Making Simple Accounting' ?></p>
+    <p class="caption"><?= $email ? 'Administration du site' : 'GÉRER SES ACTIVITÉS' ?></p>
     <h1><?= h($title) ?></h1>
     <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
     <?php if ($codeLogin): ?>
@@ -152,6 +141,7 @@ $title = $group['name'] ?? $project['name'] ?? (!$email ? ($setup ? 'Créer mon 
             <label>Code à 4 chiffres
                 <input name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required>
             </label>
+            <?php rememberLogin(); ?>
             <button type="submit">Valider le code</button>
             <button class="text" type="submit" name="request_code" value="1" formnovalidate><?= Accounts::localMailbox() ? 'Demander un code local' : 'Envoyer le code par courriel' ?></button>
         </form>
@@ -174,6 +164,7 @@ $title = $group['name'] ?? $project['name'] ?? (!$email ? ($setup ? 'Créer mon 
                 <input type="password" name="password" autocomplete="<?= $setup ? 'new-password' : 'current-password' ?>"
                        <?= $setup ? 'minlength="' . $minPasswordLength . '"' : '' ?> maxlength="72" required>
             </label>
+            <?php rememberLogin(); ?>
             <button type="submit"><?= $setup ? 'Créer mon compte administrateur' : 'Se connecter' ?></button>
         </form>
         <?php if (!$setup): ?><a class="back" href="?page=code"><?= Accounts::localMailbox() ? 'Connexion par code local' : 'Code par courriel' ?></a><?php endif; ?>
@@ -203,7 +194,7 @@ $title = $group['name'] ?? $project['name'] ?? (!$email ? ($setup ? 'Créer mon 
 </main>
 <?php endif; ?>
 <?php if ($project && in_array($page, ['provider','invoice','quote','claim','settlement','receive','spend','budget-flow','budget-item'], true)): ?>
-    <script src="?calendar-js" defer></script>
+    <script src="?asset=calendar-js&amp;v=<?= APP_VERSION ?>" defer></script>
 <?php endif; ?>
 </body>
 </html>

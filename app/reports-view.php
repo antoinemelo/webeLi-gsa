@@ -5,6 +5,8 @@ $report = is_string($_GET['report'] ?? null) ? $_GET['report'] : '';
 $url = $base . 'documents';
 if (!isset(Reports::TITLES[$report])) {
     $icons = [
+        'quotes' => 'M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h5',
+        'invoices' => 'M5 3h14v18l-3-2-4 2-4-2-3 2V3z M8 8h8 M8 12h3 M15 12h1',
         'budget' => 'M4 4h16v16H4z M4 10h16 M4 15h16 M10 10v10',
         'balance' => 'M12 3v17 M6 20h12 M4 6h16 M6 6l-4 8h8L6 6 M18 6l-4 8h8l-4-8',
         'result' => 'M3 4v16h18 M7 15l4-5 3 2 6-7 M15 5h5v5',
@@ -17,7 +19,7 @@ if (!isset(Reports::TITLES[$report])) {
     ?>
     <h2 id="report-heading">Documents</h2>
     <ul class="report-list" aria-labelledby="report-heading">
-        <?php foreach (Reports::TITLES as $key => $label): ?>
+        <?php foreach (['quotes' => 'Devis', 'invoices' => 'Factures'] + Reports::TITLES as $key => $label): ?>
             <li><a href="<?= $url ?>&amp;report=<?= $key ?>">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="<?= $icons[$key] ?>"/>
@@ -70,18 +72,18 @@ function groupedSection(string $title, array $blocks, bool $grouped): void
         ?>
             <?php if (!$grouped): ?>
                 <dl><?php foreach ($block['rows'] as $row): ?>
-                    <div><dt><?= h($row['name']) ?></dt><dd><?= units($row['value']) ?></dd></div>
+                    <div><dt><?= h($row['name']) ?></dt><dd><?= tableAmount($row['value']) ?></dd></div>
                 <?php endforeach; ?></dl>
                 <?php continue; ?>
             <?php endif; ?>
             <details class="subtotal">
-                <summary><span><?= h($block['title']) ?></span><strong><?= units($subtotal) ?></strong></summary>
+                <summary><span><?= h($block['title']) ?></span><strong><?= tableAmount($subtotal) ?></strong></summary>
                 <dl><?php foreach ($block['rows'] as $row): ?>
-                    <div><dt><?= h($row['name']) ?></dt><dd><?= units($row['value']) ?></dd></div>
+                    <div><dt><?= h($row['name']) ?></dt><dd><?= tableAmount($row['value']) ?></dd></div>
                 <?php endforeach; ?></dl>
             </details>
         <?php endforeach; ?>
-        <dl><div class="report-total"><dt>Total · <?= h($title) ?></dt><dd><?= units($total) ?></dd></div></dl>
+        <dl><div class="report-total"><dt>Total · <?= h($title) ?></dt><dd><?= tableAmount($total) ?></dd></div></dl>
     </section>
     <?php
 }
@@ -103,7 +105,7 @@ $account = is_string($_GET['account'] ?? null) ? $_GET['account'] : 'cash';
         <?php if (!$datedReport): ?><small>Depuis le début du projet · <?= dayLabel($today) ?></small><?php endif; ?>
     <?php endif; ?>
     <?php if ($datedReport): ?>
-        <script src="?calendar-js" defer></script>
+        <script src="?asset=calendar-js&amp;v=<?= APP_VERSION ?>" defer></script>
         <?php if ($periodError): ?><p role="alert"><?= h($periodError) ?> Les dates de l’exercice sont affichées.</p><?php endif; ?>
         <?php if ($report !== 'journal'):
             periodFields($projectId, $report, $asOf ? null : $start, $end);
@@ -123,7 +125,7 @@ $account = is_string($_GET['account'] ?? null) ? $_GET['account'] : 'cash';
         groupedSection($layout['first'], $grouped['first'], (bool) $layout['groups']);
         groupedSection($layout['second'], $grouped['second'], (bool) $layout['groups']);
         if ($report === 'result'): ?>
-            <dl><div class="report-total"><dt>Résultat de la période</dt><dd><?= units($grouped['result']) ?></dd></div></dl>
+            <dl><div class="report-total"><dt>Résultat de la période</dt><dd><?= tableAmount($grouped['result']) ?></dd></div></dl>
         <?php endif; ?>
     <?php elseif ($report === 'trial'):
         $blocks = $all = [];
@@ -145,19 +147,19 @@ $account = is_string($_GET['account'] ?? null) ? $_GET['account'] : 'cash';
                         <tr class="trial-group"><th scope="rowgroup" colspan="5"><?= h($block['title']) ?></th></tr>
                         <?php foreach ($accountsInGroup as $line): ?>
                             <tr><th scope="row"><?= h($line['name']) ?></th>
-                                <td><?= units($line['opening']) ?></td><td><?= units($line['debit']) ?></td><td><?= units($line['credit']) ?></td><td><?= units($line['balance']) ?></td></tr>
+                                <td><?= tableAmount($line['opening']) ?></td><td><?= tableAmount($line['debit']) ?></td><td><?= tableAmount($line['credit']) ?></td><td><?= tableAmount($line['balance']) ?></td></tr>
                         <?php endforeach; ?>
                         <?php if ($layout['groups']): ?>
                             <tr class="block-total"><th>Sous-total</th>
                             <?php foreach (['opening','debit','credit','balance'] as $key): ?>
-                                <td><?= units(array_sum(array_column($accountsInGroup, $key))) ?></td>
+                                <td><?= tableAmount(array_sum(array_column($accountsInGroup, $key))) ?></td>
                             <?php endforeach; ?>
                             </tr>
                         <?php endif; ?>
                     </tbody>
                 <?php endforeach; ?>
-                <tfoot><tr><th scope="row">Total</th><td><?= units(array_sum(array_column($all, 'opening'))) ?></td><td><?= units($trial['debit']) ?></td><td><?= units($trial['credit']) ?></td>
-                    <td><?= units(array_sum(array_column($all, 'balance'))) ?></td></tr></tfoot>
+                <tfoot><tr><th scope="row">Total</th><td><?= tableAmount(array_sum(array_column($all, 'opening'))) ?></td><td><?= tableAmount($trial['debit']) ?></td><td><?= tableAmount($trial['credit']) ?></td>
+                    <td><?= tableAmount(array_sum(array_column($all, 'balance'))) ?></td></tr></tfoot>
             </table>
         </div>
         <?php if (!$trial['sections']): ?><p class="muted">Aucun solde ni mouvement pour cette période.</p><?php endif; ?>
@@ -205,14 +207,14 @@ $account = is_string($_GET['account'] ?? null) ? $_GET['account'] : 'cash';
                         $detail = $piece ? documentUrl($projectId, $piece, (int) substr($account, 1), $id)
                             . '&from=statement&account=' . $account . '&print=1' : null; ?>
                         <tr><th scope="row"><?php if ($detail): ?><a href="<?= h($detail) ?>"><?= h($label) ?></a><?php else: ?><?= h($label) ?><?php endif; ?><small><?= $date ? dayLabel($date) : 'Sans date' ?></small></th>
-                            <td><?= $amount > 0 ? '+' : '' ?><?= units($amount) ?></td><td><?= units($running) ?></td></tr>
+                            <td><?= $amount > 0 ? '+' : '' ?><?= tableAmount($amount) ?></td><td><?= tableAmount($running) ?></td></tr>
                     <?php endforeach; ?>
                     </tbody>
-                    <tfoot><tr><th colspan="2">Solde net</th><td><?= units($running) ?></td></tr></tfoot>
+                    <tfoot><tr><th colspan="2">Solde net</th><td><?= tableAmount($running) ?></td></tr></tfoot>
                 </table>
             </div>
             <?php if ($statement['unassigned']): ?>
-                <small>Le solde net inclut <?= units($statement['unassigned']) ?> de paiements non affectés. Les pièces correspondantes restent ouvertes.</small>
+                <small>Le solde net inclut <?= tableAmount($statement['unassigned']) ?> de paiements non affectés. Les pièces correspondantes restent ouvertes.</small>
             <?php endif; ?>
         <?php endif; ?>
     <?php else:
@@ -234,11 +236,11 @@ $account = is_string($_GET['account'] ?? null) ? $_GET['account'] : 'cash';
                     $open += $pending; ?>
                     <tr><th scope="row"><?= h($row['name']) ?>
                         <?php if ($row['public_info'] !== ''): ?><small class="contact-info"><?= h($row['public_info']) ?></small><?php endif; ?>
-                        </th><td><?= units($amount) ?></td>
-                        <td><?= units($row['applied']) ?></td><td><?= units($pending) ?></td></tr>
+                        </th><td><?= tableAmount($amount) ?></td>
+                        <td><?= tableAmount($row['applied']) ?></td><td><?= tableAmount($pending) ?></td></tr>
                 <?php endforeach; ?>
                 </tbody>
-                <tfoot><tr><th>Total</th><td><?= units($total) ?></td><td><?= units($matched) ?></td><td><?= units($open) ?></td></tr></tfoot>
+                <tfoot><tr><th>Total</th><td><?= tableAmount($total) ?></td><td><?= tableAmount($matched) ?></td><td><?= tableAmount($open) ?></td></tr></tfoot>
             </table>
         </div>
         <small>Seuls les paiements affectés réduisent le montant ouvert.</small>
@@ -246,6 +248,6 @@ $account = is_string($_GET['account'] ?? null) ? $_GET['account'] : 'cash';
 </article>
 <?php if ($canManage && $composable): ?>
     <?php require __DIR__ . '/group-view.php'; ?>
-    <script src="?settings-js" defer></script>
+    <script src="?asset=settings-js&amp;v=<?= APP_VERSION ?>" defer></script>
 <?php endif; ?>
-<script src="?print-js" defer></script>
+<script src="?asset=print-js&amp;v=<?= APP_VERSION ?>" defer></script>

@@ -17,14 +17,22 @@ PID_FILE="$MSA_STORAGE_DIR/server-$PORT.pid"
 LOG_FILE="$MSA_STORAGE_DIR/server-$PORT.log"
 
 msa_running() {
+    server_moved=0
     [[ -f "$PID_FILE" ]] || return 1
     PID="$(cat "$PID_FILE")"
     [[ "$PID" =~ ^[1-9][0-9]*$ ]] || return 1
     local args
     args="$(ps -p "$PID" -o args= 2>/dev/null)" || return 1
-    [[ "$args" == *"-S $HOST:$PORT -t $ROOT/public $SERVER_DIR/router.php" ]]
+    [[ "$args" == *"-S $HOST:$PORT -t $ROOT/public $SERVER_DIR/router.php" ]] && return 0
+    # Après un déplacement, le même serveur écrit encore dans le journal local.
+    local previous="${args#*"-S $HOST:$PORT -t "}"
+    previous="${previous%%/public /*}"
+    [[ "$previous" == /* && "$args" == *"-S $HOST:$PORT -t $previous/public $previous/server/router.php" \
+        && ! -e "$previous/server/router.php" && /proc/$PID/fd/1 -ef "$LOG_FILE" ]] || return 1
+    server_moved=1
 }
 
 msa_ready() {
-    [[ "$(curl --silent --fail --max-time 2 --noproxy '*' "$URL/_health")" == '{"status":"ok","app":"msa"}' ]]
+    [[ "${server_moved:-0}" == 0 ]] || return 1
+    [[ "$(curl --silent --fail --max-time 2 --noproxy '*' "$URL/_health")" == '{"status":"ok","app":"gsa"}' ]]
 }

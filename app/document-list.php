@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-$docUrl = $base . 'ops';
+$docUrl = $base . ($register ? 'documents&amp;report=' . $reportKey . '&amp;side=' . $side : 'ops');
+if ($register) $editing = false;
 $filterUrl = $docUrl . '&amp;resume=1' . ($editing ? '&amp;edit=1' : '');
 $whoId = (int) substr($partyFilter, 1);
 $debtorFilter = str_starts_with($partyFilter, 'd');
@@ -24,12 +25,21 @@ foreach (Budget::FLOWS as $kindName) {
     }
 }
 ?>
+<?php if ($register): ?>
+    <div class="report-tools"><a href="<?= $base ?>documents">‹ Documents</a></div>
+    <div class="register-header">
+        <h2 id="operations-title"><?= $kind === 'quote' ? 'Devis' : 'Factures' ?></h2>
+        <div class="list-tabs" role="group" aria-label="Sens du document">
+            <?php foreach (['' => 'Tous', 'd' => 'Émis', 'c' => 'Reçus'] as $key => $label): ?>
+                <a href="<?= $base ?>documents&amp;report=<?= $reportKey ?>&amp;side=<?= $key ?>"
+                    <?= $side === $key ? 'aria-current="page"' : '' ?>><?= $kind === 'quote' ? $label : ['' => 'Toutes', 'd' => 'Émises', 'c' => 'Reçues'][$key] ?></a>
+            <?php endforeach; ?>
+        </div>
+    </div>
+<?php else: ?>
 <div class="balance-heading">
     <h2 id="operations-title">Opérations</h2>
-    <?php if ($canManage): ?>
-        <a class="pencil" href="<?= $docUrl ?>&amp;resume=1<?= $editing ? '' : '&amp;edit=1' ?>"
-            aria-label="Modifier les opérations" <?= $editing ? 'aria-current="true"' : '' ?>><?php pencil(); ?></a>
-        <?php if (!$editing): ?>
+    <?php if ($canManage && !$editing): ?>
             <details class="new-doc">
                 <summary>+ Nouveau</summary>
                 <div>
@@ -53,12 +63,14 @@ foreach (Budget::FLOWS as $kindName) {
                     </section>
                 </div>
             </details>
-        <?php endif; ?>
     <?php endif; ?>
 </div>
-<script src="?return-js" defer></script>
-<?php searchControls($filterUrl, 'opération', $search, $size, (bool) $listing['rows'],
-    static function () use ($kind, $types, $partyFilter, $debtor, $creditor, $project, $postFilter, $sharing) { ?>
+<?php endif; ?>
+<script src="?asset=return-js&amp;v=<?= APP_VERSION ?>" defer></script>
+<?php
+$entity = $register ? ($kind === 'invoice' ? 'facture' : 'devis') : 'opération';
+searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
+    $register ? null : static function () use ($kind, $types, $partyFilter, $debtor, $creditor, $project, $postFilter, $sharing) { ?>
     <div class="doc-filters">
         <select name="kind" aria-label="Type de document">
             <?php foreach ($types as $code => $title): ?>
@@ -85,10 +97,10 @@ foreach (Budget::FLOWS as $kindName) {
             <?php endforeach; ?>
         </select>
     </div>
-<?php }, static function () use ($listing) { ?>
-    <small class="op-count"><?= countLabel($listing['count'], 'opération') ?></small>
+<?php }, static function () use ($listing, $entity) { ?>
+    <small class="op-count"><?= $entity === 'devis' ? $listing['count'] . ' devis' : countLabel($listing['count'], $entity) ?></small>
 <?php }); ?>
-<?php if ($editing || $kind || $partyFilter || $postFilter || $search): ?>
+<?php if (!$register && ($editing || $kind || $partyFilter || $postFilter || $search)): ?>
 <div class="doc-options">
     <?php if ($editing): ?><small>Sélectionnez une ligne à corriger.</small><?php endif; ?>
     <?php if ($kind || $partyFilter || $postFilter || $search): ?>
@@ -118,8 +130,9 @@ foreach (Budget::FLOWS as $kindName) {
         </thead>
     <?php foreach ($listing['rows'] as $index => $row):
         $editable = $canManage && $row['edit'];
-        $direct = $editable && $editing;
+        $direct = $register || ($editable && $editing);
         $editUrl = $base . h($row['edit']) . ($editing || $row['type'] === 'manual' ? '&amp;edit=1' : '') . '&amp;from=ops';
+        if ($register) $editUrl = $base . h($row['source']) . '&amp;print=1&amp;from=register&amp;side=' . $side;
         $label = $row['label'] !== $row['name'] ? $row['label'] : '';
         $invoice = $row['invoiceStatus'];
         $invoiceLabel = match ($invoice) {
@@ -137,7 +150,7 @@ foreach (Budget::FLOWS as $kindName) {
             <tr class="doc-line">
                 <th scope="row">
                     <?php if ($direct): ?>
-                        <a class="op-trigger" href="<?= $editUrl ?>" title="<?= h($tooltip) ?>"><?php pencil(); ?><span class="op-name"><?= h($row['name']) ?></span></a>
+                        <a class="op-trigger" href="<?= $editUrl ?>" title="<?= h($tooltip) ?>"><?php if (!$register) pencil(); ?><span class="op-name"><?= h($row['name']) ?></span></a>
                     <?php else: ?>
                         <details><summary class="op-trigger" aria-controls="op-info-<?= $index ?>" title="<?= h($tooltip) ?>"><span class="op-name"><?= h($row['name']) ?></span></summary></details>
                     <?php endif; ?>
@@ -160,11 +173,14 @@ foreach (Budget::FLOWS as $kindName) {
                                 </svg>
                             <?php endif; ?>
                             <?php if ($row['attached']): ?>
+                                <a class="view-file" href="<?= $base . h($row['source']) ?>&amp;attachment=1"
+                                    aria-label="Ouvrir le justificatif · <?= h($row['name']) ?>" aria-haspopup="dialog">
                                 <svg class="op-file" role="img" aria-label="Justificatif joint" viewBox="0 0 20 20"
                                     fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                                     <title>Justificatif joint</title>
                                     <path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h5"/>
                                 </svg>
+                                </a>
                             <?php endif; ?>
                         </span>
                     <?php endif; ?>
@@ -177,7 +193,7 @@ foreach (Budget::FLOWS as $kindName) {
                     <?php if ($row['amount'] === null): ?>
                         <span title="Cours OFDF indisponible">—</span>
                     <?php else: ?>
-                        <strong><?= wholeUnits($row['amount']) ?></strong>
+                        <strong><?= tableAmount($row['amount'], true) ?></strong>
                     <?php endif; ?>
                 </td>
             </tr>
@@ -187,10 +203,16 @@ foreach (Budget::FLOWS as $kindName) {
                         <div class="op-full-name" hidden><?= h($row['name']) ?></div>
                         <?php if ($description !== ''): ?><div><?= h($description) ?></div><?php endif; ?>
                         <?php if ($row['amount'] !== null && $row['amount'] % 100): ?>
-                            <small>Montant exact · <?= units($row['amount']) ?></small>
+                            <small>Montant exact · <?= tableAmount($row['amount']) ?></small>
                         <?php endif; ?>
                         <?php if ($more !== ''): ?><small><?= h($more) ?></small><?php endif; ?>
                         <?php if ($row['info'] !== ''): ?><small class="contact-info"><?= h($row['info']) ?></small><?php endif; ?>
+                        <?php if ($canManage && $row['amount'] === null && $row['date']): ?>
+                            <form method="post" action="<?= $filterUrl ?>">
+                                <?php actionField('refresh-rate'); ?>
+                                <button class="text" name="refresh_rate" value="<?= h($row['date']) ?>">Mettre à jour le cours OFDF</button>
+                            </form>
+                        <?php endif; ?>
                         <?php if ($editable): ?>
                             <a class="doc-edit" href="<?= $editUrl ?>"><?php pencil(); ?> Modifier</a>
                             <?php if (in_array($row['type'], ['invoice', 'quote'], true)): ?>
@@ -206,3 +228,19 @@ foreach (Budget::FLOWS as $kindName) {
 </div>
 <?php endif; ?>
 <?php pageControls($filterUrl, $search, $size, $listing['page'], $listing['more']); ?>
+<?php if (array_filter(array_column($listing['rows'], 'attached'))): ?>
+<dialog class="file-viewer" aria-labelledby="file-title">
+    <div class="viewer-toolbar">
+        <strong id="file-title">Justificatif</strong>
+        <a download aria-label="Télécharger" title="Télécharger"><?php appIcon('download-simple'); ?></a>
+        <button type="button" data-close aria-label="Fermer le justificatif" autofocus><?php appIcon('x'); ?></button>
+    </div>
+    <div class="viewer-page"></div>
+    <div class="viewer-toolbar" data-pages hidden>
+        <button type="button" data-prev aria-label="Page précédente"><?php appIcon('caret-left'); ?></button>
+        <output aria-live="polite"></output>
+        <button type="button" data-next aria-label="Page suivante"><?php appIcon('caret-right'); ?></button>
+    </div>
+</dialog>
+<script src="?asset=viewer-js&amp;v=<?= APP_VERSION ?>" defer></script>
+<?php endif; ?>

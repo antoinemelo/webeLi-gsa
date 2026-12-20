@@ -1,6 +1,12 @@
 'use strict';
 
 (() => {
+    // No absolute overlay across table rows. Other controls keep their own touch targets.
+    document.addEventListener('click', event => {
+        const row = event.target.closest('.doc-line');
+        if (!row || event.defaultPrevented || event.target.closest('a, button, summary, input, select')) return;
+        row.querySelector('.op-trigger')?.click();
+    });
     const selector = document.querySelector('.version-picker select');
     selector?.addEventListener('change', () => selector.form.requestSubmit());
     // Ne répéter le nom dans le détail que si la colonne « Qui » le coupe.

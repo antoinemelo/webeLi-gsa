@@ -101,9 +101,10 @@ trait Book
     }
 
     // Each entry is a document with one or more balanced postings in the project currency.
-    public function entries(int $id): array
+    public function entries(int|array $project): array
     {
-        $project = $this->read($id);
+        $project = $this->readableProject($project);
+        $id = $project['id'];
         $accounts = Chart::accounts($project);
         $debtors = array_column($project['people'], null, 'id');
         $suppliers = $project['providers'];

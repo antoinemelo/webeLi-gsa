@@ -125,7 +125,7 @@ final class Attachment
                 }
             }
         }
-        error_log('MSA: outil de traitement indisponible (' . implode(', ', $names) . ').');
+        error_log('GSA: outil de traitement indisponible (' . implode(', ', $names) . ').');
         throw new DomainException('Outil de traitement des justificatifs indisponible sur ce serveur.');
     }
 

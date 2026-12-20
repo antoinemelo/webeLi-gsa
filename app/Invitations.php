@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 trait Invitations
 {
+    public const ROLES = ['sharing' => 'Partage uniquement', 'viewer' => 'Visualisation', 'entry' => 'Saisie', 'admin' => 'Administration'];
+
     private function run(string $sql, array $args): PDOStatement
     {
         $statement = $this->db->prepare($sql);
@@ -38,10 +40,21 @@ trait Invitations
         }
     }
 
+    public function changeRole(int $admin, int $project, int $user, string $role): void
+    {
+        if ($admin === $user || !isset(self::ROLES[$role]) || !$this->run("UPDATE project_access SET role = ?
+            WHERE project_id = ? AND user_id = ? AND EXISTS (
+                SELECT 1 FROM project_users a JOIN projects p ON p.id = a.project_id
+                WHERE p.id = ? AND a.user_id = ? AND a.role IN ('admin', 'owner') AND p.archived = 0
+            )", [$role, $project, $user, $project, $admin])->rowCount()) {
+            throw new DomainException('Modification de rôle indisponible.');
+        }
+    }
+
     public function invite(int $admin, int $project, string $email, string $role, bool $newOnly = false): void
     {
         $email = trim($email);
-        if (!in_array($role, ['admin', 'entry', 'sharing'], true) || !filter_var($email, FILTER_VALIDATE_EMAIL)
+        if (!isset(self::ROLES[$role]) || !filter_var($email, FILTER_VALIDATE_EMAIL)
             || strlen($email) > 254 || preg_match('/[\r\n,]/', $email)) {
             throw new DomainException('Vérifiez le rôle et l’adresse courriel.');
         }
@@ -62,6 +75,8 @@ trait Invitations
             $invitation = "Invitation au projet « " . $name . " ».\n";
             if ($role === 'sharing') {
                 $invitation .= "Accès au partage des frais uniquement. Ajoutez vos dépenses et consultez la répartition et le décompte final.\n";
+            } else {
+                $invitation .= "Accès au partage des frais et à la gestion du projet · " . self::ROLES[$role] . ".\n";
             }
             if ($this->account($user['id'])['mode'] === 'password') {
                 $this->deliver($user, $invitation . "Connectez-vous avec votre mot de passe habituel.\n", true);
@@ -101,7 +116,7 @@ trait Invitations
             $recent ? $previous['started'] : $now, $recent ? $previous['requests'] + 1 : 1, $recent ? $previous['failures'] : 0]);
         $url = getenv('MSA_PUBLIC_URL') ?: (getenv('MSA_DEV') === '1'
             ? 'http://127.0.0.1:' . (int) ($_SERVER['SERVER_PORT'] ?? 8091) . '/' : '');
-        $body = $invitation . "Votre code MSA est " . $code . ". Il est valable 5 minutes, une seule fois.\n"
+        $body = $invitation . "Votre code GSA est " . $code . ". Il est valable 5 minutes, une seule fois.\n"
             . "Choisissez la connexion par code.\n" . ($url ? $url . "?page=code\n" : '')
             . "Ne communiquez ce code à personne.";
         $this->deliver($user, $body, $invitation !== '');
@@ -120,12 +135,12 @@ trait Invitations
         } else {
             $from = getenv('MSA_MAIL_FROM') ?: 'no-reply@localhost.localdomain';
             if (filter_var($from, FILTER_VALIDATE_EMAIL) && function_exists('mail')
-                && mail($user['email'], $invitation ? 'Invitation MSA' : 'Code MSA', $body,
-                    ['From' => 'MSA <' . $from . '>', 'MIME-Version' => '1.0',
+                && mail($user['email'], $invitation ? 'Invitation GSA' : 'Code GSA', $body,
+                    ['From' => 'GSA <' . $from . '>', 'MIME-Version' => '1.0',
                         'Content-Type' => 'text/plain; charset=UTF-8', 'Content-Transfer-Encoding' => '8bit'])) {
                 return;
             }
-            error_log('MSA: échec de l’envoi du courriel. Vérifiez MSA_MAIL_FROM et le service de messagerie.');
+            error_log('GSA: échec de l’envoi du courriel. Vérifiez MSA_MAIL_FROM et le service de messagerie.');
         }
         throw new DomainException('Envoi impossible. Vérifiez la configuration du courrier.');
     }

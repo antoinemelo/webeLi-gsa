@@ -82,7 +82,7 @@ final class Reports
         $accounts = Chart::accounts($project);
         $entries = $undated = [];
         $openings = 0;
-        foreach ($projects->entries($id) as $entry) {
+        foreach ($projects->entries($project) as $entry) {
             if ($entry['internal']) continue;
             // Les montants initiaux non datés font partie des soldes cumulés du projet.
             // Ils ne constituent pas un produit de chaque période sélectionnée.

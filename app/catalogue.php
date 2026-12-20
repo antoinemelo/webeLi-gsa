@@ -35,7 +35,10 @@ require __DIR__ . '/listing.php';
                 <a href="?p=<?= $row['id'] ?><?= $limited ? '&amp;page=sharing' : '' ?>" aria-labelledby="name-<?= $row['id'] ?>" aria-describedby="counts-<?= $row['id'] ?>">
                     <i class="project-glyph" aria-hidden="true">&#<?= ProjectIcons::glyph($row) ?>;</i>
                     <span id="name-<?= $row['id'] ?>" title="<?= h($row['name']) ?>"><?= h($row['name']) ?></span>
-                    <small id="counts-<?= $row['id'] ?>"><?= h($description) ?></small>
+                    <small id="counts-<?= $row['id'] ?>" aria-label="<?= h($description) ?>">
+                        <span<?= $limited ? '' : ' class="count-detail"' ?>><?= h($description) ?></span>
+                        <?php if (!$limited): ?><span class="count-short" aria-hidden="true"><?= $stats['debtor_count'] ?> + <?= $stats['creditor_count'] ?></span><?php endif; ?>
+                    </small>
                 </a>
                 <?php if ($row['role'] === 'owner'): ?>
                 <form method="post" action="<?= $url ?>">

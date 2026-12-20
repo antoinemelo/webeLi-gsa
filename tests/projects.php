@@ -332,6 +332,16 @@ try {
     $projects->saveQuote($fx, $received, $room, $hotel, '100', 'Offre', 'pending', $key(), currency: 'EUR');
     check($projects->read($fx)['expected'] === 0 && $projects->read($fx)['reserved'] === 0);
     $today = Rates::today();
+    // La liste ne contacte pas le réseau. Une relance explicite reste possible
+    // après une tentative automatique infructueuse.
+    $weekend = '2025-03-02';
+    check(!$rates->quotePair($weekend, 'EUR', 'CHF') && !in_array($weekend, $attempts(), true));
+    check(!$rates->forDay($weekend, static fn () => null));
+    check(!$rates->forDay($weekend, static fn () => $xml));
+    check($rates->forDay($weekend, static fn () => $xml, manual: true)['EUR'] === 95000000);
+    check($rates->quotePair($weekend, 'EUR', 'CHF')['numerator'] === 95000000);
+    check(!$rates->forDay('2025-03-03', static fn () => null, manual: true));
+    check(!$rates->forDay('2025-03-03', static fn () => $xml, manual: true));
     check(!in_array($today, $attempts(), true));
     $db->prepare('INSERT INTO fx_attempts VALUES (?, ?)')->execute([$today, time() + 900]);
     $unpriced = $projects->journal($fx, 'quote', '', 0, 'EUR', 1, 10);

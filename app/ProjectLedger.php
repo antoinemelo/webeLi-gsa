@@ -159,7 +159,10 @@ trait ProjectLedger
             $party = $bill[$column];
             $balances[$party] ??= ['total' => 0, 'due' => 0, 'overdue' => 0];
             $balances[$party]['total'] += $bill['amount'];
-            if ($income) $balances[$party]['called'] = ($balances[$party]['called'] ?? 0) + $bill['called'];
+            if ($income) {
+                $balances[$party]['single_invoice'] = isset($balances[$party]['called']) ? null : $bill['id'];
+                $balances[$party]['called'] = ($balances[$party]['called'] ?? 0) + $bill['called'];
+            }
             $balances[$party]['due'] += $bill['open'];
             if ($bill['due_on'] && $bill['due_on'] < $today) {
                 $balances[$party]['overdue'] += $bill['open'];
@@ -168,6 +171,7 @@ trait ProjectLedger
         // Une fiche sans facture se distingue d’une facture soldée.
         foreach ($rows as $i => $row) {
             $rows[$i] += $balances[$row['id']] ?? ['total' => null, 'due' => null, 'overdue' => null];
+            if ($income) $rows[$i] += ['fee' => $rows[$i]['total'] ?? 0, 'single_invoice' => null];
         }
         return $rows;
     }
@@ -254,7 +258,7 @@ trait ProjectLedger
         $content = $download ? ', a.content' : '';
         return $this->query("SELECT a.mime, length(a.content) AS bytes $content FROM received_attachments a
             JOIN $table d ON d.id = a.$column JOIN project_users u ON u.project_id = d.project_id
-            WHERE d.project_id = ? AND d.id = ? AND u.user_id = ? AND u.role <> 'entry'",
+            WHERE d.project_id = ? AND d.id = ? AND u.user_id = ? AND u.role IN ('owner','admin')",
             [$id, $document, $this->owner])->fetch() ?: null;
     }
 
@@ -307,7 +311,7 @@ trait ProjectLedger
         } else {
             $rate = (new Rates($this->db))->pair($day, $code, $base);
             if (!$rate) {
-                throw new DomainException('Cours OFDF indisponible pour ce devis. Réessayez plus tard ou gardez le devis en attente.');
+                throw new MissingQuoteRate($day);
             }
         }
         $value = Rates::inBase($amount, $rate);

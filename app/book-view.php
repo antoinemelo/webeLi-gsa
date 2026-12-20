@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-$allEntries = $projects->entries($projectId);
+$allEntries = $projects->entries($project);
 $withoutDate = array_filter($allEntries, static fn ($entry) => !$entry['date']);
 $entries = $undatedOnly ? $withoutDate : array_filter($allEntries,
     static fn ($entry) => $entry['date'] >= $start && $entry['date'] <= $end);
@@ -124,7 +124,7 @@ $batch = $editing && $undatedOnly && !$selected && !$adding && $entries;
                 </th>
                 <td data-label="Débit"><?= h($part['debit_name']) ?></td>
                 <td data-label="Crédit"><?= h($part['credit_name']) ?></td>
-                <td><?= units($part['amount']) ?></td>
+                <td><?= tableAmount($part['amount']) ?></td>
             </tr>
         <?php endforeach; ?>
         </tbody>

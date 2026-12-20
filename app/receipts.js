@@ -133,7 +133,7 @@
             const updated = next.querySelector('[data-debtor-edit="' + source.dataset.debtorEdit + '"]');
             if (position) next.querySelector('.ledger-table')?.scrollTo(position, 0);
             dialog.close();
-            (updated || document.querySelector('.edit-mode button')).focus({ preventScroll: true });
+            (updated || [...document.querySelectorAll('.edit-toggle')].find(el => el.offsetWidth))?.focus({ preventScroll: true });
             window.scrollTo(0, top);
             status.textContent = form.elements.action.value === 'claim' ? 'Facture modifiée' : 'Encaissement modifié';
             clearTimeout(timer);

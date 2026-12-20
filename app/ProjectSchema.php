@@ -159,6 +159,8 @@ final class ProjectSchema
             }
             if (!$db->query("SELECT 1 FROM sqlite_master WHERE name = 'shared_expenses'")->fetchColumn()) {
                 self::installSharing($db);
+            } elseif (!$db->query("SELECT 1 FROM sqlite_master WHERE name = 'project_access' AND sql LIKE '%viewer%'")->fetchColumn()) {
+                self::installAccess($db);
             }
             if ($standalone) {
                 $db->exec('COMMIT');
@@ -175,28 +177,41 @@ final class ProjectSchema
     {
         return (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'budget_automatic_source'
             AND EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'shared_expenses')
+            AND EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'project_access' AND sql LIKE '%viewer%')
             AND EXISTS (SELECT 1 FROM pragma_table_info('quotes') WHERE name = 'received_on')
             AND EXISTS (SELECT 1 FROM pragma_table_info('budget_amounts') WHERE name = 'created_on')
             AND EXISTS (SELECT 1 FROM pragma_table_info('debtor_documents') WHERE name = 'income_budget_id')")->fetchColumn();
     }
 
-    private static function installSharing(PDO $db): void
+    private static function installAccess(PDO $db): void
     {
         // Toutes les requêtes comptables passent par project_users. Les invités au
         // partage ne figurent que dans project_members et gardent leur propre espace.
         $db->exec("DROP VIEW project_users;
+        DROP VIEW IF EXISTS project_members;
         CREATE TABLE new_access (
             project_id INTEGER NOT NULL REFERENCES projects(id), user_id INTEGER NOT NULL REFERENCES users(id),
-            role TEXT NOT NULL CHECK(role IN ('admin','entry','sharing')), PRIMARY KEY(project_id,user_id)
+            role TEXT NOT NULL CHECK(role IN ('admin','entry','viewer','sharing')), PRIMARY KEY(project_id,user_id)
         );
         INSERT INTO new_access SELECT project_id,user_id,role FROM project_access;
         DROP TABLE project_access;
         ALTER TABLE new_access RENAME TO project_access;
         CREATE VIEW project_members AS SELECT id AS project_id, owner_id AS user_id, 'owner' AS role FROM projects
             UNION ALL SELECT project_id,user_id,role FROM project_access;
-        CREATE VIEW project_users AS SELECT * FROM project_members WHERE role <> 'sharing';
+        CREATE VIEW project_users AS SELECT * FROM project_members WHERE role <> 'sharing';");
+        // Une réinvitation retrouve le même historique, même si le nom a changé.
+        $insert = "INSERT INTO share_members(project_id,user_id,name)
+            SELECT a.project_id,a.user_id,'Invité ' || lower(hex(randomblob(12))) FROM project_access a";
+        $db->exec("$insert WHERE 1 ON CONFLICT(project_id,user_id) DO NOTHING;
+            CREATE TRIGGER invited_member AFTER INSERT ON project_access BEGIN
+                $insert WHERE a.project_id=NEW.project_id AND a.user_id=NEW.user_id
+                ON CONFLICT(project_id,user_id) DO NOTHING;
+            END;");
+    }
 
-        ALTER TABLE share_members ADD COLUMN user_id INTEGER REFERENCES users(id);
+    private static function installSharing(PDO $db): void
+    {
+        $db->exec("ALTER TABLE share_members ADD COLUMN user_id INTEGER REFERENCES users(id);
         CREATE UNIQUE INDEX share_user ON share_members(project_id,user_id);
         UPDATE share_members SET user_id = (SELECT owner_id FROM projects WHERE id = project_id)
             WHERE id IN (SELECT MIN(id) FROM share_members GROUP BY project_id);
@@ -226,14 +241,7 @@ final class ProjectSchema
             FOREIGN KEY(project_id,recipient) REFERENCES share_members(project_id,id)
         );");
 
-        // Une réinvitation retrouve le même historique, même si le nom a changé.
-        $insert = "INSERT INTO share_members(project_id,user_id,name)
-            SELECT a.project_id,a.user_id,'Invité ' || lower(hex(randomblob(12))) FROM project_access a";
-        $db->exec("$insert;
-            CREATE TRIGGER invited_member AFTER INSERT ON project_access BEGIN
-                $insert WHERE a.project_id=NEW.project_id AND a.user_id=NEW.user_id
-                ON CONFLICT(project_id,user_id) DO NOTHING;
-            END;");
+        self::installAccess($db);
     }
 
     private static function installAmounts(PDO $db): void

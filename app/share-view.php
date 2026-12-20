@@ -42,8 +42,8 @@ declare(strict_types=1);
             <tbody>
                 <?php foreach ($sharing['people'] as $row): ?>
                     <tr><th scope="row"><a href="<?= $base ?>ops&amp;party=m<?= $row['id'] ?>"><?= h($row['name']) ?></a></th>
-                        <td><?= units($row['advanced']) ?></td><td><?= units($row['part']) ?></td>
-                        <td><?= units($row['project'] + $row['peers']) ?></td></tr>
+                        <td><?= tableAmount($row['advanced']) ?></td><td><?= tableAmount($row['part']) ?></td>
+                        <td><?= tableAmount($row['project'] + $row['peers']) ?></td></tr>
                 <?php endforeach; ?>
             </tbody>
         </table>

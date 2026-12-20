@@ -36,4 +36,4 @@ $post = array_column($project['items'], 'display_name', 'id')[$document['budget_
         <?php endif; ?>
     </dl>
 </article>
-<script src="?print-js" defer></script>
+<script src="?asset=print-js&amp;v=<?= APP_VERSION ?>" defer></script>

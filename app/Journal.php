@@ -3,14 +3,24 @@ declare(strict_types=1);
 
 function wholeUnits(int $cents, bool $input = false): string
 {
-    return units(intdiv($cents + ($cents < 0 ? -50 : 50), 100) * 100, $input);
+    return units(roundedCents($cents), $input);
 }
 
-function units(int $cents, bool $input = false): string
+function tableAmount(int $cents, bool $round = false): string
+{
+    return units($round ? roundedCents($cents) : $cents, suffix: false);
+}
+
+function roundedCents(int $cents): int
+{
+    return intdiv($cents + ($cents < 0 ? -50 : 50), 100) * 100;
+}
+
+function units(int $cents, bool $input = false, bool $suffix = true): string
 {
     $base = number_format(intdiv(abs($cents), 100), 0, '.', $input ? '' : "'");
     $fraction = abs($cents) % 100;
-    return ($cents < 0 ? '−' : '') . $base . ($fraction ? sprintf('.%02d', $fraction) : ($input ? '' : '.-'));
+    return ($cents < 0 ? '−' : '') . $base . ($fraction ? sprintf('.%02d', $fraction) : ($input || !$suffix ? '' : '.-'));
 }
 
 trait Journal
@@ -24,22 +34,24 @@ trait Journal
     }
 
     // One row per source document. The two balances and the budget reuse the same payments.
-    public function journal(int $id, string $kind, string $party, int $item, string $term, int $page, int $size,
+    public function journal(int|array $project, string $kind, string $party, int $item, string $term, int $page, int $size,
         string $order = 'date', bool $descending = true): array
     {
-        $project = $this->read($id);
+        $project = $this->readableProject($project);
+        $id = $project['id'];
         $debtors = array_column($project['people'], null, 'id');
         $companies = $project['providers'];
         $items = array_column($project['items'], 'display_name', 'id');
         $sharing = $project['sharing'];
         $members = [0 => 'Projet'] + array_column($sharing['people'], 'name', 'id');
         $charge = self::DEBTORS[$project['debtors']][1];
-        $incoming = $this->matching($id, true);
-        $outgoing = $this->matching($id, false);
-        $numbers = $this->pieceNumbers($id);
+        $quotesOnly = $kind === 'quote';
+        $incoming = $quotesOnly ? [] : $this->matching($id, true);
+        $outgoing = $quotesOnly ? ['bills' => []] : $this->matching($id, false);
+        $numbers = $quotesOnly ? [] : $this->pieceNumbers($id);
         // Charger uniquement les références des justificatifs, jamais leur contenu.
         $attached = [];
-        if ($project['role'] !== 'entry') {
+        if (in_array($project['role'], ['owner','admin'], true)) {
             $files = $this->query("SELECT 'quote' AS kind, q.id FROM quotes q
                 JOIN received_attachments a ON a.quote_id = q.id WHERE q.project_id = ?
                 UNION ALL SELECT 'invoice', i.id FROM invoices i
@@ -92,7 +104,7 @@ trait Journal
             if ($type === 'invoice') {
                 $invoiceStatus = !$doc['open'] ? 'paid' : ($due && $due < $today ? 'overdue' : 'open');
                 $state = $invoiceStatus === 'paid' ? 'Réglée'
-                    : ($invoiceStatus === 'overdue' ? 'Échu' : 'Dû') . ' · ' . units($doc['open']);
+                    : ($invoiceStatus === 'overdue' ? 'Échu' : 'Dû') . ' · ' . tableAmount($doc['open']);
             }
             $post = $items[$category] ?? '';
             $currency = $type === 'quote' ? $base : '';
@@ -116,13 +128,15 @@ trait Journal
                 'invoice' => $client ? 'd' : 'f', 'settlement' => 's', 'manual' => 'j', 'budget', 'quote' => '', default => 'm',
             };
             $number = $type === 'quote' ? $doc['id'] : ($numbers[$prefix . $doc['id']] ?? null);
-            $search = self::fold(implode(' ', [$amount === null ? '' : wholeUnits($amount), $title, $name, $label, $post, $state, $details, $number ? '#' . $number : '', $date, $currency,
-                $accountingDate, implode('.', array_reverse(explode('-', $accountingDate))),
-                implode('.', array_reverse(explode('-', $date))), $doc['currency'] ?? '', units($doc['amount'], true),
-                $amount === null ? '' : units($amount, true), $amount === null ? '' : wholeUnits($amount, true)]));
-            foreach ($words as $word) {
-                if (!str_contains($search, str_replace(',', '.', $word))) {
-                    return;
+            if ($words) {
+                $search = self::fold(implode(' ', [$amount === null ? '' : wholeUnits($amount), $title, $name, $label, $post, $state, $details, $number ? '#' . $number : '', $date, $currency,
+                    $accountingDate, implode('.', array_reverse(explode('-', $accountingDate))),
+                    implode('.', array_reverse(explode('-', $date))), $doc['currency'] ?? '', units($doc['amount'], true),
+                    $amount === null ? '' : units($amount, true), $amount === null ? '' : wholeUnits($amount, true)]));
+                foreach ($words as $word) {
+                    if (!str_contains($search, str_replace(',', '.', $word))) {
+                        return;
+                    }
                 }
             }
             $edit = ($client['archived'] ?? $company['archived'] ?? false) ? '' : $link;
@@ -130,7 +144,7 @@ trait Journal
             $rows[] = compact('type', 'title', 'name', 'date', 'due', 'accountingDate', 'label', 'amount', 'currency', 'state', 'invoiceStatus', 'details', 'post', 'edit', 'info')
                 + ['id' => $doc['id'], 'key' => $key, 'category' => $category, 'number' => $number,
                     'assigned' => $doc['assigned'] ?? false, 'decision' => $type === 'quote' ? $doc['status'] : null,
-                    'attached' => $doc['attached'] ?? false];
+                    'source' => $link, 'attached' => $doc['attached'] ?? false];
         };
         foreach ($project['items'] as $row) {
             foreach ($row['forecasts'] as $forecast) {
@@ -143,7 +157,7 @@ trait Journal
                         . (Budget::sign($row['kind']) < 0 ? ' · Poste négatif' : ''), $interval);
             }
         }
-        foreach ($this->quotes($id) as $row) {
+        foreach ($kind === 'invoice' ? [] : $this->quotes($id) as $row) {
             $row['attached'] = isset($attached['quote'][$row['id']]);
             $add($row, 'quote', 'Devis reçu', '', 'quote&doc=' . $row['id'], $states[$row['status']]);
         }
@@ -154,6 +168,7 @@ trait Journal
         }
         $sources = array_column($project['items'], 'id', 'source');
         foreach ($this->claims($id) as $row) {
+            if ($quotesOnly && $row['kind'] !== 'quote') continue;
             $type = $row['kind'] === 'quote' ? 'quote' : 'invoice';
             if ($type === 'quote') {
                 $row['budget_id'] = $row['income_budget_id'] ?? $sources['called'] ?? null;
@@ -169,7 +184,10 @@ trait Journal
                 $row['kind'] === 'initial' ? $charge . ' initiale' : '');
         }
         $kinds = array_column($project['items'], 'kind', 'id');
-        foreach ($this->query('SELECT * FROM movements WHERE project_id = ? ORDER BY id DESC', [$id]) as $row) {
+        // Devis et factures ne contiennent ni mouvements ni règlements.
+        $onlyDocuments = in_array($kind, ['invoice', 'quote'], true);
+        $movements = $onlyDocuments ? [] : $this->query('SELECT * FROM movements WHERE project_id = ? ORDER BY id DESC', [$id]);
+        foreach ($movements as $row) {
             $row['budget_kind'] = $kinds[$row['budget_id']] ?? null;
             $movementPage = Budget::movementPage($row);
             $receipt = (bool) $row['participant_id'];
@@ -200,7 +218,7 @@ trait Journal
                 $bill = $book['bills'][$number];
                 $piece = $numbers[($receipt ? 'd' : 'f') . $number];
                 $extra[] = 'Facture #' . $piece . ($bill['label'] ? ' · ' . $bill['label'] : '')
-                    . (count($links) > 1 ? ' · ' . units($paid) : '');
+                    . (count($links) > 1 ? ' · ' . tableAmount($paid) : '');
             }
             $people = [];
             if ($row['payer_id']) {
@@ -208,14 +226,14 @@ trait Journal
                 $extra[] = 'Avancé par ' . $members[$row['payer_id']];
                 foreach ($sharing['parts'][$row['id']] ?? [] as $member => $part) {
                     $people[] = $member;
-                    $extra[] = $members[$member] . ' · ' . units($part);
+                    $extra[] = $members[$member] . ' · ' . tableAmount($part);
                 }
             }
             $state = $links ? 'Lettré' : ($receipt || $row['provider_id'] ? 'Non affecté' : '');
             $add($row, $type, $title, '', $movementPage . '&doc=' . $row['id'], $state,
                 implode(' · ', $extra), $people);
         }
-        if ($project['manual']) {
+        if (!$onlyDocuments && $project['manual']) {
             $accounts = Chart::accounts($project);
             foreach ($project['manual'] as $row) {
                 $debit = $accounts[$row['debit']];

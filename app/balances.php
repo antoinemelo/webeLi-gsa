@@ -57,14 +57,17 @@ $toggleUrl = $listUrl . ($editing ? '&amp;edit=1' : '') . ($showAll ? '' : '&amp
 $listUrl .= ($editing ? '&amp;edit=1' : '') . ($archived ? '&amp;archived=1' : '') . ($showAll ? '&amp;show=all' : '');
 ?>
 <div class="balance-heading party-heading">
-    <h2 id="balance-title"><?= $title ?></h2>
+    <div class="actor-tabs" role="group" aria-label="Acteurs économiques">
+        <?php foreach (['debitors' => $debtor, 'creditors' => $creditor] as $key => $label): ?>
+            <a href="<?= $base . $key ?>" <?= $page === $key ? 'aria-current="page"' : '' ?>><?= h($label) ?>s</a>
+        <?php endforeach; ?>
+    </div>
+    <h2 class="visually-hidden" id="balance-title"><?= $title ?></h2>
     <?php if (!$archived && !$readOnly): ?>
-        <form class="edit-mode" method="post" action="<?= $base . $page . ($editing ? '' : '&amp;edit=1') . ($showAll ? '&amp;show=all' : '') ?>">
+        <form id="edit-actors" hidden method="post" action="<?= $base . $page . ($editing ? '' : '&amp;edit=1') . ($showAll ? '&amp;show=all' : '') ?>">
             <?php actionField('search'); ?>
             <input type="hidden" name="q" value="<?= h($search) ?>">
             <input type="hidden" name="result_page" value="<?= $listing['page'] ?? 1 ?>">
-            <button class="pencil" type="submit" aria-pressed="<?= $editing ? 'true' : 'false' ?>"
-                aria-label="<?= 'Modifier les ' . mb_strtolower($title) ?>"><?php pencil(); ?></button>
         </form>
     <?php endif; ?>
     <?php if (!$archived && !$readOnly && ($canManage || $editing)): ?>
@@ -125,8 +128,8 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
             $actionLabel = $dues ? 'Encaisser pour' : 'Verser à';
             $overdueLabel = $dues ? 'Encaisser le montant échu pour' : 'Verser le montant échu à';
             $paid = $line[$paymentKey];
-            $totalText = $line['total'] === null ? '—' : wholeUnits($line['total']);
-            $dueText = $line['due'] === null ? '—' : wholeUnits($line['due']);
+            $totalText = $line['total'] === null ? '—' : tableAmount($line['total'], true);
+            $dueText = $line['due'] === null ? '—' : tableAmount($line['due'], true);
             $link = $base . $path . $id;
             $history = $base . 'ops&amp;edit=1&amp;party=' . ($dues ? 'd' : 'c') . $id . '&amp;kind=';
             $paymentEdit = $dues && $line['single_receipt']
@@ -158,8 +161,8 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
                 <td>
                     <?php if ($canCorrect && $paid): ?>
                         <a href="<?= $paymentEdit ?>" aria-label="<?= $dues ? 'Encaissements de' : 'Versements à' ?> <?= $name ?>"
-                            <?php if ($editDebtors): ?>data-debtor-edit="receive-<?= $id ?>" aria-haspopup="dialog"<?php endif; ?>><?= wholeUnits($paid) ?></a>
-                    <?php else: ?><?= wholeUnits($paid) ?><?php endif; ?>
+                            <?php if ($editDebtors): ?>data-debtor-edit="receive-<?= $id ?>" aria-haspopup="dialog"<?php endif; ?>><?= tableAmount($paid, true) ?></a>
+                    <?php else: ?><?= tableAmount($paid, true) ?><?php endif; ?>
                 </td>
                 <td>
                     <?php if (!$archived && $canManage && (!$editing || $line['total'] !== null)): ?>
@@ -174,8 +177,8 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
                 </td>
                 <td class="<?= $line['overdue'] ? 'over' : '' ?>">
                     <?php if ($canPay && $line['overdue']): ?>
-                        <a href="<?= $link ?>&amp;overdue=1" aria-label="<?= $overdueLabel ?> <?= $name ?>"><?= wholeUnits($line['overdue']) ?></a>
-                    <?php else: ?><?= $line['overdue'] === null ? '—' : wholeUnits($line['overdue']) ?><?php endif; ?>
+                        <a href="<?= $link ?>&amp;overdue=1" aria-label="<?= $overdueLabel ?> <?= $name ?>"><?= tableAmount($line['overdue'], true) ?></a>
+                    <?php else: ?><?= $line['overdue'] === null ? '—' : tableAmount($line['overdue'], true) ?><?php endif; ?>
                 </td>
             </tr>
         <?php endforeach; ?>
@@ -188,10 +191,10 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
         <tfoot>
             <tr>
                 <th scope="row">Total · <?= count($matched) ?></th>
-                <td><?= wholeUnits($sum($paymentKey)) ?></td>
-                <td><?= $known ? wholeUnits($sum('total')) : '—' ?></td>
-                <td><?= $known ? wholeUnits($sum('due')) : '—' ?></td>
-                <td class="<?= $overdue ? 'over' : '' ?>"><?= $known ? wholeUnits($overdue) : '—' ?></td>
+                <td><?= tableAmount($sum($paymentKey), true) ?></td>
+                <td><?= $known ? tableAmount($sum('total'), true) : '—' ?></td>
+                <td><?= $known ? tableAmount($sum('due'), true) : '—' ?></td>
+                <td class="<?= $overdue ? 'over' : '' ?>"><?= $known ? tableAmount($overdue, true) : '—' ?></td>
             </tr>
         </tfoot>
     </table>
@@ -222,8 +225,8 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
     </div>
 </dialog>
 <div id="debtor-status" role="status"></div>
-<script src="?calendar-js" defer></script>
-<script src="?entry-js" defer></script>
-<script src="?receipts-js" defer></script>
+<script src="?asset=calendar-js&amp;v=<?= APP_VERSION ?>" defer></script>
+<script src="?asset=entry-js&amp;v=<?= APP_VERSION ?>" defer></script>
+<script src="?asset=receipts-js&amp;v=<?= APP_VERSION ?>" defer></script>
 <?php endif; ?>
-<script src="?return-js" defer></script>
+<script src="?asset=return-js&amp;v=<?= APP_VERSION ?>" defer></script>

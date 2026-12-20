@@ -1,6 +1,14 @@
 <?php
 declare(strict_types=1);
 
+final class MissingQuoteRate extends DomainException
+{
+    public function __construct(public readonly string $day)
+    {
+        parent::__construct('Cours OFDF indisponible pour ce devis. Réessayez plus tard ou gardez le devis en attente.');
+    }
+}
+
 final class Rates
 {
     // Same daily source and integer scale as the ERP's PublicMarketDataService.
@@ -54,12 +62,12 @@ final class Rates
         if (!$day) return null;
         $key = $day . $from . $to;
         if (!array_key_exists($key, $this->quotePairs)) {
-            $this->quotePairs[$key] = $this->pair($day, $from, $to);
+            $this->quotePairs[$key] = $this->pair($day, $from, $to, false);
         }
         return $this->quotePairs[$key];
     }
 
-    public function pair(string $day, string $from, string $to): ?array
+    public function pair(string $day, string $from, string $to, bool $download = true): ?array
     {
         if ($from === $to || !in_array($from, self::CODES, true) || !in_array($to, self::CODES, true)) {
             return null;
@@ -75,7 +83,7 @@ final class Rates
                 $quote = $row + ['CHF' => self::SCALE];
             }
         }
-        $quote ??= $this->forDay($day);
+        if ($download) $quote ??= $this->forDay($day);
         if (!$quote) {
             return null;
         }
@@ -139,7 +147,7 @@ final class Rates
         curl_setopt_array($request, [
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => 4, CURLOPT_MAXFILESIZE => 300000,
-            CURLOPT_USERAGENT => 'WebeLi-MSA',
+            CURLOPT_USERAGENT => 'WebeLi-GSA',
         ]);
         $xml = curl_exec($request);
         $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
@@ -152,7 +160,7 @@ final class Rates
         return $xml;
     }
 
-    public function forDay(string $day, ?Closure $fetch = null): ?array
+    public function forDay(string $day, ?Closure $fetch = null, bool $manual = false): ?array
     {
         self::checkDay($day);
         if ($known = $this->cached($day)) {
@@ -161,7 +169,8 @@ final class Rates
         // Reserve a retry window before contacting the OFDF so parallel requests share it.
         $claim = $this->db->prepare('INSERT INTO fx_attempts VALUES (?, ?)
             ON CONFLICT(day) DO UPDATE SET retry_after = excluded.retry_after WHERE retry_after <= ?');
-        $claim->execute([$day, time() + 900, time()]);
+        // One explicit retry is possible even during the automatic 15-minute backoff.
+        $claim->execute([$manual ? 'manual:' . $day : $day, time() + ($manual ? 30 : 900), time()]);
         if (!$claim->rowCount()) {
             return $this->cached($day);
         }
@@ -171,10 +180,11 @@ final class Rates
             $xml = $fetch($day);
             if ($xml !== null) {
                 $this->import($xml, $day);
+                $this->quotePairs = [];
                 return $this->cached($day);
             }
         } catch (DomainException $e) {
-            error_log('MSA OFDF: ' . $e->getMessage());
+            error_log('GSA OFDF: ' . $e->getMessage());
         }
         return null;
     }

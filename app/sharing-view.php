@@ -111,7 +111,7 @@ $chosen = $adding ? (array) ($_POST['shares'] ?? []) : array_keys($activeMembers
                 <?php foreach ($members as $row): ?>
                     <tr <?= $row['me'] ? 'class="income"' : '' ?>>
                         <th scope="row"><?= h($row['name']) ?><?= $row['me'] ? ' (vous)' : '' ?><?= !$row['active'] ? ' (ancien membre)' : '' ?></th>
-                        <td><?= wholeUnits($row['advanced']) ?></td><td><?= wholeUnits($row['part']) ?></td><td><?= units($row['peers']) ?></td>
+                        <td><?= tableAmount($row['advanced'], true) ?></td><td><?= tableAmount($row['part'], true) ?></td><td><?= tableAmount($row['peers']) ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -146,5 +146,5 @@ $chosen = $adding ? (array) ($_POST['shares'] ?? []) : array_keys($activeMembers
         </section>
     <?php endif; ?>
 </div>
-<script src="?calendar-js" defer></script>
-<script src="?print-js" defer></script>
+<script src="?asset=calendar-js&amp;v=<?= APP_VERSION ?>" defer></script>
+<script src="?asset=print-js&amp;v=<?= APP_VERSION ?>" defer></script>

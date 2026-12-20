@@ -1,9 +1,8 @@
-# webeLi-msa
-Making Simple Accounting
+# GSA · GÉRER SES ACTIVITÉS
 
 ## Essai local
 
-MSA permet de suivre les cotisations, les prestataires, les liquidités et les
+GSA permet de suivre les cotisations, les prestataires, les liquidités et les
 dépenses par poste. La synthèse utilise la devise de base du projet.
 
 Sous Linux, prévoir PHP 8.2 ou ultérieur avec PDO SQLite (SQLite 3.35+), mbstring et cURL, Bash et la
@@ -13,7 +12,7 @@ commande `curl`. Depuis la racine du projet, exécuter dans un terminal privé
 ./server/start.sh
 ```
 
-1. Ouvrir [MSA en local](http://127.0.0.1:8091/).
+1. Ouvrir [GSA en local](http://127.0.0.1:8091/).
 2. À la première visite, copier le code d’activation affiché dans le terminal,
    puis saisir l’adresse courriel ou l’identifiant réservé par l’import et choisir
    un mot de passe d’au moins huit caractères. Sans import, saisir une adresse
@@ -34,15 +33,17 @@ absolu défini dans `MSA_STORAGE_DIR` permet de les isoler ailleurs.
 
 ## Mes projets
 
-Après connexion, le logo **msa** ouvre la liste des projets du compte.
+Le logo **GSA** identifie la page des projets. Dans un projet, utiliser **Mes projets**
+dans l’en-tête ou dans le menu du téléphone pour retrouver cette liste.
 L’icône du projet ouvre son aperçu. La création et la configuration proposent
 un choix rapide et le catalogue illustré de LMS, avec recherche par mot-clé.
-La police Phosphor, son catalogue et sa licence sont inclus dans MSA.
+La police Phosphor, son catalogue et sa licence sont inclus dans GSA.
 S’il y a un seul projet actif, il s’ouvre directement à la connexion.
 Rechercher un projet par son nom puis choisir **10**, **20**, **50** ou **Tous**.
 Le filtre s’applique à l’onglet sélectionné, **Actifs** ou **Archivés**.
 À côté du nom de chaque projet, les deux nombres indiquent les fiches actives de
 débiteurs et de créanciers, avec les libellés choisis pour ce projet.
+Sur téléphone, **17 + 2** correspond à 17 débiteurs et 2 créanciers.
 
 **+ Ajouter** crée un projet avec son seul nom. Le montant par personne
 est facultatif et vaut zéro par défaut. Choisir les libellés et les devises
@@ -54,16 +55,20 @@ ouvrir **Archivés** puis choisir **Réactiver** à côté du nom du projet.
 
 ## Suivre un projet
 
-Les six boutons illustrés donnent accès à **Aperçu**, **Participants**,
-**Prestataires**, **Opérations**, **Documents** et **Partage**. Sur téléphone,
-ils sont répartis sur deux lignes. Le bouton actif est vert.
+Le nom et l’icône du projet ouvrent l’aperçu. Le volet de gauche sur ordinateur
+et le bandeau inférieur sur téléphone donnent accès à **Acteurs économiques**,
+**Opérations**, **Documents** et **Partage**. Dans **Acteurs économiques**,
+les deux onglets reprennent les termes choisis pour les débiteurs et les créanciers.
+Le crayon de l’en-tête ou du centre du bandeau active l’édition si le rôle le permet.
+Le menu du téléphone regroupe le profil, la liste des projets et, selon les droits,
+la configuration et les mises à jour.
 
-Les montants de l’aperçu, des listes, des opérations et du budget sont arrondis
-à l’unité au format suisse, par exemple **6'540.-**. MSA conserve les centimes
-pour les calculs, la saisie, les pièces et les remboursements. Les montants
-peuvent être saisis avec ou sans apostrophe.
+Les montants des tableaux s’affichent au format suisse, par exemple **6'540**
+ou **6'540.25**. Les totaux arrondis à l’unité gardent leur précision pour les
+calculs, la saisie, les pièces et les remboursements. Les montants peuvent
+être saisis avec ou sans apostrophe.
 
-La roue dentée à côté du titre ouvre la **Configuration du projet**.
+La roue dentée ouvre la **Configuration du projet**.
 Le nom, les termes utilisés et les devises se règlent par projet. Les choix
 sont Participants (participations), Clients (créances) ou Membres (cotisations)
 et Prestataires ou Fournisseurs (dettes). Ils conservent les écritures existantes.
@@ -78,13 +83,18 @@ d’une liste couvre toutes les pages de la recherche.
 Pour trier les débiteurs ou les créanciers, sélectionner un titre de colonne.
 Le premier clic sur un montant affiche les plus élevés en premier. Un autre
 clic inverse le sens du tri. Les montants inconnus restent en fin de liste.
-Après une saisie, MSA revient au tableau de départ en conservant la recherche,
-le tri et la taille de la page. Si une fiche change de place, MSA retrouve sa page.
+Après une saisie, GSA revient au tableau de départ en conservant la recherche,
+le tri et la taille de la page. Si une fiche change de place, GSA retrouve sa page.
 
 ## Documents
 
+**Devis** et **Factures** proposent chacun une liste avec les pièces émises
+et reçues. Choisir un sens, rechercher ou trier les résultats et toucher
+une ligne pour ouvrir la pièce imprimable. **Retour** retrouve le filtre
+et la page de la liste.
+
 Dans **Configuration du projet → Exercice comptable**, choisir les dates de
-début et de fin. MSA propose l’année civile en cours. Les dates peuvent
+début et de fin. GSA propose l’année civile en cours. Les dates peuvent
 chevaucher deux années. Dans chaque document, **Afficher** permet de changer
 la période sans modifier l’exercice du projet. Les deux bornes sont incluses.
 Le bilan et les balances de vérifications reprennent les participations initiales
@@ -347,7 +357,10 @@ reçues, la pastille est bleue pour une facture ouverte, orange si elle est
 échue et verte si elle est réglée. Déplier la ligne pour voir le solde dû.
 Une pastille verte marque un devis
 accepté, orange un devis en attente et rouge un devis refusé. Une icône de
-document indique la présence d’un justificatif. Le chevron affiche le libellé,
+document signale aux administrateurs un justificatif. La toucher pour consulter
+la photo ou parcourir les pages du PDF dans GSA. **Fermer** ou le retour du
+téléphone permettent de retrouver la liste. Le lecteur PDF.js est inclus
+avec sa licence et chargé à l’ouverture d’un PDF. Le chevron affiche le libellé,
 les références des factures liées et les actions disponibles.
 Si le nom est tronqué dans **Qui**, il apparaît en entier au-dessus de ces informations.
 Avec **Tout le monde**, **+ Nouveau** propose les opérations des débiteurs et des
@@ -356,7 +369,7 @@ Les anciens favoris ouvrent automatiquement `page=ops` avec leurs filtres.
 Le journal comptable imprimable reste dans **Documents**.
 Le crayon permet de corriger une opération directement depuis le tableau.
 Les dates suivent le format jour.mois.année. Saisir `31.10` pour le 31 octobre
-de l’année en cours ou `15` pour le 15 du mois en cours. MSA complète la date
+de l’année en cours ou `15` pour le 15 du mois en cours. GSA complète la date
 à la sortie du champ, selon le calendrier suisse. Une date initialement absente
 peut être ajoutée à un paiement. Conserver sa date et sa devise préserve
 le taux d’origine. Changer la date ou la devise recalcule la contre-valeur.
@@ -413,7 +426,7 @@ navigateur le permet. Seules les informations publiques du tiers sont reprises.
 
 Les devis et factures reçus acceptent un justificatif, y compris lors de
 la création du prestataire avec sa première facture. Choisir une photo ou
-un PDF de 25 Mo maximum. MSA réduit localement les fichiers de plus de
+un PDF de 25 Mo maximum. GSA réduit localement les fichiers de plus de
 500 Ko avant l’enregistrement. Seul le fichier final, de 500 000 octets au
 maximum, est conservé dans la base privée. Sur la fiche, le fichier peut être
 téléchargé, remplacé ou retiré. Conserver l’original séparément si nécessaire.
@@ -449,13 +462,14 @@ de budget. Un versement est une dépense unique, visible dans les deux tableaux.
 Dans **Partage → Inviter**, l’administration donne accès au partage uniquement.
 Le groupe réunit le propriétaire et les personnes invitées au projet.
 Les fiches de débiteurs et de créanciers ne sont jamais ajoutées automatiquement.
-Pour un compte limité au partage, le projet s’ouvre directement sur cet écran.
+Pour un compte limité au partage, le projet s’ouvre directement sur cet écran
+sans volet ni bandeau de navigation.
 
 1. Ouvrir **Ajouter une dépense**, renseigner le libellé, le montant et la date.
 2. Cocher les personnes concernées, y compris celle qui a payé si elle participe.
    Chacun saisit ses propres dépenses. L’administration peut désigner un autre payeur.
 3. Consulter **Répartition** ou ouvrir une dépense pour voir les parts exactes.
-   MSA répartit les éventuels centimes restants entre les premières personnes sélectionnées
+   GSA répartit les éventuels centimes restants entre les premières personnes sélectionnées
    dans l’ordre de la liste.
 4. Lire ou imprimer le **Décompte final**. Chaque ligne indique qui verse combien
    à qui. Après un versement, l’administration peut noter un remboursement partiel
@@ -474,14 +488,24 @@ déjà comptabilisés avant la version 0.3.0.
 
 Dans **Configuration → Accès au projet**, la liste indique le propriétaire,
 les personnes invitées et leur rôle. Toucher **+ Inviter**, saisir l’adresse
-courriel et choisir **Partage uniquement**, **Saisie** ou **Administration**.
-Le premier rôle permet d’ajouter ses dépenses communes et de consulter le décompte.
-La saisie autorise la consultation du projet,
-la création de fiches et les paiements. L’administration permet aussi les corrections,
-la configuration et la gestion des accès du projet. Les mises à jour sont réservées
-à l’administration du site. Les projets partagés apparaissent dans **Mes projets**.
+courriel et choisir le niveau d’accès. Pour le changer, sélectionner le nouveau
+rôle dans la liste puis **Appliquer**. La personne conserve ses dépenses et ses
+remboursements.
+
+- **Partage uniquement** permet de saisir ses dépenses communes et de consulter le décompte.
+- **Visualisation** ajoute la consultation de la gestion du projet.
+- **Saisie** permet aussi de créer des fiches et de saisir des paiements.
+- **Administration** donne en plus accès aux corrections, aux justificatifs privés,
+  à la configuration et à la gestion des accès.
+
+Les mises à jour sont réservées à l’administration du site. Les projets partagés
+apparaissent dans **Mes projets**.
 
 ## Connexion et profil
+
+Sur un appareil personnel, cocher **Rester connecté pendant 7 jours** à la
+connexion par mot de passe ou par code. La durée court à partir de la connexion.
+Sans cette option, la session expire après 30 minutes d’inactivité.
 
 À la première connexion d’un invité, ouvrir **Code par courriel** ou **Connexion
 par code local** et saisir l’adresse invitée et les quatre chiffres reçus.
@@ -538,7 +562,7 @@ restent identifiables dans l’historique des dépenses. Invitez-les à nouveau 
 les prochaines dépenses. L’import ne relie jamais deux comptes sur la seule base
 de leur nom.
 
-MSA contrôle le format, les liens internes et la somme de contrôle du fichier
+GSA contrôle le format, les liens internes et la somme de contrôle du fichier
 avant de valider l’ensemble de l’import. Une erreur annule la création du
 projet. Utilisez uniquement des fichiers de confiance. Pour les projets avec
 de nombreux justificatifs, vérifiez les limites de transfert du serveur et
@@ -560,16 +584,19 @@ La **Configuration du projet** permet de choisir CHF, EUR ou USD. La base se ver
 au premier mouvement et reste toujours acceptée. On peut ensuite modifier
 les autres devises de saisie. Désactiver une devise conserve les écritures.
 
-Pour une opération en devise étrangère, MSA utilise le cours du jour du
+Pour une opération en devise étrangère, GSA utilise le cours du jour du
 mouvement, de la réception du devis reçu ou de la création du devis émis.
-Si le cours manque, MSA demande à l’OFDF uniquement la journée concernée.
+Si le cours manque, GSA demande à l’OFDF uniquement la journée concernée.
 Si la conversion est indisponible, **Combien** affiche « — ». La fiche
 conserve la devise et le montant saisis. Un devis reçu peut rester en attente
 jusqu’à la disponibilité du cours. Modifier la date de réception d’un devis
 accepté recalcule sa contre-valeur au cours de la nouvelle date.
 Changer la devise de base recalcule les contre-valeurs des devis reçus acceptés.
-Sans cours valide, MSA refuse la conversion. Une nouvelle tentative est possible
-après 15 minutes. Pour EUR et USD, MSA utilise les deux cours en CHF de la
+En cas d’indisponibilité, **Mettre à jour le cours OFDF** permet de relancer
+la recherche immédiatement, puis au plus une fois toutes les 30 secondes.
+Vérifier le taux et confirmer l’enregistrement du devis. Si un nouveau fichier
+avait été sélectionné, le joindre à nouveau. Les tentatives automatiques restent
+espacées de 15 minutes. Pour EUR et USD, GSA utilise les deux cours en CHF de la
 même publication et arrondit une seule fois au centime. Les montants d’origine,
 le taux appliqué et la contre-valeur sont figés à l’enregistrement.
 
@@ -601,7 +628,7 @@ Ces commandes ne publient rien.
 
 Le test facultatif du site demande Node, Playwright, Chromium et les outils
 de traitement des justificatifs. Il utilise des bases temporaires et les ports
-18091, 18093, 18095, 18097, 18098, 18099 et 18100. Il contrôle le démarrage, l’activation, les
+18091, 18093, 18095, 18097, 18098, 18099, 18100, 18101 et 18104. Il contrôle le démarrage, l’activation, les
 accès, la connexion sur mobile et ordinateur et les parcours de saisie.
 
 ```bash
@@ -612,10 +639,22 @@ Définir `MSA_TEST_OFFLINE=0` pour inclure la consultation de GitHub. Les captur
 
 La publication est une étape manuelle distincte. Une fois les changements
 approuvés, inclure le code testé et son manifeste dans le même commit sur
-[main](https://github.com/antoinemelo/webeLi-msa). Toute personne autorisée
+[main](https://github.com/antoinemelo/webeLi-gsa). Toute personne autorisée
 à modifier cette branche peut livrer du code au site.
 
 ## Installation sur un site
+
+Pour passer de MSA à GSA 0.4.0, sauvegarder le stockage privé puis déployer aussi
+le nouveau lanceur `public/index.php` et les outils. L’ancien gestionnaire de mises
+à jour ne reconnaît pas les nouvelles icônes et le manifeste web. Si une version
+est déjà active dans `storage/releases/`, vérifier que le site sert la nouvelle
+version de `app/`. Conserver `msa.sqlite`, les archives `.msa` et les variables
+`MSA_*` existantes. Les sessions utilisent le sous-dossier privé `sessions/`.
+Une reconnexion est nécessaire à la transition.
+
+Les icônes d’installation sont fournies en 180, 192 et 512 pixels. Si un ancien
+raccourci conserve son icône, le retirer puis ajouter à nouveau GSA à l’écran
+d’accueil.
 
 Pour la première mise en ligne, copier `bootstrap.php`, `public/`, `app/`
 et `bin/` dans un répertoire dédié. Configurer la racine web sur `public/`
@@ -625,7 +664,7 @@ accessible en écriture par PHP. Ne pas transférer les données de test.
 Le traitement des justificatifs utilise PHP Fileinfo et proc_open, ImageMagick
 (`magick` ou `convert`), Ghostscript (`gs`), Poppler (`pdfinfo`), `timeout`
 et le gestionnaire de limites du système (`prlimit` sous Linux, `limits` sous
-FreeBSD). MSA cherche ces exécutables dans `/usr/bin`, `/usr/local/bin` et
+FreeBSD). GSA cherche ces exécutables dans `/usr/bin`, `/usr/local/bin` et
 `/bin`. Le test `php tests/attachments.php` vérifie le traitement avec des
 fichiers fictifs. Les photos HEIC et AVIF dépendent des formats disponibles
 dans ImageMagick. Autoriser les requêtes PUT jusqu’à 25 Mo vers le point d’entrée
@@ -637,7 +676,7 @@ puis créer le compte administrateur depuis la page de connexion.
 Laisser `MSA_DEV` désactivé sur cette installation.
 
 Sous **Administration du site → Mises à jour**, vérifier la version puis
-confirmer l’installation. MSA relit le manifeste sur le dépôt public, vérifie
+confirmer l’installation. GSA relit le manifeste sur le dépôt public, vérifie
 le commit et les empreintes SHA-256 des fichiers, sauvegarde SQLite et active
 la nouvelle version. Les anciennes versions restent disponibles. Seul le
 contenu de `app/` est mis à jour. Les modifications du lanceur et des outils

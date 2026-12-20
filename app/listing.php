@@ -40,8 +40,10 @@ function contactFields(Projects $projects, int $id, ?array $contact, bool $debto
 function searchControls(string $url, string $entity, string $search, int $size, bool $hasRows,
     ?Closure $filters = null, ?Closure $sizeAction = null): void
 {
+    $feminine = in_array($entity, ['opération', 'facture'], true);
+    $plural = $entity === 'devis' ? 'devis' : $entity . 's';
     $placeholder = match ($entity) {
-        'opération' => 'Nom, n°, montant, date…',
+        'opération', 'facture', 'devis' => 'Nom, n°, montant, date…',
         'mouvement' => 'Nom, poste, montant, date…', 'prestataire', 'fournisseur' => 'Nom ou poste…', default => "Nom du {$entity}…",
     };
     ?>
@@ -50,14 +52,14 @@ function searchControls(string $url, string $entity, string $search, int $size, 
         <?php if ($filters) { $filters(); } ?>
         <div class="movement-search">
             <input type="search" name="q" maxlength="80" autocomplete="off" value="<?= h($search) ?>"
-                   aria-label="Rechercher <?= $entity === 'opération' ? 'une opération' : 'un ' . $entity ?>" placeholder="<?= $placeholder ?>">
+                   aria-label="Rechercher <?= ($feminine ? 'une ' : 'un ') . $entity ?>" placeholder="<?= $placeholder ?>">
             <button type="submit" aria-label="Rechercher">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                     <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
                 </svg>
             </button>
         </div>
-        <div class="sizes" role="group" aria-label="Nombre de <?= $entity ?>s à afficher">
+        <div class="sizes" role="group" aria-label="Nombre de <?= $plural ?> à afficher">
             <?php foreach (Projects::SIZES as $choice): ?>
                 <button type="submit" name="size" value="<?= $choice ?>" aria-pressed="<?= $choice === $size ? 'true' : 'false' ?>"><?= $choice ?: 'Tous' ?></button>
             <?php endforeach; ?>
@@ -65,7 +67,7 @@ function searchControls(string $url, string $entity, string $search, int $size, 
             <?php if ($sizeAction) { $sizeAction(); } ?>
         </div>
     </form>
-    <?php if (!$hasRows): ?><p class="muted"><?= $entity === 'opération' ? 'Aucune opération trouvée.' : "Aucun $entity " . ($search === '' ? 'pour le moment.' : 'trouvé') ?></p><?php endif; ?>
+    <?php if (!$hasRows): ?><p class="muted"><?= $feminine ? "Aucune $entity trouvée." : "Aucun $entity " . ($search === '' ? 'pour le moment.' : 'trouvé') ?></p><?php endif; ?>
     <?php
 }
 

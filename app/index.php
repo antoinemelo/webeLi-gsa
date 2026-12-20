@@ -1,37 +1,9 @@
 <?php
 declare(strict_types=1);
 
-if (isset($_GET['chevron'])) {
-    header('Content-Type: image/svg+xml');
-    echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5" stroke="#37645a" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    return;
-}
-if (isset($_GET['favicon'])) {
-    header('Content-Type: image/svg+xml');
-    readfile(__DIR__ . '/brand.svg');
-    return;
-}
-if (isset($_GET['print-js'])) {
-    header('Content-Type: application/javascript; charset=utf-8');
-    echo "document.querySelector('[data-print]').addEventListener('click', () => window.print());";
-    return;
-}
-if (isset($_GET['icon-font']) || isset($_GET['icon-catalog'])) {
-    $font = isset($_GET['icon-font']);
-    header('Content-Type: ' . ($font ? 'font/woff2' : 'application/json'));
-    readfile(__DIR__ . ($font ? '/Phosphor.woff2' : '/icons.json'));
-    return;
-}
-foreach (['calendar', 'entry', 'settings', 'icons', 'receipts', 'attachment', 'return'] as $script) {
-    if (isset($_GET[$script . '-js'])) {
-        header('Content-Type: application/javascript; charset=utf-8');
-        readfile(__DIR__ . '/' . $script . '.js');
-        return;
-    }
-}
-if (isset($_GET['style'])) {
-    header('Content-Type: text/css; charset=utf-8');
-    readfile(__DIR__ . '/style.css');
+if (isset($_GET['asset']) || isset($_GET['style']) || isset($_GET['entry-js']) || isset($_GET['calendar-js'])
+    || isset($_GET['favicon']) || isset($_GET['icon-font']) || isset($_GET['chevron'])) {
+    require __DIR__ . '/assets.php';
     return;
 }
 
@@ -64,6 +36,13 @@ function documentUrl(int $project, string $page, int $party, int $id): string
     return '?' . http_build_query($params + ['doc' => $id]);
 }
 
+function sessionCookie(int $expires): void
+{
+    $params = session_get_cookie_params();
+    unset($params['lifetime']);
+    setcookie(session_name(), session_id(), ['expires' => $expires] + $params);
+}
+
 function redirectHome(): never
 {
     header('Location: ./', true, 303);
@@ -71,7 +50,8 @@ function redirectHome(): never
 }
 
 $accounts = new Accounts($storage);
-$version = trim(file_get_contents(__DIR__ . '/VERSION'));
+define('APP_VERSION', trim(file_get_contents(__DIR__ . '/VERSION')));
+$version = APP_VERSION;
 $local = getenv('MSA_DEV') === '1';
 $setup = $accounts->needsSetup();
 $profile = isset($_SESSION['user']) ? $accounts->profile($_SESSION['user']) : null;
@@ -82,7 +62,7 @@ if (isset($_SESSION['user']) && (!$profile || $profile['revision'] !== ($_SESSIO
 }
 $email = $profile['email'] ?? null;
 $passwordUnconfirmed = !empty($_SESSION['via_code']) && $profile && $profile['mode'] === 'both';
-$siteAdmin = $email && $accounts->siteAdmin($_SESSION['user']);
+$siteAdmin = $email && $profile['site_admin'];
 $codeLogin = !$setup && !$email && ($_GET['page'] ?? '') === 'code';
 $notice = $_SESSION['notice'] ?? '';
 $savedPrint = $_SESSION['saved_print'] ?? null;
@@ -102,6 +82,22 @@ if (($catalogue[$projectId]['role'] ?? '') === 'sharing') {
         exit('Accès limité au partage des frais.');
     }
 }
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['attachment'])) {
+    session_write_close();
+    $documentId = (int) ($_GET['doc'] ?? 0);
+    $file = $projects && in_array($page, ['quote', 'invoice'], true)
+        ? $projects->attachment($projectId, $page, $documentId, true) : null;
+    if (!$file) {
+        http_response_code(404);
+        exit('Justificatif indisponible.');
+    }
+    $name = ($page === 'quote' ? 'devis' : 'facture') . '-' . $documentId . '.' . Attachment::EXTENSIONS[$file['mime']];
+    header('Content-Type: ' . $file['mime']);
+    header('Content-Disposition: attachment; filename="' . $name . '"');
+    echo $file['content'];
+    return;
+}
+
 const BUDGET_PAGE = 'documents&report=budget';
 const PLAN_PAGE = 'settings&report=plan';
 const BOOK_PAGE = 'documents&report=journal&edit=1';
@@ -137,7 +133,7 @@ if ($email && isset($catalogue[$projectId]) && in_array($page, ['payment', 'rece
     if (in_array($page, ['payment','receipt'], true) && $_SERVER['REQUEST_METHOD'] === 'GET') {
         $old = $projects->payments($projectId, $party, $incoming);
         $selected = (int) ($_GET['doc'] ?? (count($old) === 1 ? array_key_first($old) : 0));
-        if ($selected && isset($old[$selected]) && !$catalogue[$projectId]['archived'] && $catalogue[$projectId]['role'] !== 'entry') {
+        if ($selected && isset($old[$selected]) && !$catalogue[$projectId]['archived'] && in_array($catalogue[$projectId]['role'], ['owner','admin'], true)) {
             header('Location: ./?p=' . $projectId . '&page=' . ($incoming ? 'receive' : 'spend&provider=' . $party)
                 . '&edit=1&doc=' . $selected, true, 302);
             exit;
@@ -163,10 +159,21 @@ $archived = ($_GET['archived'] ?? '') === '1';
 $readOnly = false;
 $project = null;
 $search = '';
-$size = $_SESSION['sizes'][$projectId][$page] ?? Projects::PAGE_SIZE;
+$register = $page === 'documents' && in_array($_GET['report'] ?? '', ['invoices', 'quotes'], true);
+$side = in_array($_GET['side'] ?? '', ['d', 'c'], true) ? $_GET['side'] : '';
+$listKey = $register ? $_GET['report'] . $side : $page;
+$size = $_SESSION['sizes'][$projectId][$listKey] ?? Projects::PAGE_SIZE;
 $resultPage = 1;
 $results = null;
 $today = Rates::today();
+// The document menu needs only the project name, icon and access rights.
+if ($email && $page === 'documents' && !isset($_GET['report']) && isset($catalogue[$projectId])
+    && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $project = $catalogue[$projectId];
+    $base = '?p=' . $projectId . '&amp;page=';
+    require __DIR__ . '/view.php';
+    return;
+}
 if ($email && $page === 'sharing') {
     try {
         $group = $projects->expenseGroup($projectId);
@@ -188,12 +195,18 @@ if ($email && $page === 'sharing') {
         exit('Projet ou budget indisponible. Rouvrez le projet.');
     }
     $budgetId = $project['version']['id'];
-    $readOnly = (bool) $project['archived'];
-    $canManage = !$readOnly && $project['role'] !== 'entry';
+    $readOnly = $project['archived'] || $project['role'] === 'viewer';
+    $canManage = !$readOnly && in_array($project['role'], ['owner','admin'], true);
     $statementPreview = $_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['from'] ?? '') === 'statement'
         && ($_GET['print'] ?? '') === '1' && (int) ($_GET['doc'] ?? 0) > 0
         && in_array($page, ['claim','invoice','receive','spend','budget-flow'], true);
-    if ($readOnly && !$statementPreview && !in_array($page, ['overview', 'debitors', 'creditors', 'documents', 'ops', 'advances'], true)) {
+    $fromRegister = $_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['from'] ?? '') === 'register'
+        && ($_GET['print'] ?? '') === '1' && (int) ($_GET['doc'] ?? 0) > 0 && in_array($page, $documents, true);
+    if ($readOnly && !$statementPreview && !$fromRegister && !in_array($page, ['overview', 'debitors', 'creditors', 'documents', 'ops', 'advances'], true)) {
+        if ($project['role'] === 'viewer') {
+            http_response_code(403);
+            exit('Accès en lecture seule.');
+        }
         $page = 'overview';
     }
     [$debtor, $charge] = Projects::DEBTORS[$project['debtors']];
@@ -214,7 +227,7 @@ if ($email && $page === 'sharing') {
     $itemId = $page === 'receive' ? 0 : (int) ($_GET['target'] ?? 0);
     $item = array_column($project['items'], null, 'id')[$itemId] ?? null;
     $documentId = (int) ($_GET['doc'] ?? 0);
-    if (!$canManage && !$readOnly && !$statementPreview && (in_array($page, ['settings','budget-item','claim','invoice','quote','settlement'], true)
+    if (!$canManage && !$readOnly && !$statementPreview && !$fromRegister && (in_array($page, ['settings','budget-item','claim','invoice','quote','settlement'], true)
         || $documentId || ($page === 'participant' && $personId) || ($page === 'provider' && $providerId))) {
         http_response_code(403);
         exit('Administration du projet requise.');
@@ -336,6 +349,10 @@ if ($email && $page === 'sharing') {
     }
     $fromStatement = $document && ($_GET['from'] ?? '') === 'statement'
         && in_array($page, ['receive','spend','budget-flow','claim','invoice'], true);
+    if ($fromRegister) {
+        $formBack = 'documents&report=' . ($page === 'quote' || $claimKind === 'quote' ? 'quotes' : 'invoices')
+            . '&side=' . $side . '&resume=1';
+    }
     if ($fromStatement) {
         $statementAccount = match ($page) {
             'claim' => 'd' . $document['participant_id'],
@@ -352,7 +369,13 @@ if ($email && $page === 'sharing') {
             exit('Poste indisponible.');
         }
     }
-    if ($page === 'ops') {
+    if ($register) {
+        $kind = $reportKey === 'quotes' ? 'quote' : 'invoice';
+        $partyFilter = $side;
+        $postFilter = 0;
+        [$search, $resultPage, $opsOrder, $opsDescending] = isset($_GET['resume'])
+            ? ($_SESSION['register'][$projectId][$listKey] ?? ['', 1, 'date', true]) : ['', 1, 'date', true];
+    } elseif ($page === 'ops') {
         [$opsOrder, $opsDescending] = isset($_GET['resume'])
             ? ($_SESSION['sort'][$projectId]['ops'] ?? ['date', true]) : ['date', true];
         [$kind, $partyFilter, $postFilter, $search, $resultPage] = isset($_GET['resume'], $_SESSION['journal'][$projectId])
@@ -381,20 +404,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'PUT') {
     }
     return;
 }
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['attachment'])) {
-    $file = !empty($canManage) && $document && in_array($page, ['quote', 'invoice'], true)
-        ? $projects->attachment($projectId, $page, $documentId, true) : null;
-    if (!$file) {
-        http_response_code(404);
-        exit('Justificatif indisponible.');
-    }
-    $name = ($page === 'quote' ? 'devis' : 'facture') . '-' . $documentId . '.' . Attachment::EXTENSIONS[$file['mime']];
-    header('Content-Type: ' . $file['mime']);
-    header('Content-Disposition: attachment; filename="' . $name . '"');
-    echo $file['content'];
-    return;
-}
-
 function redirectProject(int $id, string $page): never
 {
     header('Location: ./?p=' . $id . '&page=' . $page, true, 303);
@@ -418,6 +427,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($action === 'logout') {
             $_SESSION = [];
+            sessionCookie(1);
             session_destroy();
             redirectHome();
         }
@@ -431,6 +441,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ? 'Si ce compte autorise les codes, consultez le dossier privé storage/mail-test/ sur cet ordinateur. Le code est valable 5 minutes.'
                 : 'Si ce compte autorise les codes, vérifiez votre boîte de réception et vos courriels indésirables. Le code est valable 5 minutes.';
             $_SESSION['code_address'] = $identifier;
+            $_SESSION['remember_code'] = input('remember') === '1';
             header('Location: ./?page=code', true, 303);
             exit;
         }
@@ -439,7 +450,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 : $accounts->authenticate(input('email'), input('password'), input('code'), $_SERVER['REMOTE_ADDR']);
             session_regenerate_id(true);
             $_SESSION = ['user' => $userId, 'revision' => $accounts->profile($userId)['revision'],
-                'via_code' => $action === 'verify-code'];
+                'via_code' => $action === 'verify-code', 'last' => time()];
+            if (input('remember') === '1') {
+                $_SESSION['expires'] = time() + 7 * 86400;
+                sessionCookie($_SESSION['expires']);
+            }
             redirectHome();
         }
         if (!$email) {
@@ -490,6 +505,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 unset($_SESSION['via_code']);
             }
             session_regenerate_id(true);
+            if (isset($_SESSION['expires'])) sessionCookie($_SESSION['expires']);
             $_SESSION['revision'] = $profile['revision'] + 1;
             $_SESSION['csrf'] = bin2hex(random_bytes(32));
             $_SESSION['notice'] = 'Profil enregistré.';
@@ -502,7 +518,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($readOnly && $action !== 'search') {
             http_response_code(403);
-            throw new DomainException('Réactivez le projet avant de le modifier.');
+            throw new DomainException('Ce projet est en lecture seule.');
         }
         if ($project && !$canManage && !in_array($action, ['search', 'participant', 'provider', 'receive', 'spend', 'budget-flow'], true)) {
             http_response_code(403);
@@ -541,10 +557,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             redirectProject($projectId, 'documents&report=journal' . $periodQuery);
         }
-        if ($project && $page === 'settings' && in_array($action, ['invite', 'revoke'], true)) {
+        if ($project && $page === 'settings' && in_array($action, ['invite', 'change-role', 'revoke'], true)) {
             if ($action === 'invite') {
                 $accounts->invite($_SESSION['user'], $projectId, input('email'), input('role'));
                 $_SESSION['notice'] = Accounts::localMailbox() ? 'Invitation de test déposée dans storage/mail-test.' : 'Invitation envoyée.';
+            } elseif ($action === 'change-role') {
+                $accounts->changeRole($_SESSION['user'], $projectId, (int) input('guest'), input('role'));
+                $_SESSION['notice'] = 'Rôle enregistré.';
             } else {
                 $accounts->revoke($_SESSION['user'], $projectId, (int) input('guest'));
                 $_SESSION['notice'] = 'Accès retiré.';
@@ -673,6 +692,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['notice'] = 'Remboursement enregistré.';
             redirectProject($projectId, $fromOps ? $opsBack : 'advances');
         }
+        if ($project && $canManage && input('refresh_rate') !== ''
+            && (($page === $action && in_array($page, ['quote','settings'], true))
+                || ($page === 'ops' && $action === 'refresh-rate'))) {
+            $day = $page === 'quote' ? input('date') : input('refresh_rate');
+            $code = input('currency');
+            if ($page === 'quote' && ($code === $project['base_currency']
+                || (!in_array($code, $project['currencies'], true) && $code !== ($document['currency'] ?? null)))) {
+                throw new DomainException('Choisissez une devise étrangère du projet.');
+            }
+            session_write_close();
+            $rates = $accounts->rates();
+            if (!$rates->forDay($day, manual: true)) throw new MissingQuoteRate($day);
+            $notice = 'Cours OFDF du ' . implode('.', array_reverse(explode('-', $day)));
+            if ($page === 'quote') {
+                $rate = $rates->pair($day, $code, $project['base_currency'], false);
+                $notice .= ' · 1 ' . $code . ' = ' . Rates::display($rate['numerator'], $rate['denominator'])
+                    . ' ' . $project['base_currency'] . '. Vérifiez le devis avant de l’enregistrer.';
+            } else {
+                $notice .= $page === 'settings' ? ' disponible. Vérifiez la configuration avant de l’enregistrer.' : ' disponible.';
+            }
+            $rateRefreshed = true;
+            if ($page === 'ops') redirectProject($projectId, 'ops&resume=1');
+            require __DIR__ . '/view.php';
+            return;
+        }
         if ($project && $page === $action && in_array($page, $documents, true)) {
             if ($page === 'claim') {
                 if (input('kind') !== $claimKind) {
@@ -742,19 +786,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'search' && $page === 'documents' && ($_GET['report'] ?? '') === 'budget') {
             redirectProject($projectId, BUDGET_PAGE . ($editing ? '&edit=1' : ''));
         }
-        if (in_array($page, ['overview', 'debitors', 'creditors', 'projects', 'ops'], true) && $action === 'search') {
+        if (($register || in_array($page, ['overview', 'debitors', 'creditors', 'projects', 'ops'], true)) && $action === 'search') {
             if ($page === 'ops' && isset($_POST['kind'])) {
                 $kind = input('kind');
                 $partyFilter = input('party');
                 $postFilter = (int) input('item');
-                if (isset(Projects::OPERATION_COLUMNS[input('sort')])) {
-                    $opsOrder = input('sort');
-                    $opsDescending = ($_GET['direction'] ?? '') === 'desc';
-                }
+            }
+            if (($register || $page === 'ops') && isset(Projects::OPERATION_COLUMNS[input('sort')])) {
+                $opsOrder = input('sort');
+                $opsDescending = ($_GET['direction'] ?? '') === 'desc';
             }
             $search = mb_substr(trim(input('q')), 0, 80);
             if (in_array(input('size'), ['10', '20', '50', '0'], true)) {
-                $size = $_SESSION['sizes'][$projectId][$page] = (int) input('size');
+                $size = $_SESSION['sizes'][$projectId][$listKey] = (int) input('size');
             }
             $resultPage = $size ? max(1, (int) input('result_page')) : 1;
         } elseif ($page !== 'updates') {
@@ -785,10 +829,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new DomainException('Action indisponible. Relancez la vérification.');
         }
     } catch (DomainException $exception) {
+        if ($exception instanceof MissingQuoteRate) $missingDay = $exception->day;
         if ($exception instanceof BudgetOverlap) $forecastOverlap = $exception;
         $error = $exception->getMessage();
     } catch (Throwable $exception) {
-        error_log('MSA: ' . $exception->getMessage());
+        error_log('GSA: ' . $exception->getMessage());
         $error = 'L’opération a échoué. Consultez le journal du serveur.';
     }
 }
@@ -800,14 +845,17 @@ if ($email && $page === 'projects') {
     }
     $listing = Projects::directory($catalogue, $search, $resultPage, $size, $archived);
     $counts = $projects->projectCounts(array_column($listing['rows'], 'id'));
+} elseif ($project && $register) {
+    $listing = $projects->journal($project, $kind, $side, 0, $search, $resultPage, $size, $opsOrder, $opsDescending);
+    $_SESSION['register'][$projectId][$listKey] = [$search, $listing['page'], $opsOrder, $opsDescending];
 } elseif ($project && $page === 'ops') {
     if (in_array($kind, ['billed', 'charge'], true)) {
         $kind = 'invoice';
     }
     if ($debtorPanel && in_array($kind, ['receipt', 'invoice'], true)) {
-        $listing = $projects->journal($projectId, $kind, $partyFilter, 0, '', 1, 0);
+        $listing = $projects->journal($project, $kind, $partyFilter, 0, '', 1, 0);
     } else {
-        $listing = $projects->journal($projectId, $kind, $partyFilter, $postFilter, $search, $resultPage, $size, $opsOrder, $opsDescending);
+        $listing = $projects->journal($project, $kind, $partyFilter, $postFilter, $search, $resultPage, $size, $opsOrder, $opsDescending);
         $_SESSION['sort'][$projectId]['ops'] = [$opsOrder, $opsDescending];
         $_SESSION['journal'][$projectId] = [$kind, $partyFilter, $postFilter, $search, $listing['page']];
     }

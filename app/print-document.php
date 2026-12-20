@@ -61,4 +61,4 @@ if (($_GET['from'] ?? '') === 'editor') {
         <p>Échéance du <?= h(dayLabel($document['due_on'])) ?></p>
     <?php endif; ?>
 </article>
-<script src="?print-js" defer></script>
+<script src="?asset=print-js&amp;v=<?= APP_VERSION ?>" defer></script>

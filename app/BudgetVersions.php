@@ -235,7 +235,7 @@ trait BudgetVersions
         unset($item);
         $manual = $nets = [];
         $project['budget_received'] = $project['budget_expected'] = 0;
-        foreach ($this->entries($project['id']) as $key => $entry) {
+        foreach ($this->entries($project) as $key => $entry) {
             if ($entry['internal']) continue;
             if (!$entry['date']) {
                 $project['undated'][] = $entry['number'];

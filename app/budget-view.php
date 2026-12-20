@@ -55,7 +55,7 @@ $period = $chosenBudget['starts_on'] ? dayLabel($chosenBudget['starts_on']) . ' 
     ? '&start=' . $chosenBudget['starts_on'] . '&end=' . $chosenBudget['ends_on'] : ''); ?>
 <?php if ($editing): ?>
     <?php require __DIR__ . '/budget-dialogs.php'; ?>
-    <script src="?calendar-js" defer></script>
+    <script src="?asset=calendar-js&amp;v=<?= APP_VERSION ?>" defer></script>
 <?php endif; ?>
 <?php if (!$sections): ?><p class="muted"><?= $project['items'] ? 'Aucun poste ne correspond à cette composition.' : 'Aucun poste pour le moment.' ?></p><?php endif; ?>
 <?php foreach ($sections as $number => $section):
@@ -99,7 +99,7 @@ $period = $chosenBudget['starts_on'] ? dayLabel($chosenBudget['starts_on']) . ' 
             $label = $linked ? 'Consulter' : ($kind === 'expense' ? 'Ajouter une dépense pour' : 'Ajouter un mouvement pour');
             $amountUrl = $linked ? $url : ($editing ? ($line['entries'] ? $history . $filter : '') : ($readOnly ? '' : $url));
             if ($line['source'] === 'called') $amountUrl .= '&amp;kind=revenue';
-            $forecast = $line['planned'] !== null ? wholeUnits($planned) : '—';
+            $forecast = $line['planned'] !== null ? tableAmount($planned, true) : '—';
             $over = $line['planned'] !== null && (($costs && $difference < 0) || ($group === 'income' && $difference > 0));
         ?>
             <tr data-return-row="<?= $id ?>">
@@ -114,47 +114,47 @@ $period = $chosenBudget['starts_on'] ? dayLabel($chosenBudget['starts_on']) . ' 
                 </th>
                 <?php if (!$offbook): ?><td>
                     <?php if ($amountUrl): ?>
-                        <a href="<?= $amountUrl ?>" aria-label="<?= $actualLabel ?> pour <?= $name ?>"><?= wholeUnits($actual) ?></a>
-                    <?php else: ?><?= wholeUnits($actual) ?><?php endif; ?>
+                        <a href="<?= $amountUrl ?>" aria-label="<?= $actualLabel ?> pour <?= $name ?>"><?= tableAmount($actual, true) ?></a>
+                    <?php else: ?><?= tableAmount($actual, true) ?><?php endif; ?>
                 </td><?php endif; ?>
                 <?php if ($showQuotes): ?>
                     <td><?php if ($kind === $group):
                         $newQuote = $costs ? 'quote&amp;target=' : 'claim&amp;kind=quote&amp;income_item=';
                         $quoteUrl = !$canManage ? $base . 'ops&amp;kind=quote&amp;item=' . $id : ($editing ? $history . 'quote' : $base . $newQuote . $id);
                     ?>
-                        <a href="<?= $quoteUrl ?>" aria-label="Devis pour <?= $name ?>"><?= $line['quoted'] === null ? '—' : wholeUnits($line['quoted']) ?></a>
+                        <a href="<?= $quoteUrl ?>" aria-label="Devis pour <?= $name ?>"><?= $line['quoted'] === null ? '—' : tableAmount($line['quoted'], true) ?></a>
                     <?php else: ?>—<?php endif; ?></td>
                 <?php endif; ?>
                 <td><?php if ($editing): ?><a href="<?= $edit ?>" aria-label="Budget de <?= $name ?>"><?= $forecast ?></a>
                     <?php else: ?><?= $forecast ?><?php endif; ?></td>
-                <?php if (!$offbook): ?><td class="<?= $over ? 'over' : '' ?>"><?= $line['planned'] === null ? '—' : wholeUnits($difference) ?></td><?php endif; ?>
+                <?php if (!$offbook): ?><td class="<?= $over ? 'over' : '' ?>"><?= $line['planned'] === null ? '—' : tableAmount($difference, true) ?></td><?php endif; ?>
             </tr>
         <?php endforeach; ?>
         </tbody>
         <tfoot><tr>
             <th scope="row">Total</th>
-            <?php if (!$offbook): ?><td><?= wholeUnits($section['actual']) ?></td><?php endif; ?>
-            <?php if ($showQuotes): ?><td><?= $section['quoted'] === null ? '—' : wholeUnits($section['quoted']) ?></td><?php endif; ?>
-            <td><?= wholeUnits($section['planned']) ?></td>
-            <?php if (!$offbook): ?><td><?= wholeUnits($gap) ?></td><?php endif; ?>
+            <?php if (!$offbook): ?><td><?= tableAmount($section['actual'], true) ?></td><?php endif; ?>
+            <?php if ($showQuotes): ?><td><?= $section['quoted'] === null ? '—' : tableAmount($section['quoted'], true) ?></td><?php endif; ?>
+            <td><?= tableAmount($section['planned'], true) ?></td>
+            <?php if (!$offbook): ?><td><?= tableAmount($gap, true) ?></td><?php endif; ?>
         </tr></tfoot>
     </table>
 </div>
-<?php if ($costs && $section['reserved']): ?><small><?= wholeUnits($section['reserved']) ?> réservés sur les devis acceptés, versements déduits.</small><?php endif; ?>
+<?php if ($costs && $section['reserved']): ?><small><?= tableAmount($section['reserved'], true) ?> réservés sur les devis acceptés, versements déduits.</small><?php endif; ?>
 <?php if ($section['quoted'] === null): ?><small>Le cours OFDF manque pour au moins un devis accepté. Les montants concernés et leur total sont indisponibles.</small><?php endif; ?>
 <?php if ($offbook): ?><small>Prévisions hors bilan et hors résultat, sans effet sur les liquidités.</small><?php endif; ?>
 <?php endforeach; ?>
 <?php if (!$layout['groups'] && !$automaticIncome && $incomeItems && $canManage && ($unallocated = $project['budget_received'] - array_sum(array_column($incomeItems, 'allocated'))) > 0): ?>
-    <small class="budget-hint"><a href="<?= $base ?>ops&amp;edit=1&amp;kind=no-income-item"><?= wholeUnits($unallocated) ?> encaissés sans poste de revenu ›</a></small>
+    <small class="budget-hint"><a href="<?= $base ?>ops&amp;edit=1&amp;kind=no-income-item"><?= tableAmount($unallocated, true) ?> encaissés sans poste de revenu ›</a></small>
 <?php endif; ?>
-<script src="?return-js" defer></script>
+<script src="?asset=return-js&amp;v=<?= APP_VERSION ?>" defer></script>
 <?php if (isset($counts['income'], $counts['expense']) || ($counts['expense'] ?? 0) > 1 || ($counts['income'] ?? 0) > 1): ?>
     <h3>Prévisions</h3>
     <dl class="budget-summary">
-        <?php if (isset($counts['income'])): ?><div><dt>Revenus nets</dt><dd><?= wholeUnits($forecasts['income']) ?></dd></div><?php endif; ?>
-        <?php if (isset($counts['expense'])): ?><div><dt>Charges nettes</dt><dd><?= wholeUnits($forecasts['expense']) ?></dd></div><?php endif; ?>
+        <?php if (isset($counts['income'])): ?><div><dt>Revenus nets</dt><dd><?= tableAmount($forecasts['income'], true) ?></dd></div><?php endif; ?>
+        <?php if (isset($counts['expense'])): ?><div><dt>Charges nettes</dt><dd><?= tableAmount($forecasts['expense'], true) ?></dd></div><?php endif; ?>
         <?php if (isset($counts['income'], $counts['expense'])): ?>
-            <div class="report-total"><dt>Résultat budgété</dt><dd><?= wholeUnits($forecasts['income'] - $forecasts['expense']) ?></dd></div>
+            <div class="report-total"><dt>Résultat budgété</dt><dd><?= tableAmount($forecasts['income'] - $forecasts['expense'], true) ?></dd></div>
         <?php endif; ?>
     </dl>
 <?php endif; ?>
