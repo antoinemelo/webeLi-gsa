@@ -450,7 +450,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($codeLogin && ($action === 'request-code' || ($action === 'verify-code' && input('request_code') === '1'))) {
             $identifier = trim(input('email'));
             if ($identifier === '' || strlen($identifier) > 254) {
-                throw new DomainException('Indiquez votre adresse courriel ou votre nom d’utilisateur.');
+                throw new DomainException('Indiquez votre adresse courriel ou votre pseudonyme.');
             }
             $accounts->requestCode($identifier, $_SERVER['REMOTE_ADDR']);
             $_SESSION['notice'] = Accounts::localMailbox()

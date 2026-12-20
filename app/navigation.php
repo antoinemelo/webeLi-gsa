@@ -70,17 +70,22 @@ if ($project && $actors && !$readOnly && !$archived) {
             <span class="badge">Lecture seule</span>
         <?php endif; ?>
     <?php else: ?>
-        <a class="brand" href="?page=projects" aria-label="GSA · Mes projets">
+        <a class="brand" href="?page=projects" aria-label="GSA · Mes activités">
             <img src="?asset=gsa-logo&amp;v=<?= APP_VERSION ?>" alt="GSA" width="947" height="490">
         </a>
     <?php endif; ?>
-    <?php
+    <?php if ($profileProject): ?>
+        <a class="header-actions project-brand" href="?p=<?= $projectId ?><?= $profileProject['role'] === 'sharing' ? '&amp;page=sharing' : '' ?>"
+            aria-label="<?= h($profileProject['name']) ?>" title="<?= h($profileProject['name']) ?>">
+            <i class="project-glyph" aria-hidden="true">&#<?= ProjectIcons::glyph($profileProject) ?>;</i>
+        </a>
+    <?php else:
         $context = $projectId && isset($catalogue[$projectId]) ? '&amp;p=' . $projectId : '';
         $tools = [];
         if ($currentProject && !$currentProject['archived'] && in_array($currentProject['role'], ['owner', 'admin'], true)) {
             $tools['Configuration du projet'] = ['gear-six', '?page=settings' . $context, 'settings-link'];
         }
-        if ($currentProject) $tools['Mes projets'] = ['squares-four', '?page=projects', ''];
+        if ($currentProject) $tools['Mes activités'] = ['squares-four', '?page=projects', ''];
         if ($siteAdmin && $page === 'projects') {
             $tools['Utilisateurs et rôles'] = ['user-gear', '?page=roles', ''];
             $tools['Mises à jour'] = ['arrows-clockwise', '?page=updates', ''];
@@ -113,6 +118,7 @@ if ($project && $actors && !$readOnly && !$archived) {
                 <?php endforeach; ?>
             </div>
         </div>
+    <?php endif; ?>
 </header>
 <?php if ($withNav):
     $section = match (true) {
@@ -148,4 +154,6 @@ if ($project && $actors && !$readOnly && !$archived) {
     <?php endforeach; ?>
 </nav>
 <?php endif; ?>
-<script src="?asset=navigation-js&amp;v=<?= APP_VERSION ?>" defer></script>
+<?php if (!$profileProject): ?>
+    <script src="?asset=navigation-js&amp;v=<?= APP_VERSION ?>" defer></script>
+<?php endif; ?>

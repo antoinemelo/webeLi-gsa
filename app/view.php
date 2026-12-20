@@ -38,7 +38,7 @@ function actionField(string $action): void
 
 $minPasswordLength = Accounts::MIN_PASSWORD_LENGTH;
 $title = $group['name'] ?? $project['name'] ?? (!$email ? ($setup ? 'Créer mon accès' : 'Connexion') : match ($page) {
-    'profile' => 'Mon profil', 'projects' => 'Mes projets', 'new-project' => 'Nouveau projet',
+    'profile' => 'Mon profil', 'projects' => 'Mes activités', 'new-project' => 'Nouveau projet',
     'roles' => 'Utilisateurs et rôles', default => 'Mises à jour',
 });
 ?>
@@ -58,6 +58,7 @@ $title = $group['name'] ?? $project['name'] ?? (!$email ? ($setup ? 'Créer mon 
 </head>
 <?php
 $currentProject = ($project || isset($group)) ? $catalogue[$projectId] : null;
+$profileProject = $page === 'profile' ? ($catalogue[$projectId] ?? null) : null;
 $limitedAccess = ($currentProject['role'] ?? '') === 'sharing';
 $withNav = $currentProject && !$limitedAccess;
 ?>
@@ -85,16 +86,15 @@ $withNav = $currentProject && !$limitedAccess;
 <?php elseif ($email && $page === 'profile'): ?>
     <?php
     $mode = $error ? input('mode') : $profile['mode'];
-    $return = $catalogue[$projectId] ?? null;
     ?>
     <main class="workspace">
         <div class="entry">
-            <a class="back" href="<?= $return ? '?p=' . $projectId : '?page=projects' ?>">‹ <?= $return ? h($return['name']) : 'Mes projets' ?></a>
+            <?php if (!$profileProject): ?><a class="back" href="?page=projects">‹ Mes activités</a><?php endif; ?>
             <div class="profile-heading">
                 <h1>Mon profil</h1>
                 <form method="post">
                     <?php actionField('logout'); ?>
-                    <button class="text" type="submit">Se déconnecter</button>
+                    <button class="text" type="submit"><?php appIcon('sign-out'); ?>Se déconnecter</button>
                 </form>
             </div>
             <p class="caption"><?= h($email) ?><?= $siteAdmin ? ' · Superadmin' : '' ?></p>
@@ -102,15 +102,16 @@ $withNav = $currentProject && !$limitedAccess;
             <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
             <form class="stack profile-form" method="post">
                 <?php actionField('profile'); ?>
-                <label>Nom de la personne
+                <div>
                     <input name="name" autocomplete="name" maxlength="100" placeholder="Prénom et nom"
+                        aria-label="Prénom et nom" aria-describedby="name-help"
                         value="<?= h($error ? input('name') : ($profile['name'] ?? '')) ?>">
-                    <small>Ce nom apparaît dans vos partages de frais.</small>
-                </label>
-                <label>Nom d’utilisateur
+                    <small id="name-help">Apparaît dans vos partages de frais.</small>
+                </div>
+                <label>Pseudonyme
                     <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64"
                         value="<?= h($error ? input('username') : ($profile['username'] ?? '')) ?>" <?= $profile['username'] ? 'required' : 'placeholder="Facultatif"' ?>>
-                    <small>Vous pouvez vous connecter avec ce nom ou votre adresse courriel.</small>
+                    <small>Nom d'utilisateur utilisé lors de la connexion.</small>
                 </label>
                 <label>Mode de connexion
                     <select name="mode">
@@ -119,11 +120,11 @@ $withNav = $currentProject && !$limitedAccess;
                         <?php endforeach; ?>
                     </select>
                 </label>
-                <small class="code-help"><?= Accounts::localMailbox() ? 'En test, les codes restent sur cet ordinateur dans le dossier privé storage/mail-test/.' : 'Le code à 4 chiffres est envoyé par courriel et reste valable 5 minutes.' ?></small>
+                <small class="code-help"><?= Accounts::localMailbox() ? 'En test, les codes restent sur cet ordinateur dans le dossier privé storage/mail-test/.' : 'Le code à 4 chiffres envoyé par courriel.' ?></small>
                 <fieldset class="stack profile-password">
                     <label>Nouveau mot de passe
                         <input type="password" name="password" autocomplete="new-password" minlength="<?= $minPasswordLength ?>" maxlength="72">
-                        <small><?= $minPasswordLength ?> caractères minimum, dont une majuscule et un caractère spécial.</small>
+                        <small><?= $minPasswordLength ?> caractères, dont une majuscule et un caractère spécial.</small>
                     </label>
                     <label>Confirmer le mot de passe
                         <input type="password" name="confirm_password" autocomplete="new-password" maxlength="72">
@@ -131,7 +132,7 @@ $withNav = $currentProject && !$limitedAccess;
                     <?php if ($passwordUnconfirmed): ?>
                         <small>Pour désactiver la connexion par code, définissez d’abord un mot de passe.</small>
                     <?php elseif ($profile['has_password'] && $profile['mode'] !== 'code'): ?>
-                        <small>Laissez ces deux champs vides pour conserver le mot de passe actuel.</small>
+                        <small>Si aucun mot de passe n'est précisé, l'actuel est conservé.</small>
                     <?php endif; ?>
                 </fieldset>
                 <button type="submit">Enregistrer mon profil</button>
@@ -148,7 +149,7 @@ $withNav = $currentProject && !$limitedAccess;
     </main>
 <?php else: ?>
 <main class="<?= $email ? 'admin' : 'login' ?>">
-    <?php if ($email): ?><a class="back" href="?page=projects">‹ Mes projets</a><?php endif; ?>
+    <?php if ($email): ?><a class="back" href="?page=projects">‹ Mes activités</a><?php endif; ?>
     <h1><?= h($title) ?></h1>
     <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
     <?php if ($codeLogin): ?>

@@ -75,7 +75,7 @@ $listUrl .= ($editing ? '&amp;edit=1' : '') . ($archived ? '&amp;archived=1' : '
             <?php if (!$dues && $canManage): ?>
                 <a href="<?= $base ?>quote&amp;from=creditors<?= $editing ? '&amp;edit=1' : '' ?>">+ Devis</a>
             <?php endif; ?>
-            <?php if ($editing): ?><a href="<?= $base . $type ?>&amp;edit=1">+ Ajouter</a><?php endif; ?>
+            <?php if ($editing): ?><a class="add-actor" href="<?= $base . $type ?>&amp;edit=1">+ Ajouter</a><?php endif; ?>
         </div>
     <?php endif; ?>
 </div>

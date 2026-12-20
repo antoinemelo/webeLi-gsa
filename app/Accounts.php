@@ -127,7 +127,7 @@ final class Accounts
             }
         }
         if ($username !== '' && !preg_match('/\A[a-zA-Z0-9_.-]{1,64}\z/', $username)) {
-            throw new DomainException('Le nom d’utilisateur accepte les lettres sans accent, les chiffres, le point, le tiret et le tiret bas.');
+            throw new DomainException('Le pseudonyme accepte les lettres sans accent, les chiffres, le point, le tiret et le tiret bas.');
         }
         if (!isset(self::MODES[$mode])) {
             throw new DomainException('Choisissez un mode de connexion.');
@@ -139,11 +139,11 @@ final class Accounts
                 throw new DomainException('Votre profil a changé. Reconnectez-vous.');
             }
             if ($username === '' && $user['username'] !== null) {
-                throw new DomainException('Indiquez un nom d’utilisateur.');
+                throw new DomainException('Indiquez un pseudonyme.');
             }
             if ($username !== '' && $this->run('SELECT 1 FROM profiles WHERE username = ? AND user_id <> ?',
                 [$username, $id])->fetchColumn()) {
-                throw new DomainException('Ce nom d’utilisateur est déjà utilisé.');
+                throw new DomainException('Ce pseudonyme est déjà utilisé.');
             }
             if ($mode !== 'code' && $password === '' && ($user['password_hash'] === '' || $user['mode'] === 'code')) {
                 throw new DomainException('Définissez un mot de passe pour activer cette connexion.');

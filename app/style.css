@@ -435,9 +435,9 @@ html:has(.bill-picker[open]) { overflow: hidden; }
 .project-list { list-style: none; margin: 0; padding: 0; }
 .project-list li { display: flex; align-items: center; gap: .75rem; border-top: 1px solid var(--line); }
 .project-list li > a { display: flex; flex: 1; min-width: 0; align-items: center; gap: .75rem; padding: .75rem 0; font-weight: 600; white-space: nowrap; }
-.project-list li > a span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-.project-list li > a:hover span { text-decoration: underline; }
-.project-list small { flex: none; margin: 0; }
+.project-list li > a > span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.project-list li > a:hover > span { text-decoration: underline; }
+.project-list small { display: flex; align-items: center; flex: none; margin: 0; }
 .project-list .text { font-size: .86rem; color: var(--muted); padding-inline: .25rem; }
 .project-list .text svg { display: none; }
 .transfer { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .9rem; }
@@ -716,6 +716,7 @@ html:has(.debtor-sheet[open]) { overflow: hidden; }
 .calendar button:disabled { opacity: .3; }
 .profile-heading { flex-wrap: wrap; gap: 0 .75rem; margin-bottom: .7rem; }
 .profile-heading h1 { margin: 0; }
+.profile-heading .text { display: inline-flex; align-items: center; gap: .35rem; }
 .profile-form:has([name="mode"] option[value="code"]:checked) .profile-password,
 .profile-form:has([name="mode"] option[value="password"]:checked) .code-help { display: none; }
 .profile-password { gap: .9rem; }
@@ -974,7 +975,7 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
 @media screen and (max-width: 600px) {
     .workspace > .entry { padding: 0; border: 0; box-shadow: none; background: transparent; }
     .party-heading .party-actions a, .new-doc summary { font-size: .86rem; padding-inline: .7rem; }
-    .project-list li { padding-inline: .35rem 0; }
+    .project-list li { padding-inline: .5rem .75rem; }
     .movement { padding-inline: .45rem; }
     .ops-table tr > :last-child:not([colspan]), .ledger-table :is(.debitors,.creditors) tr > :last-child { padding-right: .25rem; }
     .ledger-table:has(.debitors,.creditors) tr > :first-child { padding-left: .28rem; }
@@ -1302,9 +1303,15 @@ button[name="refresh_rate"]:disabled { opacity: .65; cursor: default; }
     .with-nav:has(.project-nav .edit-toggle) { padding-bottom: calc(7.6rem + env(safe-area-inset-bottom)); }
     html:has(.project-nav .edit-toggle) { scroll-padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
     .actor-tabs { width: 100%; }
+    .party-heading:has(.add-actor:only-child) .actor-tabs { width: auto; flex: auto; }
     .actor-tabs a { flex: 1; padding-inline: .2rem; font-size: clamp(.88rem, 4vw, 1rem); }
     .count-detail { display: none; }
-    .count-short { display: inline; color: var(--ink); font-weight: 650; }
+    .count-short {
+        display: inline-flex; align-items: center; gap: .32rem; color: var(--ink);
+        font-size: clamp(.8rem, 3.55vw, .9rem); font-weight: 650; font-variant-numeric: tabular-nums;
+    }
+    .count-short > span { display: inline-flex; align-items: center; gap: .16rem; }
+    .count-short .app-icon { font-size: 1rem; }
     .listing .doc-filters select, .statement-choice select, .period-choice input { font-size: 1rem; }
     .listing .sizes button, .list-tabs a { min-height: 2.75rem; }
     .new-doc > div { max-height: calc(100dvh - var(--bar) - 11rem); overflow-y: auto; }

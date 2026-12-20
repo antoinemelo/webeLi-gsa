@@ -10,7 +10,7 @@ $fields = static function (string $action, int $id) use ($search, $listing): voi
     <input type="hidden" name="result_page" value="<?= $listing['page'] ?>">
 <?php }; ?>
 <main class="workspace role-directory">
-    <a class="back" href="?page=projects">‹ Mes projets</a>
+    <a class="back" href="?page=projects">‹ Mes activités</a>
     <h1>Utilisateurs et rôles</h1>
     <p class="muted">Chaque compte a un rôle sur le site et des droits propres à chaque projet.</p>
     <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>

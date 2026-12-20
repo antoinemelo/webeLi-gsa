@@ -58,7 +58,9 @@ test('serveur, activation, connexion et administration', async ({ page, request 
       await expect(button('Se déconnecter')).toHaveCount(0);
       await headerLink(page, 'Mon profil');
       await expect(page.getByRole('heading', { name: 'Mon profil' })).toBeVisible();
-      await expect(page.locator('main').getByRole('button', { name: 'Se déconnecter' })).toBeInViewport();
+      const logout = button('Se déconnecter');
+      await expect(logout).toBeInViewport();
+      await expect(logout.locator('.app-icon')).toBeVisible();
     }
     async function checkLayout(name) {
       await page.waitForLoadState('load');
@@ -85,7 +87,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await page.getByLabel('Code d’activation').fill(code);
     await page.getByLabel('Mot de passe').fill(password);
     await page.getByRole('button', { name: 'Créer mon compte' }).click();
-    await expect(page.getByRole('heading')).toHaveText('Mes projets');
+    await expect(page.getByRole('heading')).toHaveText('Mes activités');
     await expectSiteTools(page,true);
     await checkLayout('projets-vide');
     await headerLink(page, 'Mises à jour');
@@ -95,6 +97,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await checkLayout('admin-mobile');
     await openProfile();
     await expectSiteTools(page,false);
+    await expect(page.getByText("Si aucun mot de passe n'est précisé, l'actuel est conservé.",{exact:true})).toBeVisible();
     await checkLayout('profil-mobile');
     await page.getByLabel('Nouveau mot de passe').fill('x');
     await button('Se déconnecter').click();
@@ -493,8 +496,8 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await expect(debtorNameLinks).toHaveCount(0);
     await expect(link('Cotisation de Louise')).toHaveText("500");
     const openProjects = async () => {
-      if (await page.locator('.brand').isVisible()) await link('GSA · Mes projets').click();
-      else await headerLink(page, 'Mes projets');
+      if (await page.locator('.brand').isVisible()) await link('GSA · Mes activités').click();
+      else await headerLink(page, 'Mes activités');
     };
     await openProjects();
     await expect(link('Essai association')).toHaveAccessibleDescription('4 membres · 1 fournisseur');
@@ -526,7 +529,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await headerLink(page, 'Mises à jour');
     await expect(page).toHaveURL(url+'?page=updates');
     await expectSiteTools(page,false);
-    await link('‹ Mes projets').click();
+    await link('‹ Mes activités').click();
     await expect(link('Essai association')).toHaveAccessibleDescription('4 clients · 1 fournisseur');
     await page.setViewportSize({ width: 360, height: 760 });
     await link('+ Ajouter').click();
@@ -558,7 +561,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await openProjects();
     await button('Archiver Essai association').click();
     await expect(link('Essai association')).toHaveCount(0);
-    await page.getByRole('link', {name:/^Archivés/}).click();
+    await page.getByRole('link', {name:/^Archivées/}).click();
     await expect(link('Essai association')).toHaveAccessibleDescription('4 clients · 1 fournisseur');
     await link('Essai association').click();
     await expect(page.locator('.cash h2')).toHaveText("550.-");
@@ -636,9 +639,14 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await page.goto(url + '?p=1');
     await openProfile();
     await expect(page).toHaveURL(url + '?page=profile&p=1');
+    await expect(page.locator('.back, .profile-link')).toHaveCount(0);
+    await expect(link('Essai association')).toHaveAttribute('href','?p=1');
+    await expect(link('Essai association').locator('.project-glyph')).toBeVisible();
     await expect(page.getByLabel('Nouveau mot de passe')).toHaveAttribute('minlength', '8');
-    await expect(page.getByText('8 caractères minimum, dont une majuscule et un caractère spécial.')).toBeVisible();
-    await expect(page.getByLabel('Nom d’utilisateur')).toHaveValue('alex');
+    await expect(page.getByText('8 caractères, dont une majuscule et un caractère spécial.')).toBeVisible();
+    await expect(page.getByText('Apparaît dans vos partages de frais.',{exact:true})).toBeVisible();
+    await expect(page.getByLabel('Pseudonyme')).toHaveValue('alex');
+    await expect(page.getByText("Nom d'utilisateur utilisé lors de la connexion.",{exact:true})).toBeVisible();
     await expect(page.getByLabel('Mode de connexion')).toHaveValue('both');
     await checkLayout('profil');
     await page.getByLabel('Mode de connexion').selectOption('password');
@@ -997,7 +1005,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await openProfile();
     await expect(page.getByLabel('Mode de connexion')).toHaveValue('code');
     await expect(page.getByLabel('Nouveau mot de passe')).toBeHidden();
-    await page.getByLabel('Nom d’utilisateur').fill('autre');
+    await page.getByLabel('Pseudonyme').fill('autre');
     await page.getByLabel('Mode de connexion').selectOption('password');
     await page.getByLabel('Nouveau mot de passe').fill('Essai!42');
     await page.getByLabel('Confirmer le mot de passe').fill('Essai!42');
@@ -1256,7 +1264,7 @@ test('encaissements sur une liste filtrée, pagination et défilement', async ({
     await page.getByLabel('Adresse courriel').fill(email);
     await page.getByLabel('Mot de passe').fill('Test!Compta1');
     await button('Créer mon compte administrateur').click();
-    await expect(page.getByRole('heading',{name:'Mes projets'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Mes activités'})).toBeVisible();
     const participants = Array.from({length:42}, (_,i) => ({
       name: 'Équipe ' + String(i + 1).padStart(2,'0'), email:'m'+i+'@example.invalid', received:100,
     }));
@@ -1367,7 +1375,7 @@ test('recherche et tri des factures émises et reçues, tiers fixé depuis sa fi
     await page.getByLabel('Adresse courriel').fill('admin@example.invalid');
     await page.getByLabel('Mot de passe').fill('Test!123');
     await button('Créer mon compte administrateur').click();
-    await expect(page.getByRole('heading',{name:'Mes projets'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Mes activités'})).toBeVisible();
     execFileSync('php',['-r',`
       require 'bootstrap.php'; require 'app/Accounts.php'; require 'app/Projects.php'; require 'app/Rates.php';
       $p = (new Accounts($storage))->projects(1);
@@ -1691,7 +1699,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await page.getByLabel('Adresse courriel').fill(email);
     await page.getByLabel('Mot de passe').fill('Test!Compta1');
     await button('Créer mon compte administrateur').click();
-    await expect(heading('Mes projets')).toBeVisible();
+    await expect(heading('Mes activités')).toBeVisible();
     const data = {admin:{name:'Admin', username:'admin', email}, name:'Voyage', fee:450, budget:{Logement:800},
       participants:Array.from({length:11},(_,i)=>({name:'Test '+(i+1),email:'test'+i+'@example.invalid'}))};
     execFileSync('php',['bin/import-project.php'],{cwd,env,input:JSON.stringify(data)});
@@ -2119,7 +2127,7 @@ test('versions du budget, exercice et consultation des pièces depuis un extrait
     await page.getByLabel('Adresse courriel').fill(email);
     await page.getByLabel('Mot de passe').fill('Test!Compta1');
     await button('Créer mon compte administrateur').click();
-    await expect(page.getByRole('heading',{name:'Mes projets'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Mes activités'})).toBeVisible();
     const data = {name:'Gestion',admin:{name:'Admin',username:'admin',email},fee:150,
       participants:[{name:'Test',email:'test2@example.invalid',received:30}],budget:{Frais:500},
       expenses:[{budget:'Frais',label:'Sans date',amount:50}]};
@@ -2659,7 +2667,13 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await button(guest,'Confirmer l’annulation').click();
     await expect(guest.getByRole('status')).toContainText('Dépense annulée');
     await expect(expenses).toHaveCount(1);
-    execFileSync('php',['-r',`require "bootstrap.php"; $db=new PDO("sqlite:$storage/msa.sqlite");
+    execFileSync('php',['-r',`
+      require 'bootstrap.php'; require "$app/Accounts.php"; require "$app/Projects.php"; require "$app/Rates.php";
+      $p=(new Accounts($storage))->projects(1);
+      for ($i=1;$i<=17;++$i) $p->saveParticipant(1,0,'Personne '.$i,'p'.$i.'@example.invalid');
+      $p->addBudgetItem(1,'Divers','100');
+      for ($i=1;$i<=3;++$i) $p->saveProvider(1,0,'Service '.$i,'',1);
+      $db=new PDO("sqlite:$storage/msa.sqlite");
       $db->exec("INSERT INTO fx_daily VALUES ('2025-05-01','2025-05-01',90000000,80000000)");
       $db->prepare("INSERT INTO fx_attempts VALUES ('2025-05-02',?),('2024-01-01',?),('manual:2024-01-01',?)")
         ->execute([time()+900,time()+900,time()+900]);`],{cwd,env});
@@ -2693,19 +2707,32 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await expect(expenses).toHaveCount(1);
     await expect(guest.locator('.group-totals strong').last()).toHaveText("3'270.01");
     await guest.goto(url+'?page=projects');
-    await expect(guest.locator('.project-list small')).toHaveText('Partage des frais');
+    const counts = guest.locator('.project-list small');
+    const rightSpace = () => counts.evaluate(el =>
+      el.closest('li').getBoundingClientRect().right - el.getBoundingClientRect().right);
+    await expect(counts).toHaveText('Partage des frais');
+    await expect(counts.locator('.app-icon')).toHaveCount(0);
+    expect(await rightSpace()).toBeGreaterThanOrEqual(12);
+    await guest.screenshot({path:test.info().outputPath('activites-partage.png')});
     await guest.locator('.project-list a').click();
     await page.reload();
     await page.screenshot({path:test.info().outputPath('partage-desktop.png'),fullPage:true});
+    const glyph = await guest.locator('.project-brand .project-glyph').textContent();
     await headerLink(guest,'Mon profil');
-    const displayName = guest.getByLabel('Nom de la personne');
+    const returnToTrip = guest.getByRole('link',{name:'Week-end à Lausanne',exact:true});
+    await expect(returnToTrip.locator('.project-glyph')).toHaveText(glyph);
+    await expect(guest.locator('.back, .profile-link, .menu-button')).toHaveCount(0);
+    await expect(guest.getByText('Nom de la personne',{exact:true})).toHaveCount(0);
+    const displayName = guest.getByRole('textbox',{name:'Prénom et nom',exact:true});
+    await expect(displayName).toHaveAccessibleDescription('Apparaît dans vos partages de frais.');
     await displayName.fill('Julie Lévy');
     await button(guest,'Enregistrer mon profil').click();
     await expect(guest.getByRole('status')).toHaveText('Profil enregistré.');
     await expect(displayName).toHaveValue('Julie Lévy');
-    await expect(guest.getByLabel('Nom d’utilisateur')).toHaveValue('');
+    await expect(guest.getByLabel('Pseudonyme')).toHaveValue('');
     await guest.screenshot({path:test.info().outputPath('nom-profil.png'),fullPage:true});
-    await guest.locator('.back').click();
+    await returnToTrip.click();
+    await expect(guest).toHaveURL(url+'?p=1&page=sharing');
     await expect(guest.locator('.group-payment')).toContainText('noe → Julie Lévy');
     await page.setViewportSize({width:320,height:760});
     await participation.click();
@@ -2765,6 +2792,22 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await expect(guest.locator('.edit-toggle,.new-doc')).toHaveCount(0);
     await guest.getByRole('link',{name:'Partage',exact:true}).click();
     await expect(guest.locator('.group-expenses').first()).toContainText('Hébergement');
+    await guest.goto(url+'?page=projects');
+    const description = '17 participants · 3 prestataires';
+    await expect(guest.locator('.project-list a')).toHaveAccessibleDescription(description);
+    for (const width of [320,360,1280]) {
+      await guest.setViewportSize({width,height:790});
+      expect(await rightSpace()).toBeGreaterThanOrEqual(12);
+      if (width < 600) {
+        await expect(counts.locator('.count-short')).toHaveText('17 + 3');
+        await expect(counts.locator('.count-short > span > .app-icon:visible')).toHaveCount(2);
+        await expect(counts.locator('.count-detail')).toBeHidden();
+      } else {
+        await expect(counts).toHaveText(description,{useInnerText:true});
+        await expect(counts.locator('.count-short')).toBeHidden();
+      }
+      await guest.screenshot({path:test.info().outputPath('activites-'+width+'.png')});
+    }
     await page.getByRole('button',{name:'Retirer l’accès de '+email}).click();
     await expect(page.getByRole('status')).toContainText('Accès retiré');
     expect((await guest.request.get(url+'?p=1&page=sharing')).status()).toBe(404);
@@ -2801,7 +2844,7 @@ test('superadmins et rôles par projet sur ordinateur et mobile', async ({page, 
     await page.getByLabel('Adresse courriel').fill('noe@example.invalid');
     await page.getByLabel('Mot de passe').fill('Essai!42');
     await page.getByRole('button',{name:'Créer mon compte administrateur'}).click();
-    await expect(page.getByRole('heading',{name:'Mes projets'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Mes activités'})).toBeVisible();
     execFileSync('php',['-r',`
       require 'bootstrap.php'; require "$app/Accounts.php"; require "$app/Projects.php"; require "$app/Rates.php";
       $p=(new Accounts($storage))->projects(1);
@@ -2812,7 +2855,7 @@ test('superadmins et rôles par projet sur ordinateur et mobile', async ({page, 
     `],{cwd,env});
     await login();
     await expectSiteTools(guest,false);
-    await headerLink(guest,'Mes projets');
+    await headerLink(guest,'Mes activités');
     await expect(guest).toHaveURL(url+'?page=projects');
     await expectSiteTools(guest,false);
     expect((await guest.request.get(url+'?page=roles')).status()).toBe(403);
@@ -2833,13 +2876,13 @@ test('superadmins et rôles par projet sur ordinateur et mobile', async ({page, 
     await expect(guest.getByLabel('Mot de passe')).toBeVisible();
     await login();
     await expectSiteTools(guest,false);
-    await headerLink(guest,'Mes projets');
+    await headerLink(guest,'Mes activités');
     await expect(guest).toHaveURL(url+'?page=projects');
     await expectSiteTools(guest,true);
     await headerLink(guest,'Mises à jour');
     await expect(guest.getByRole('heading')).toHaveText('Mises à jour');
     await expectSiteTools(guest,false);
-    await guest.getByRole('link',{name:'‹ Mes projets'}).tap();
+    await guest.getByRole('link',{name:'‹ Mes activités'}).tap();
     await expect(guest).toHaveURL(url+'?page=projects');
     await headerLink(guest,'Utilisateurs et rôles');
     await expect(guest.locator('.account-roles')).toHaveCount(2);
@@ -2906,7 +2949,7 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     await button('Créer mon compte administrateur').tap();
     const cookie = (await (await login).headersArray()).find(h=>h.name.toLowerCase()==='set-cookie' && /Max-Age=604(800|799)/.test(h.value));
     expect(cookie?.value).toMatch(/HttpOnly.*SameSite=Lax/i);
-    await expect(page.locator('.brand')).toHaveAccessibleName('GSA · Mes projets');
+    await expect(page.locator('.brand')).toHaveAccessibleName('GSA · Mes activités');
     await expect(page.locator('.brand img')).toHaveAttribute('src', /asset=gsa-logo&v=/);
     await page.locator('.brand img').evaluate(el=>el.decode());
     await page.screenshot({path:test.info().outputPath('logo-mes-projets.png')});
@@ -3089,7 +3132,7 @@ test('règlement des écarts de facture sur mobile et ordinateur', async ({page}
     await page.getByLabel('Adresse courriel').fill('admin@example.invalid');
     await page.getByLabel('Mot de passe').fill('Test!123');
     await button('Créer mon compte administrateur').click();
-    await expect(page.getByRole('heading',{name:'Mes projets'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Mes activités'})).toBeVisible();
     execFileSync('php',['-r',`
       require 'bootstrap.php'; require 'app/Accounts.php'; require 'app/Projects.php'; require 'app/Rates.php';
       $p = (new Accounts($storage))->projects(1);

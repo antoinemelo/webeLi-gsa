@@ -31,19 +31,20 @@ utiliser le mode mobile du navigateur. Les données, le code d’activation, les
 journaux et les sauvegardes restent dans `storage/`, exclu de Git. Un chemin
 absolu défini dans `MSA_STORAGE_DIR` permet de les isoler ailleurs.
 
-## Mes projets
+## Mes activités
 
-Le logo **GSA** identifie la page des projets. Dans un projet, utiliser **Mes projets**
+Le logo **GSA** identifie la liste des activités. Dans un projet, utiliser **Mes activités**
 dans l’en-tête ou dans le menu du téléphone pour retrouver cette liste.
 L’icône du projet ouvre son aperçu. La création et la configuration proposent
 un choix rapide et le catalogue illustré de LMS, avec recherche par mot-clé.
 La police Phosphor, son catalogue et sa licence sont inclus dans GSA.
 S’il y a un seul projet actif, il s’ouvre directement à la connexion.
-Rechercher un projet par son nom puis choisir **10**, **20**, **50** ou **Tous**.
-Le filtre s’applique à l’onglet sélectionné, **Actifs** ou **Archivés**.
+Rechercher une activité par son nom puis choisir **10**, **20**, **50** ou **Tous**.
+Le filtre s’applique à l’onglet sélectionné, **Actives** ou **Archivées**.
 À côté du nom de chaque projet, les deux nombres indiquent les fiches actives de
 débiteurs et de créanciers, avec les libellés choisis pour ce projet.
-Sur téléphone, **17 + 2** correspond à 17 débiteurs et 2 créanciers.
+Sur téléphone, un personnage précède le nombre de débiteurs et une boutique
+celui des créanciers. Par exemple, **17 + 3** correspond à 17 débiteurs et 3 créanciers.
 
 **+ Ajouter** crée un projet avec son seul nom. Le montant par personne
 est facultatif et vaut zéro par défaut. Choisir les libellés et les devises
@@ -51,7 +52,7 @@ est facultatif et vaut zéro par défaut. Choisir les libellés et les devises
 créer d’abord une charge dans **Documents → Budget → crayon → + Poste**.
 
 **Archiver** conserve l’historique en lecture seule. Pour reprendre la saisie,
-ouvrir **Archivés** puis choisir **Réactiver** à côté du nom du projet.
+ouvrir **Archivées** puis choisir **Réactiver** à côté du nom du projet.
 
 ## Suivre un projet
 
@@ -609,12 +610,12 @@ remboursements.
   à la configuration et à la gestion des accès.
 
 Les mises à jour sont réservées à l’administration du site. Les projets partagés
-apparaissent dans **Mes projets**.
+apparaissent dans **Mes activités**.
 
 ### Utilisateurs et rôles
 
 Les raccourcis **Utilisateurs et rôles** et **Mises à jour** apparaissent uniquement
-sur **Mes projets** pour les superadmins, dans l’en-tête sur ordinateur ou dans le
+sur **Mes activités** pour les superadmins, dans l’en-tête sur ordinateur ou dans le
 menu sur téléphone. La recherche des utilisateurs accepte un nom, un courriel, un identifiant, un projet
 ou un rôle. Sur la fiche d’un autre compte, sélectionner le rôle du projet et
 choisir **Appliquer**. Le propriétaire et les rôles des projets archivés sont
@@ -636,23 +637,24 @@ Sans cette option, la session expire après 30 minutes d’inactivité.
 
 À la première connexion d’un invité, ouvrir **Code par courriel** ou **Connexion
 par code local** et saisir l’adresse invitée et les quatre chiffres reçus.
-Pour demander un autre code, renseigner simplement l’adresse ou le nom
-d’utilisateur puis toucher le bouton de demande. Le code est à usage unique,
+Pour demander un autre code, renseigner simplement l’adresse ou le pseudonyme
+puis toucher le bouton de demande. Le code est à usage unique,
 valable cinq minutes, avec cinq essais et quatre envois au plus par période
 de quinze minutes. Deux envois sont espacés d’au moins une minute.
 
-Dans **Mon profil**, saisir son prénom et son nom dans **Nom de la personne**
+Dans **Mon profil**, renseigner le champ **Prénom et nom**
 (100 caractères maximum). Ce champ facultatif détermine le nom affiché dans
 les partages, y compris pour les dépenses et les remboursements existants.
 Les homonymes restent distincts. Les noms ajoutés manuellement au partage
 restent indépendants des comptes.
 
-Le nom d’utilisateur et le mode de connexion se règlent séparément.
-L’adresse courriel et le nom d’utilisateur
+Le **Pseudonyme** et le mode de connexion se règlent séparément.
+L’adresse courriel et le pseudonyme
 sont interchangeables pour demander un code, le valider ou se connecter avec
 son mot de passe. Le code reste envoyé à l’adresse du compte.
-Pour quitter la session, ouvrir **Mon profil** et choisir **Se déconnecter**
-à droite du titre.
+Dans **Mon profil**, l’icône de l’activité en haut à droite permet d’y revenir
+ou de retrouver directement le partage pour un accès limité aux frais.
+Pour quitter la session, choisir **Se déconnecter** à droite du titre.
 
 - **Code uniquement** est le choix initial des nouveaux invités.
 - **Mot de passe uniquement** désactive les codes de connexion.
@@ -675,7 +677,7 @@ contient des codes temporaires. Ne jamais la publier.
 
 ## Export et import de projets
 
-Dans **Mes projets → Exporter un projet**, le propriétaire peut télécharger
+Dans **Mes activités → Exporter un projet**, le propriétaire peut télécharger
 un projet actif ou archivé. Le bouton **Exporter le projet** est également
 disponible dans la configuration d’un projet actif.
 
@@ -685,7 +687,7 @@ les factures, les devis, les justificatifs, les lettrages et le partage
 des frais. **Ce fichier contient des données privées en clair.** Conservez-le
 hors du site public et du dépôt Git.
 
-Dans **Mes projets → Importer un projet**, l’administrateur du site choisit
+Dans **Mes activités → Importer un projet**, l’administrateur du site choisit
 le fichier et peut indiquer un nouveau nom. L’import crée un projet actif
 dont cet administrateur devient propriétaire. Si le nom est déjà utilisé,
 même dans les archives, il faut en choisir un autre. Les comptes de connexion,
@@ -826,7 +828,7 @@ Exécuter `php bin/activation.php` avec le même accès au stockage que le site,
 puis créer le compte administrateur depuis la page de connexion.
 Laisser `MSA_DEV` désactivé sur cette installation.
 
-Sous **Mes projets → Mises à jour**, vérifier la version puis
+Sous **Mes activités → Mises à jour**, vérifier la version puis
 confirmer l’installation. Un indicateur affiche la version en cours
 d’installation et le temps écoulé. Garder la page ouverte jusqu’à la
 confirmation ou au message d’erreur. GSA relit le manifeste sur le dépôt public, vérifie

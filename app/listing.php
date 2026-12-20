@@ -54,9 +54,10 @@ function contactFields(Projects $projects, int $id, ?array $contact, bool $debto
 function searchControls(string $url, string $entity, string $search, int $size, bool $hasRows,
     ?Closure $filters = null, ?Closure $sizeAction = null): void
 {
-    $feminine = in_array($entity, ['opération', 'facture'], true);
+    $feminine = in_array($entity, ['activité', 'opération', 'facture'], true);
     $plural = $entity === 'devis' ? 'devis' : $entity . 's';
     $placeholder = match ($entity) {
+        'activité' => 'Nom de l’activité…',
         'utilisateur' => 'Nom, courriel, projet ou rôle…',
         'opération', 'facture', 'devis' => 'Nom, n°, montant, date…',
         'mouvement' => 'Nom, poste, montant, date…', 'prestataire', 'fournisseur' => 'Nom ou poste…', default => "Nom du {$entity}…",

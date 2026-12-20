@@ -3,24 +3,24 @@ declare(strict_types=1);
 require __DIR__ . '/listing.php';
 ?>
 <?php if ($page === 'new-project'): ?>
-    <a class="back" href="?page=projects">‹ Mes projets</a>
+    <a class="back" href="?page=projects">‹ Mes activités</a>
     <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
     <?php require __DIR__ . '/settings.php'; ?>
 <?php else:
     $url = '?page=projects' . ($archived ? '&amp;archived=1' : '');
 ?>
     <div class="balance-heading">
-        <h1>Mes projets</h1>
+        <h1>Mes activités</h1>
         <?php if ($siteAdmin): ?><a class="add-project" href="?page=new-project">+ Ajouter</a><?php endif; ?>
     </div>
     <div class="list-tabs">
-        <a href="?page=projects" <?= !$archived ? 'aria-current="page"' : '' ?>>Actifs · <?= count($active) ?></a>
-        <a href="?page=projects&amp;archived=1" <?= $archived ? 'aria-current="page"' : '' ?>>Archivés · <?= count($catalogue) - count($active) ?></a>
+        <a href="?page=projects" <?= !$archived ? 'aria-current="page"' : '' ?>>Actives · <?= count($active) ?></a>
+        <a href="?page=projects&amp;archived=1" <?= $archived ? 'aria-current="page"' : '' ?>>Archivées · <?= count($catalogue) - count($active) ?></a>
     </div>
     <?php if ($error): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
     <?php if ($notice): ?><p role="status"><?= h($notice) ?></p><?php endif; ?>
-    <?php searchControls($url, 'projet', $search, $size, (bool) $listing['rows']); ?>
-    <?php if ($archived && $listing['rows']): ?><small>Les projets archivés sont en lecture seule.</small><?php endif; ?>
+    <?php searchControls($url, 'activité', $search, $size, (bool) $listing['rows']); ?>
+    <?php if ($archived && $listing['rows']): ?><small>Les activités archivées sont en lecture seule.</small><?php endif; ?>
     <ul class="project-list">
         <?php foreach ($listing['rows'] as $row):
             $limited = $row['role'] === 'sharing';
@@ -37,7 +37,13 @@ require __DIR__ . '/listing.php';
                     <span id="name-<?= $row['id'] ?>" title="<?= h($row['name']) ?>"><?= h($row['name']) ?></span>
                     <small id="counts-<?= $row['id'] ?>" aria-label="<?= h($description) ?>">
                         <span<?= $limited ? '' : ' class="count-detail"' ?>><?= h($description) ?></span>
-                        <?php if (!$limited): ?><span class="count-short" aria-hidden="true"><?= $stats['debtor_count'] ?> + <?= $stats['creditor_count'] ?></span><?php endif; ?>
+                        <?php if (!$limited): ?>
+                            <span class="count-short" aria-hidden="true">
+                                <span><?php appIcon('user'); ?><?= $stats['debtor_count'] ?></span>
+                                +
+                                <span><?php appIcon('storefront'); ?><?= $stats['creditor_count'] ?></span>
+                            </span>
+                        <?php endif; ?>
                     </small>
                 </a>
                 <?php if ($row['role'] === 'owner'): ?>

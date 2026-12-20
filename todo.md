@@ -13,7 +13,7 @@
 ## Administration
 
 - [x] Créer un projet depuis l’interface et choisir les libellés adaptés aux entreprises ou associations.
-- [x] Accéder à « Mes projets » par le logo, rechercher, archiver et réactiver un projet.
+- [x] Accéder à « Mes activités » par le logo, rechercher, archiver et réactiver un projet.
 - [x] Modifier le nom, les libellés et les devises dans la configuration de chaque projet.
 - [x] Exporter un projet et l’importer sous un autre nom ou sur une autre installation, sans les accès.
 - [x] Inviter des utilisateurs dans une ou plusieurs entreprises, associations ou projets.
@@ -23,7 +23,7 @@
 - [x] Afficher pour chaque utilisateur les projets qu’il possède et ceux auxquels il a été invité.
 - [x] Permettre aux invités de se connecter par mot de passe ou code à quatre chiffres envoyé par courriel.
 - [x] Choisir son mode de connexion et définir son mot de passe dans Mon profil.
-- [x] Utiliser le nom d’utilisateur ou l’adresse courriel pour les deux modes de connexion.
+- [x] Utiliser le pseudonyme ou l’adresse courriel pour les deux modes de connexion.
 - [x] Vérifier la réception d’un courriel de test du serveur de destination.
 
 ## Comptabilité
