@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Archives MSA v2, avec lecture de la v1. Une ligne JSON par enregistrement, y compris pour les justificatifs.
+// Archives MSA v3, avec lecture des versions 1 et 2. Une ligne JSON par enregistrement, y compris pour les justificatifs.
 // Les tables, les colonnes et l’ordre d’insertion sont exclusivement définis ici.
 trait ProjectTransfer
 {
@@ -29,7 +29,10 @@ trait ProjectTransfer
         'shared_parts' => 'expense_id,member_id,amount',
         'shared_refunds' => 'id,sender,recipient,amount,paid_on',
     ];
+    private const EXTRA_COLUMNS = ['share_members'=>',sharing_state', 'shared_expenses'=>',author_id',
+        'shared_refunds'=>',author_id', 'movements'=>',rate_valid_on', 'quotes'=>',rate_valid_on'];
     private const ARCHIVE_REFS = [
+        'author_id' => 'share_members',
         'version_id' => 'budget_versions', 'item_id' => 'budget', 'budget_id' => 'budget', 'income_budget_id' => 'budget',
         'participant_id' => 'participants', 'provider_id' => 'providers', 'claim_id' => 'debtor_documents',
         'invoice_id' => 'invoices', 'quote_id' => 'quotes', 'movement_id' => 'movements', 'expense_id' => 'shared_expenses',
@@ -53,13 +56,14 @@ trait ProjectTransfer
             $project = $this->settings($id, true);
             if ($project['role'] !== 'owner') throw new DomainException('Export réservé au propriétaire du projet.');
             $data = array_intersect_key($project, array_flip(self::ARCHIVE_FIELDS));
-            $write(['format'=>'MSA', 'version'=>2, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
+            $write(['format'=>'MSA', 'version'=>3, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
             foreach (self::ARCHIVE_TABLES as $table => $columns) {
+                $columns .= self::EXTRA_COLUMNS[$table] ?? '';
                 $write($table);
                 if ($table === 'share_members') {
                     // Ne conserver qu'un nom lisible. Aucun identifiant de connexion ne voyage.
                     $rows = $this->query("SELECT s.id,COALESCE(NULLIF(p.name,''),substr(u.email,1,instr(u.email,'@')-1),s.name) AS name,
-                        s.participant_id FROM share_members s LEFT JOIN users u ON u.id=s.user_id
+                        s.participant_id, s.sharing_state FROM share_members s LEFT JOIN users u ON u.id=s.user_id
                         LEFT JOIN profiles p ON p.user_id=s.user_id WHERE s.project_id=? ORDER BY s.id", [$id]);
                     $used = [];
                 } elseif ($table === 'received_attachments') {
@@ -180,7 +184,7 @@ trait ProjectTransfer
         try {
             $header = $read();
             $data = $header['project'] ?? null;
-            self::checkArchive(($header['format'] ?? '') === 'MSA' && in_array($header['version'] ?? 0, [1,2], true)
+            self::checkArchive(($header['format'] ?? '') === 'MSA' && in_array($header['version'] ?? 0, [1,2,3], true)
                 && is_int($header['budget'] ?? null) && is_array($data) && count($data) === count(self::ARCHIVE_FIELDS)
                 && !array_diff(self::ARCHIVE_FIELDS, array_keys($data))
                 && is_int($data['fee']) && $data['fee'] >= 0 && $data['fee'] <= 9999999999
@@ -200,6 +204,7 @@ trait ProjectTransfer
                 if ($header['version'] === 1 && $table === 'shared_expenses') break;
                 self::checkArchive($read() === $table);
                 $types = $this->query('SELECT name,type FROM pragma_table_info(?)', [$table])->fetchAll(PDO::FETCH_KEY_PAIR);
+                if ($header['version'] === 3) $columns .= self::EXTRA_COLUMNS[$table] ?? '';
                 $keys = explode(',', $columns);
                 if ($table === 'journal_numbers') {
                     $expected = $this->pieceNumbers($id);
@@ -219,7 +224,12 @@ trait ProjectTransfer
             self::checkArchive(isset($ids['budget_versions'][$header['budget']]) && !empty($ids['share_members']));
             // Le propriétaire est toujours la première personne créée dans un projet.
             // Un import n’accorde aucun accès aux anciens invités.
-            $this->query('UPDATE share_members SET user_id=? WHERE project_id=? AND id=?',
+            if ($header['version'] < 3) {
+                $this->query('UPDATE shared_expenses SET author_id=payer_id WHERE project_id=?', [$id]);
+                $this->query('UPDATE movements SET rate_valid_on=paid_on WHERE project_id=? AND published_on IS NOT NULL', [$id]);
+                $this->query('UPDATE quotes SET rate_valid_on=received_on WHERE project_id=? AND published_on IS NOT NULL', [$id]);
+            }
+            $this->query("UPDATE share_members SET user_id=?,sharing_state='account' WHERE project_id=? AND id=?",
                 [$this->owner, $id, reset($ids['share_members'])]);
             $this->chooseBudget($id, $ids['budget_versions'][$header['budget']]);
             $this->validateRestoredProject($id, $expected);

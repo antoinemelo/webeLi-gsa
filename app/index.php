@@ -27,6 +27,11 @@ function dateInput(string $value): string
     return $value;
 }
 
+function rateNotice(?string $validOn, string $date): string
+{
+    return $validOn && $validOn < $date ? ' Cours OFDF du ' . implode('.', array_reverse(explode('-', $validOn))) . ' utilisé.' : '';
+}
+
 function documentUrl(int $project, string $page, int $party, int $id): string
 {
     $params = ['p' => $project, 'page' => $page];
@@ -200,8 +205,8 @@ if ($email && $page === 'sharing') {
     $statementPreview = $_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['from'] ?? '') === 'statement'
         && ($_GET['print'] ?? '') === '1' && (int) ($_GET['doc'] ?? 0) > 0
         && in_array($page, ['claim','invoice','receive','spend','budget-flow'], true);
-    $fromRegister = $_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['from'] ?? '') === 'register'
-        && ($_GET['print'] ?? '') === '1' && (int) ($_GET['doc'] ?? 0) > 0 && in_array($page, $documents, true);
+    $fromRegister = ($_GET['from'] ?? '') === 'register' && (int) ($_GET['doc'] ?? 0) > 0 && in_array($page, $documents, true)
+        && ($canManage || ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['print'] ?? '') === '1'));
     if ($readOnly && !$statementPreview && !$fromRegister && !in_array($page, ['overview', 'debitors', 'creditors', 'documents', 'ops', 'advances'], true)) {
         if ($project['role'] === 'viewer') {
             http_response_code(403);
@@ -256,6 +261,8 @@ if ($email && $page === 'sharing') {
         }
         $periodQuery = '&' . http_build_query(['start' => $asOf ? null : $start, 'end' => $end]);
         $undatedOnly = $reportKey === 'journal' && ($_GET['undated'] ?? '') === '1';
+        $cashCorrection = $reportKey === 'journal' && ($_GET['from'] ?? '') === 'statement'
+            ? 'documents&report=statement&account=cash&edit=1' : null;
         if ($undatedOnly) $periodQuery .= '&undated=1';
     }
     $opsBack = 'ops&resume=1' . ($editing ? '&edit=1' : '');
@@ -351,7 +358,7 @@ if ($email && $page === 'sharing') {
         && in_array($page, ['receive','spend','budget-flow','claim','invoice'], true);
     if ($fromRegister) {
         $formBack = 'documents&report=' . ($page === 'quote' || $claimKind === 'quote' ? 'quotes' : 'invoices')
-            . '&side=' . $side . '&resume=1';
+            . '&side=' . $side . '&resume=1' . (($_GET['return'] ?? '') === 'edit' ? '&edit=1' : '');
     }
     if ($fromStatement) {
         $statementAccount = match ($page) {
@@ -360,7 +367,7 @@ if ($email && $page === 'sharing') {
             default => ($_GET['account'] ?? '') === 'cash' ? 'cash' : ($document['participant_id']
                 ? 'd' . $document['participant_id'] : ($document['provider_id'] ? 'c' . $document['provider_id'] : 'cash')),
         };
-        $formBack = 'documents&report=statement&account=' . $statementAccount;
+        $formBack = 'documents&report=statement&account=' . $statementAccount . (($_GET['return'] ?? '') === 'edit' ? '&edit=1' : '');
     }
     if ($page === 'budget-flow') {
         $flowKind = $document['budget_kind'] ?? $item['kind'] ?? '';
@@ -542,6 +549,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($project && $reportKey === 'journal' && $action === 'correct-entry' && $editing) {
             $projects->correctEntry($projectId, input('entry'), input('version'), input('date'), input('amount'), input('label'));
             $_SESSION['notice'] = 'Écriture corrigée.';
+            if ($cashCorrection) redirectProject($projectId, $cashCorrection);
             if ($undatedOnly && input('date') !== '') {
                 $_SESSION['notice'] .= ' Elle figure désormais dans le journal du ' . implode('.', array_reverse(explode('-', input('date')))) . '.';
             } elseif (!$undatedOnly && (input('date') < $start || input('date') > $end)) {
@@ -671,12 +679,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new DomainException('Vous ne pouvez ajouter que vos propres dépenses.');
                 }
                 $projects->addSharedExpense($projectId, input('label'), input('amount'), input('date'),
-                    (array) ($_POST['shares'] ?? []), input('request'), (int) input('payer'));
-                $_SESSION['notice'] = 'Dépense partagée.';
+                    (array) ($_POST['shares'] ?? []), input('request'), (int) input('payer'), (int) input('expense'));
+                $_SESSION['notice'] = input('expense') ? 'Dépense modifiée.' : 'Dépense partagée.';
             } elseif ($group['manage'] && $action === 'shared-refund') {
                 $projects->refundShare($projectId, (int) input('sender'), (int) input('recipient'),
-                    input('amount'), input('date'), input('request'));
-                $_SESSION['notice'] = 'Remboursement enregistré.';
+                    input('amount'), input('date'), input('request'), (int) input('refund'));
+                $_SESSION['notice'] = input('refund') ? 'Remboursement modifié.' : 'Remboursement enregistré.';
+            } elseif ($group['manage'] && in_array($action, ['share-add','share-remove','share-restore'], true)) {
+                $projects->changeShareMember($projectId, $action === 'share-add' ? 0 : (int) input('member'),
+                    $action !== 'share-remove', input('name'));
+                $_SESSION['notice'] = $action === 'share-remove' ? 'Personne retirée du partage. Historique conservé.' : 'Personne ajoutée au partage.';
             } elseif ($group['manage'] && $action === 'share-invite') {
                 $accounts->invite($_SESSION['user'], $projectId, input('email'), 'sharing', true);
                 $_SESSION['notice'] = Accounts::localMailbox() ? 'Invitation de test déposée dans storage/mail-test.' : 'Invitation envoyée.';
@@ -706,8 +718,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($rateJson || $page !== 'ops') session_write_close();
             $rates = $accounts->rates();
-            if (!$rates->forDay($day, manual: true)) throw new MissingRate($day);
-            $notice = 'Cours OFDF du ' . implode('.', array_reverse(explode('-', $day)));
+            $daily = $rates->forDay($day, manual: true);
+            if (!$daily) throw new MissingRate($day);
+            $notice = 'Cours OFDF du ' . implode('.', array_reverse(explode('-', $daily['valid_on'])));
+            if ($daily['valid_on'] !== $day) $notice .= ' retenu pour le ' . implode('.', array_reverse(explode('-', $day)));
             if ($fromForm) {
                 $rate = $rates->pair($day, $code, $project['base_currency'], false);
                 $notice .= ' · 1 ' . $code . ' = ' . Rates::display($rate['numerator'], $rate['denominator'])
@@ -730,6 +744,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             return;
         }
         if ($project && $page === $action && in_array($page, $documents, true)) {
+            $validOn = null;
             if ($page === 'claim') {
                 if (input('kind') !== $claimKind) {
                     throw new DomainException('Le type de document a changé. Rechargez le formulaire.');
@@ -741,7 +756,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     isset($_POST['income_item']) ? (int) input('income_item') : null);
             } elseif ($page === 'quote') {
                 $contactId = (int) input('provider');
-                $projects->saveQuote($projectId, $documentId, (int) input('target'), $contactId,
+                $validOn = $projects->saveQuote($projectId, $documentId, (int) input('target'), $contactId,
                     input('amount'), input('label'), input('status'), input('request'), Attachment::upload(), input('remove_file') === '1',
                     isset($_POST['currency']) ? input('currency') : null, isset($_POST['date']) ? input('date') : null);
             } else {
@@ -750,12 +765,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     input('label'), input('due'), input('request'), (int) input('target'), Attachment::upload(), input('remove_file') === '1');
             }
             $quoteSaved = $page === 'quote' || $claimKind === 'quote';
-            $_SESSION['notice'] = $quoteSaved ? 'Devis enregistré.' : 'Facture enregistrée.';
+            $_SESSION['notice'] = $quoteSaved ? 'Devis enregistré.' . rateNotice($validOn, input('date')) : 'Facture enregistrée.';
             $savedId = $documentId ?: $projects->savedDocumentId($projectId, $page, input('request'));
             if (!$debtorPanel && $savedId) {
                 $_SESSION['saved_print'] = [$projectId, documentUrl($projectId, $page, $contactId, $savedId)
                     . ($page === 'claim' && $origin === BUDGET_PAGE ? '&income_item=' . $incomePost : '')
-                    . '&print=1&from=' . ($fromStatement ? 'statement' : ($fromOps ? 'ops' : ($fromCreditors ? 'creditors' : 'list'))) . ($editing ? '&edit=1' : '')];
+                    . '&print=1&from=' . ($fromRegister ? 'register&side=' . $side : ($fromStatement ? 'statement' : ($fromOps ? 'ops' : ($fromCreditors ? 'creditors' : 'list')))) . ($editing ? '&edit=1' : '')];
             }
             redirectProject($projectId, $formBack);
         }
@@ -787,12 +802,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($flow && trim($label) === '') {
                 $label = array_column($project['items'], 'name', 'id')[(int) input('target')] ?? '';
             }
-            $projects->record($projectId, $flow ? $flowKind : $action, (int) input('target'), input('amount'), input('date'),
+            $validOn = $projects->record($projectId, $flow ? $flowKind : $action, (int) input('target'), input('amount'), input('date'),
                 input('currency'), $label, input('request'), (int) input('provider') ?: null, input('deposit') === '1',
                 $match, (int) input('payer'), array_keys($document['parts'] ?? []), $documentId,
                 isset($_POST['income_item']) ? (int) input('income_item') : null, input('reversal') === '1');
             $_SESSION['notice'] = $documentId ? 'Mouvement modifié.' : ($flow ? 'Mouvement enregistré.'
                 : ($income ? 'Encaissement enregistré.' : 'Dépense enregistrée.'));
+            $_SESSION['notice'] .= rateNotice($validOn, input('date'));
             redirectProject($projectId, $formBack);
         }
         if ($action === 'search' && $page === 'documents' && ($_GET['report'] ?? '') === 'budget') {

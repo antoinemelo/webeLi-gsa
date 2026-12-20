@@ -40,7 +40,7 @@ $category = $submitted ? (int) input('target') : ($document['budget_id'] ?? $ite
     <div class="document-heading">
         <h1><?= $document ? 'Modifier' : 'Ajouter' ?> <?= $isQuote ? 'un devis' : 'une facture' ?></h1>
         <?php if ($document): ?>
-            <a href="<?= h(documentUrl($projectId, $page, $chosen, $documentId)) ?>&amp;print=1&amp;from=<?= $fromStatement ? 'statement' : 'editor' ?><?= $fromOps ? '&amp;return=ops' : '' ?><?= $editing ? '&amp;edit=1' : '' ?>"
+            <a href="<?= h(documentUrl($projectId, $page, $chosen, $documentId)) ?>&amp;print=1&amp;from=<?= $fromRegister ? 'register&amp;side=' . $side : ($fromStatement ? 'statement' : 'editor') ?><?= $fromOps ? '&amp;return=ops' : '' ?><?= $editing ? '&amp;edit=1' : '' ?>"
                 title="Version enregistrée"><?php printLabel(); ?></a>
         <?php endif; ?>
     </div>
@@ -118,7 +118,7 @@ $category = $submitted ? (int) input('target') : ($document['budget_id'] ?? $ite
             <small>Vous pouvez activer d’autres devises dans la configuration du projet.</small>
         <?php elseif ($page === 'quote'): ?>
             <?php foreach (array_diff($quoteCodes, [$currency]) as $choice): ?>
-                <small class="fx fx-<?= h($choice) ?>">Conversion en <?= h($currency) ?> au cours OFDF de la date de réception.</small>
+                <small class="fx fx-<?= h($choice) ?>">Conversion en <?= h($currency) ?> au cours OFDF du jour ou au dernier cours antérieur disponible.</small>
             <?php endforeach; ?>
         <?php endif; ?>
         <label>Libellé<input name="label" maxlength="200" placeholder="Facultatif" value="<?= h($note) ?>"></label>
@@ -138,5 +138,6 @@ $category = $submitted ? (int) input('target') : ($document['budget_id'] ?? $ite
         <?php if (!$claim): ?><?php require __DIR__ . '/attachment-field.php'; ?><?php endif; ?>
         <button type="submit"><?= $isQuote ? 'Enregistrer le devis' : 'Enregistrer la facture' ?></button>
     </form>
+    <?php if (!empty($attached)) require __DIR__ . '/file-viewer.php'; ?>
 <?php endif; ?>
 </div>

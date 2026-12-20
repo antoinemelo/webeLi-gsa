@@ -4,6 +4,15 @@
     const toggle = document.querySelector('.menu-button');
     const tools = document.getElementById('tools');
     const create = document.querySelector('.new-doc');
+    // Un seul crayon et une seule action, y compris au changement d’orientation.
+    const edit = document.querySelector('.edit-toggle');
+    const documents = document.querySelector('.project-nav .nav-documents');
+    if (edit && documents) {
+        const mobile = matchMedia('(max-width: 850px)');
+        const position = () => (mobile.matches ? documents : toggle).before(edit);
+        position();
+        mobile.addEventListener('change', position);
+    }
     const isOpen = () => toggle.getAttribute('aria-expanded') === 'true';
     const setOpen = open => toggle.setAttribute('aria-expanded', String(open));
     toggle.addEventListener('click', () => setOpen(!isOpen()));

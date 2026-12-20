@@ -68,10 +68,11 @@ trait Invitations
             }
             if ($newOnly && $this->run('SELECT 1 FROM project_members WHERE project_id=? AND user_id=?',
                 [$project, $user['id']])->fetchColumn()) {
-                throw new DomainException('Cette personne a déjà accès au partage.');
+                throw new DomainException('Cette personne a déjà accès au projet. Si elle a été retirée du partage, choisissez « Réintégrer » dans la liste des personnes.');
             }
             $this->run('INSERT INTO project_access(project_id,user_id,role) VALUES (?,?,?)
                 ON CONFLICT(project_id,user_id) DO UPDATE SET role = excluded.role', [$project, $user['id'], $role]);
+            $this->run("UPDATE share_members SET sharing_state='account' WHERE project_id=? AND user_id=?", [$project, $user['id']]);
             $invitation = "Invitation au projet « " . $name . " ».\n";
             if ($role === 'sharing') {
                 $invitation .= "Accès au partage des frais uniquement. Ajoutez vos dépenses et consultez la répartition et le décompte final.\n";

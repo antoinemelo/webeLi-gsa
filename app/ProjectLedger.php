@@ -303,11 +303,11 @@ trait ProjectLedger
     private function quoteValue(int $amount, string $code, string $base, string $day, ?array $previous = null): array
     {
         if ($code === $base) {
-            return [$amount, null, null, null];
+            return [$amount, null, null, null, null];
         }
         if (($previous['currency'] ?? null) === $code && $previous['received_on'] === $day && $previous['rate_numerator']) {
             $rate = ['numerator' => $previous['rate_numerator'], 'denominator' => $previous['rate_denominator'],
-                'published_on' => $previous['published_on']];
+                'published_on' => $previous['published_on'], 'valid_on' => $previous['rate_valid_on']];
         } else {
             $rate = (new Rates($this->db))->pair($day, $code, $base);
             if (!$rate) {
@@ -318,12 +318,12 @@ trait ProjectLedger
         if ($value < 1) {
             throw new DomainException('Le devis doit représenter au moins un centime dans la devise de base.');
         }
-        return [$value, $rate['numerator'], $rate['denominator'], $rate['published_on']];
+        return [$value, $rate['numerator'], $rate['denominator'], $rate['published_on'], $rate['valid_on']];
     }
 
     public function saveQuote(int $id, int $quote, int $item, int $provider, string $amount,
         string $label, string $status, string $key, ?Attachment $file = null, bool $remove = false, ?string $currency = null,
-        ?string $receivedOn = null): void
+        ?string $receivedOn = null): ?string
     {
         self::checkRequest($key);
         $price = self::cents($amount);
@@ -333,7 +333,7 @@ trait ProjectLedger
         }
         $project = $this->settings($id, false, true);
         if (!$quote && $this->savedDocumentId($id, 'quote', $key)) {
-            return;
+            return null;
         }
         $previous = $quote ? $this->query('SELECT * FROM quotes WHERE project_id = ? AND id = ?', [$id, $quote])->fetch() : null;
         if ($quote && !$previous) {
@@ -347,7 +347,7 @@ trait ProjectLedger
             $this->checkQuoteTarget($id, $item, $provider);
         }
         $value = $status === 'accepted' ? $this->quoteValue($price, $code, $project['base_currency'], $day, $previous)
-            : [null, null, null, null];
+            : [null, null, null, null, null];
         $this->updateLedger($id, function () use ($id, $quote, $item, $provider, $price, $label, $status, $key, $file, $remove,
             $project, $previous, $code, $day, $value) {
             $current = $this->settings($id);
@@ -359,17 +359,18 @@ trait ProjectLedger
             $fields = [$item, $provider, $price, $label, $status, $code, $day, ...$value];
             if ($quote) {
                 $this->query('UPDATE quotes SET budget_id = ?, provider_id = ?, amount = ?, label = ?, status = ?,
-                    currency = ?, received_on = ?, base_amount = ?, rate_numerator = ?, rate_denominator = ?, published_on = ?
+                    currency = ?, received_on = ?, base_amount = ?, rate_numerator = ?, rate_denominator = ?, published_on = ?, rate_valid_on = ?
                     WHERE project_id = ? AND id = ?', [...$fields, $id, $quote]);
             } else {
                 $quote = (int) $this->query('INSERT INTO quotes(project_id, budget_id, provider_id, amount, label, status,
-                    currency, received_on, base_amount, rate_numerator, rate_denominator, published_on, created_on, request_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING RETURNING id',
+                    currency, received_on, base_amount, rate_numerator, rate_denominator, published_on, rate_valid_on, created_on, request_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING RETURNING id',
                     [$id, ...$fields, Rates::today(), $key])->fetchColumn();
                 if (!$quote) return;
             }
             $this->writeAttachment('quote_id', $quote, $file, $remove);
         });
+        return $value[4];
     }
 
     public function invoices(int $id, int $provider): array

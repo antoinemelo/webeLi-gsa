@@ -175,7 +175,7 @@ if (!$flow && !$document && !$submitted && !empty($party['due']) && !$party['arc
         <label>Date<input type="date" name="date" value="<?= h($submitted ? input('date') : ($document ? (string) $document['paid_on'] : $today)) ?>"
             max="<?= $today ?>" <?= $document && !$document['paid_on'] ? '' : 'required' ?>></label>
         <?php foreach (array_slice($codes, 1) as $choice): ?>
-            <small class="fx fx-<?= $choice ?>">Conversion de <?= $choice ?> en <?= $currency ?> au taux OFDF de la date choisie.</small>
+            <small class="fx fx-<?= $choice ?>">Conversion de <?= $choice ?> en <?= $currency ?> au taux OFDF du jour ou au dernier cours antérieur disponible.</small>
         <?php endforeach; ?>
         <?php if ($page === 'spend'): ?>
             <?php if ($project['providers']): ?>

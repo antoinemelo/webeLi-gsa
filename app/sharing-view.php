@@ -9,7 +9,13 @@ $balance = $me['peers'];
 $currency = h($group['base_currency']);
 $failed = $error ? input('action') : '';
 $adding = $failed === 'shared-expense';
-$chosen = $adding ? (array) ($_POST['shares'] ?? []) : array_keys($activeMembers);
+$editId = (int) ($adding ? input('expense') : ($_GET['expense'] ?? 0));
+$expenseEdit = $group['expenses'][$editId] ?? null;
+if (($expenseEdit['author_id'] ?? null) !== $group['me']) $expenseEdit = null;
+$chosen = $adding ? (array) ($_POST['shares'] ?? []) : array_keys($expenseEdit['parts'] ?? $activeMembers);
+$shareChoices = $activeMembers + array_intersect_key($members, $expenseEdit['parts'] ?? []);
+$payerChoices = $activeMembers + array_intersect_key($members, [$expenseEdit['payer_id'] ?? 0 => true]);
+$sharingUrl = '?p=' . $projectId . '&amp;page=sharing';
 ?>
 <div class="report-tools">
     <?php if ($group['role'] === 'sharing'): ?>
@@ -30,44 +36,73 @@ $chosen = $adding ? (array) ($_POST['shares'] ?? []) : array_keys($activeMembers
 </section>
 <?php if (!$readOnly): ?>
 <div class="group-actions">
-    <details class="group-add" name="group-actions" <?= $adding ? 'open' : '' ?>>
-        <summary><?php appIcon('plus'); ?>Ajouter une dépense</summary>
+    <details id="expense" class="group-add" name="group-actions" <?= $adding || $expenseEdit ? 'open' : '' ?>>
+        <summary><?php appIcon($expenseEdit ? 'pencil-simple' : 'plus'); ?><?= $expenseEdit ? 'Modifier ma dépense' : 'Ajouter une dépense' ?></summary>
         <form class="stack" method="post">
             <?php actionField('shared-expense'); ?>
+            <?php if ($expenseEdit): ?><input type="hidden" name="expense" value="<?= $expenseEdit['id'] ?>"><?php endif; ?>
             <input type="hidden" name="request" value="<?= bin2hex(random_bytes(16)) ?>">
-            <label>Libellé<input name="label" placeholder="Repas, train…" maxlength="100" required value="<?= h($adding ? input('label') : '') ?>"></label>
+            <label>Libellé<input name="label" placeholder="Repas, train…" maxlength="100" required value="<?= h($adding ? input('label') : ($expenseEdit['label'] ?? '')) ?>"></label>
             <div class="date-pair">
-                <label>Montant (<?= $currency ?>)<input name="amount" required inputmode="decimal" placeholder="0.00" value="<?= h($adding ? input('amount') : '') ?>"></label>
-                <label>Date<input name="date" type="date" required max="<?= $today ?>" value="<?= h($adding ? input('date') : $today) ?>"></label>
+                <label>Montant (<?= $currency ?>)<input name="amount" required inputmode="decimal" placeholder="0.00" value="<?= h($adding ? input('amount') : ($expenseEdit ? units($expenseEdit['amount'], true) : '')) ?>"></label>
+                <label>Date<input name="date" type="date" required max="<?= $today ?>" value="<?= h($adding ? input('date') : ($expenseEdit['paid_on'] ?? $today)) ?>"></label>
             </div>
             <?php if ($group['manage']): ?>
                 <label>Payé par<select name="payer">
-                    <?php foreach ($activeMembers as $person): ?>
-                        <option value="<?= $person['id'] ?>" <?= $person['id'] === ($adding ? (int) input('payer') : $group['me']) ? 'selected' : '' ?>><?= h($person['name']) ?><?= $person['me'] ? ' (vous)' : '' ?></option>
+                    <?php foreach ($payerChoices as $person): ?>
+                        <option value="<?= $person['id'] ?>" <?= $person['id'] === ($adding ? (int) input('payer') : ($expenseEdit['payer_id'] ?? $group['me'])) ? 'selected' : '' ?>><?= h($person['name']) ?><?= $person['me'] ? ' (vous)' : (!$person['active'] ? ' (ancien membre)' : '') ?></option>
                     <?php endforeach; ?>
                 </select></label>
             <?php endif; ?>
             <fieldset>
                 <legend>Répartir à parts égales entre</legend>
                 <div class="choices">
-                    <?php foreach ($activeMembers as $person): ?>
-                        <label><input type="checkbox" name="shares[]" value="<?= $person['id'] ?>" <?= in_array($person['id'], $chosen) ? 'checked' : '' ?>><?= h($person['name']) ?><?= $person['me'] ? ' (vous)' : '' ?></label>
+                    <?php foreach ($shareChoices as $person): ?>
+                        <label><input type="checkbox" name="shares[]" value="<?= $person['id'] ?>" <?= in_array($person['id'], $chosen) ? 'checked' : '' ?>><?= h($person['name']) ?><?= $person['me'] ? ' (vous)' : (!$person['active'] ? ' (ancien membre)' : '') ?></label>
                     <?php endforeach; ?>
                 </div>
             </fieldset>
             <?php if ($group['manage']): ?><small>Cette dépense reste dans le partage, sans incidence sur les comptes du projet.</small><?php endif; ?>
-            <button>Enregistrer la dépense</button>
+            <button><?= $expenseEdit ? 'Enregistrer les modifications' : 'Enregistrer la dépense' ?></button>
+            <?php if ($expenseEdit): ?><a href="<?= $sharingUrl ?>">Annuler la modification</a><?php endif; ?>
         </form>
     </details>
     <?php if ($group['manage']): ?>
-        <details class="group-invite" name="group-actions" <?= $failed === 'share-invite' ? 'open' : '' ?>>
-            <summary><?php appIcon('user-plus'); ?>Inviter</summary>
+        <details class="group-invite" name="group-actions" <?= str_starts_with($failed, 'share-') ? 'open' : '' ?>>
+            <summary><?php appIcon('user-plus'); ?>Personnes</summary>
+            <form class="stack" method="post">
+                <?php actionField('share-add'); ?>
+                <label>Nom de la personne<input name="name" required maxlength="100" value="<?= h(input('name')) ?>"></label>
+                <small>Sans compte ni courriel. Vous pourrez saisir ses dépenses pour elle.</small>
+                <button>Ajouter par nom</button>
+            </form>
             <form class="stack" method="post">
                 <?php actionField('share-invite'); ?>
                 <label>Adresse courriel<input type="email" name="email" maxlength="254" required value="<?= h(input('email')) ?>"></label>
                 <small>La personne invitée pourra ajouter ses dépenses et voir la répartition et le décompte final. La comptabilité restera privée.</small>
                 <button>Inviter au partage</button>
             </form>
+            <div class="stack share-roster">
+                <?php foreach ($group['roster'] as $person):
+                    $enabled = in_array($person['sharing_state'], ['account','named'], true);
+                    $title = $members[$person['id']]['name'] ?? $person['name']; ?>
+                    <form method="post" class="row">
+                        <?php actionField($enabled ? 'share-remove' : 'share-restore'); ?>
+                        <input type="hidden" name="member" value="<?= $person['id'] ?>">
+                        <div><?= h($title) ?><small><?= $person['role'] ? Accounts::ROLES[$person['role']] : 'Sans compte' ?></small></div>
+                        <?php if ($enabled): ?>
+                            <details>
+                                <summary>Retirer</summary>
+                                <small><?= $person['role'] === 'sharing' ? 'L’accès au projet prendra fin.' :
+                                    ($person['role'] ? 'L’accès à la gestion reste inchangé.' : 'Les dépenses passées restent visibles.') ?></small>
+                                <button type="submit">Retirer du partage</button>
+                            </details>
+                        <?php else: ?>
+                            <button type="submit" class="text">Réintégrer</button>
+                        <?php endif; ?>
+                    </form>
+                <?php endforeach; ?>
+            </div>
         </details>
     <?php endif; ?>
 </div>
@@ -82,7 +117,7 @@ $chosen = $adding ? (array) ($_POST['shares'] ?? []) : array_keys($activeMembers
             <div class="group-payment">
                 <div class="row"><div><?= h($members[$from]['name']) ?> → <?= h($members[$to]['name']) ?></div><strong><?= units($amount) ?></strong></div>
                 <?php if ($group['manage']):
-                    $retry = $failed === 'shared-refund' && (int) input('sender') === $from && (int) input('recipient') === $to;
+                    $retry = $failed === 'shared-refund' && !input('refund') && (int) input('sender') === $from && (int) input('recipient') === $to;
                 ?>
                     <details <?= $retry ? 'open' : '' ?>>
                         <summary>Noter un remboursement</summary>
@@ -131,6 +166,9 @@ $chosen = $adding ? (array) ($_POST['shares'] ?? []) : array_keys($activeMembers
                 <?php if ($expense['amount'] % 100): ?>
                     <small>Montant exact · <?= units($expense['amount']) ?></small>
                 <?php endif; ?>
+                <?php if (!$readOnly && $expense['author_id'] === $group['me']): ?>
+                    <a class="doc-edit" href="<?= $sharingUrl ?>&amp;expense=<?= $expense['id'] ?>#expense"><?php pencil(); ?> Modifier ma dépense</a>
+                <?php endif; ?>
                 <?php foreach ($expense['parts'] as $key => $amount): ?>
                     <div class="row"><div><?= h($members[$key]['name']) ?></div><strong><?= units($amount) ?></strong></div>
                 <?php endforeach; ?>
@@ -142,6 +180,24 @@ $chosen = $adding ? (array) ($_POST['shares'] ?? []) : array_keys($activeMembers
             <h2><?php appIcon('check-circle'); ?>Remboursements effectués</h2>
             <?php foreach ($group['refunds'] as $row): ?>
                 <div class="row"><div><?= h($members[$row['sender']]['name']) ?> → <?= h($members[$row['recipient']]['name']) ?><small><?= dayLabel($row['paid_on']) ?></small></div><strong><?= units($row['amount']) ?></strong></div>
+                <?php if ($group['manage'] && $row['author_id'] === $group['me']):
+                    $retry = $failed === 'shared-refund' && (int) input('refund') === $row['id']; ?>
+                    <details class="refund-edit" <?= $retry ? 'open' : '' ?>>
+                        <summary>Modifier le remboursement</summary>
+                        <form method="post" class="stack">
+                            <?php actionField('shared-refund'); ?>
+                            <input type="hidden" name="request" value="<?= bin2hex(random_bytes(16)) ?>">
+                            <input type="hidden" name="refund" value="<?= $row['id'] ?>">
+                            <input type="hidden" name="sender" value="<?= $row['sender'] ?>">
+                            <input type="hidden" name="recipient" value="<?= $row['recipient'] ?>">
+                            <div class="date-pair">
+                                <label>Montant (<?= $currency ?>)<input name="amount" inputmode="decimal" required value="<?= h($retry ? input('amount') : units($row['amount'], true)) ?>"></label>
+                                <label>Date<input name="date" type="date" required max="<?= $today ?>" value="<?= h($retry ? input('date') : $row['paid_on']) ?>"></label>
+                            </div>
+                            <button>Enregistrer le remboursement</button>
+                        </form>
+                    </details>
+                <?php endif; ?>
             <?php endforeach; ?>
         </section>
     <?php endif; ?>

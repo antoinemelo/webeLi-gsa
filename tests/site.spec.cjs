@@ -1122,7 +1122,7 @@ test('plan comptable, regroupements, journal et extourne manuelle', async ({ pag
     await report('trial');
     await expect(page.locator('.trial tfoot td')).toHaveText(["0","120","120","0"]);
     await report('result');
-    await button('Composer').click();
+    await button('Modifier le résultat').click();
     await page.locator('#layout-source').fill('Transports : 6000-6100');
     await button('Enregistrer la composition').click();
     await expect(page.locator('.subtotal summary')).toContainText('Transports');
@@ -1707,6 +1707,10 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await link('Imprimer').click();
     await expect(page.locator('.paper-total dd')).toHaveText('650.- EUR');
     await expect(page.locator('.paper time')).toHaveText('15.12.2025');
+    await link('Voir le justificatif').click();
+    await expect(page.locator('.viewer-page img')).toBeVisible();
+    await button('Fermer le justificatif').click();
+    await expect(link('Modifier')).toBeVisible();
     await link('‹ Retour').click();
     await expect(link('‹ Opérations')).toHaveAttribute('href','?p=1&page=ops&resume=1');
     await expect(received).toHaveValue('15.12.2025');
@@ -1758,7 +1762,11 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await expect(page.locator('.op-details:visible').getByRole('link',{name:'Imprimer'}).locator('svg[aria-hidden="true"]')).toBeVisible();
     await link('Imprimer').click();
     await expect(page.locator('.paper')).toContainText('Facture reçue n° 100012');
-    await goto('invoice&provider=1&doc=1&edit=1');
+    await link('Voir le justificatif').click();
+    await expect(page.locator('.viewer-page canvas')).toBeVisible();
+    await button('Fermer le justificatif').click();
+    await link('Modifier').click();
+    await expect(link('Voir le justificatif')).toBeVisible();
     const download = await page.getByRole('link',{name:/Télécharger le PDF/}).getAttribute('href');
     const response = await page.request.get(url+download);
     const bytes = await response.body();
@@ -2007,7 +2015,7 @@ test('versions du budget, exercice et consultation des pièces depuis un extrait
     await link('Balances de vérifications').click();
     await expect(page).toHaveURL(/report=trial/);
     await expect(page.locator('#report-title')).toHaveText('Balances de vérifications');
-    await button('Composer').click();
+    await button('Modifier les balances').click();
     await expect(page.locator('#layout-title')).toHaveText('Composition · Balances de vérifications');
     await button('Fermer').click();
     await page.emulateMedia({media:'print'});
@@ -2075,6 +2083,12 @@ test('versions du budget, exercice et consultation des pièces depuis un extrait
     await expect(page.locator('.entries tr').filter({hasText:'01.07.2024'})).toHaveCount(3);
     await expect(page.locator('#date-entries, .date-entry')).toHaveCount(0);
     await report('statement&account=d1');
+    await button('Modifier l’extrait de compte').click();
+    await page.locator('.statement a').filter({hasText:'Facture'}).click();
+    await expect(page.locator('#document-form')).toBeVisible();
+    await link('‹ Extrait de compte').click();
+    await expect(button('Modifier l’extrait de compte')).toHaveAttribute('aria-pressed','true');
+    await button('Modifier l’extrait de compte').click();
     await page.locator('.statement a').filter({hasText:'Facture'}).click();
     await expect(page.locator('#paper-title')).toContainText('Facture n°');
     await link('Modifier').click();
@@ -2342,11 +2356,30 @@ test('partage uniquement, invitation et décompte privé', async ({page, browser
     await expect(guest.locator('.group-expenses details > div strong')).toHaveText(["3'270.01","3'270.-"]);
     expect(await guest.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await guest.screenshot({path:test.info().outputPath('partage-mobile.png'),fullPage:true});
+    await guest.getByRole('link',{name:'Modifier ma dépense'}).click();
+    await expect(guest.getByLabel('Montant (CHF)')).toHaveValue('6540.01');
+    await guest.getByLabel('Libellé').fill('Hébergement en ville');
+    await button(guest,'Enregistrer les modifications').click();
+    await expect(guest.locator('.group-expenses summary')).toContainText('Hébergement en ville');
+    await expect(guest.locator('.group-expenses summary')).toHaveCount(1);
     await guest.goto(url+'?page=projects');
     await expect(guest.locator('.project-list small')).toHaveText('Partage des frais');
     await guest.locator('.project-list a').click();
     await page.reload();
     await page.screenshot({path:test.info().outputPath('partage-desktop.png'),fullPage:true});
+    await expect(page.locator('.group-expenses .doc-edit')).toHaveCount(0);
+    await page.locator('.group-invite > summary').click();
+    await page.getByLabel('Nom de la personne').fill('Paul');
+    await button(page,'Ajouter par nom').click();
+    await expect(page.locator('.group-subtitle')).toContainText('3 personnes');
+    await page.locator('.group-invite > summary').click();
+    const named = page.locator('.share-roster form').filter({hasText:'Paul'});
+    await named.locator('summary').click();
+    await named.getByRole('button',{name:'Retirer du partage'}).click();
+    await expect(page.locator('.group-subtitle')).toContainText('2 personnes');
+    await page.locator('.group-invite > summary').click();
+    await named.getByRole('button',{name:'Réintégrer'}).click();
+    await expect(page.locator('.group-subtitle')).toContainText('3 personnes');
     await page.locator('.group-payment summary').click();
     await button(page,'Confirmer le remboursement').click();
     await expect(page.getByRole('status')).toHaveText('Remboursement enregistré.');
@@ -2445,6 +2478,17 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     await link('Acteurs économiques').tap();
     await page.locator('.actor-tabs a').last().tap();
     await expect(page.locator('.actor-tabs [aria-current]')).toHaveText('Prestataires');
+    const pencil = page.locator('.project-nav .pencil');
+    const size = await pencil.boundingBox();
+    const rail = await page.locator('.project-nav').boundingBox();
+    expect(size.width).toBeCloseTo(48,0);
+    expect(size.height).toBeCloseTo(48,0);
+    expect(rail.y-size.y).toBeGreaterThan(size.height/2);
+    expect(await pencil.evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+5));
+    })).toBe(true);
+    await page.screenshot({path:test.info().outputPath('crayon-mobile.png')});
     await page.locator('.project-nav .pencil').tap();
     await expect(page.locator('.project-nav .pencil')).toHaveAttribute('aria-pressed','true');
     await link('Opérations').tap();
@@ -2490,15 +2534,15 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     await button('Enregistrer le devis').tap();
     await expect(page.locator('.doc-line strong')).toHaveText('171');
     // Une dépense suit le même parcours. Changer de date annule la relance en attente.
-    fixture(`$db->prepare("INSERT INTO fx_attempts VALUES ('2025-12-15',?),('manual:2025-12-15',?)")->execute([time()+900,time()+30]);`);
+    fixture(`$db->prepare("INSERT INTO fx_attempts VALUES ('2024-12-15',?),('manual:2024-12-15',?)")->execute([time()+900,time()+30]);`);
     await page.goto(url+'?p=1&page=spend&target=1');
     await page.locator('#payment [name=label]').fill('Billet');
     await page.locator('#payment [name=amount]').fill('12,50');
     await page.locator('#payment [name=currency]').selectOption('EUR');
     const day = page.locator('#payment [name=date]');
-    await day.fill('15.12.2025');
+    await day.fill('15.12.2024');
     await button('Enregistrer la dépense').tap();
-    await expect(page.getByRole('alert')).toContainText('15.12.2025');
+    await expect(page.getByRole('alert')).toContainText('15.12.2024');
     await button('Mettre à jour le cours OFDF').tap();
     await expect(page.getByText(/Nouvelle tentative automatique/)).toBeVisible();
     await day.fill('03.03.2025');
@@ -2507,6 +2551,13 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     await expect(page.getByRole('status')).toContainText('03.03.2025 · 1 EUR = 0.95 CHF');
     await expect(page.locator('#payment [name=amount]')).toHaveValue('12,50');
     expect(fixture('echo $db->query("SELECT COUNT(*) FROM movements")->fetchColumn();')).toBe('0');
+    fixture(`$db->exec("INSERT INTO fx_daily VALUES ('2025-12-13','2025-12-12',92000000,81000000),
+      ('2025-12-16','2025-12-15',88000000,80000000)");
+      $db->prepare("INSERT INTO fx_attempts VALUES ('2025-12-15',?)")->execute([time()+900]);`);
+    await day.fill('15.12.2025');
+    await button('Enregistrer la dépense').tap();
+    await expect(page.getByRole('status')).toContainText('Cours OFDF du 13.12.2025 utilisé');
+    expect(fixture('echo $db->query("SELECT base_amount FROM movements")->fetchColumn();')).toBe('1150');
     for (const [title,issued,received] of [['Devis','Émis','Reçus'],['Factures','Émises','Reçues']]) {
       await link('Documents').tap();
       await link(title).tap();
@@ -2519,7 +2570,9 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
         await button('Rechercher').tap();
         await page.locator('.doc-line').tap();
         await expect(page.locator('.paper')).toBeVisible();
-        await link('‹ Retour').tap();
+        await link('Modifier').tap();
+        await expect(page.locator('#document-form')).toBeVisible();
+        await link('‹ '+title).tap();
         await expect(page.locator('.list-tabs [aria-current]')).toHaveText(side);
         await expect(page.getByRole('searchbox')).toHaveValue(side===issued?'Lou':'Auberge');
         expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

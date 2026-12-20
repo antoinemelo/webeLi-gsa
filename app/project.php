@@ -44,6 +44,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
         'creditors' => $creditor . 's', 'debitors' => $debtor . 's', BUDGET_PAGE => 'Budget',
         'advances' => 'Avances comptables', PLAN_PAGE => 'Plan comptable', default => h($project['name']),
     };
+    if ($fromRegister) $backTitle = $page === 'quote' || $claimKind === 'quote' ? 'Devis' : 'Factures';
     if ($fromStatement) $backTitle = 'Extrait de compte';
     ?>
     <a class="back" href="<?= $base . $back ?>">‹ <?= $backTitle ?></a>
@@ -55,7 +56,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
         <?php appIcon('arrows-clockwise'); ?> Mettre à jour le cours OFDF
     </button>
 <?php endif; ?>
-<?php if (isset($missingDay) || ($page === 'ops' && $canManage && in_array(null, array_column($listing['rows'], 'amount'), true))): ?>
+<?php if (isset($missingDay) || ($page === 'ops' && $canManage && (in_array(null, array_column($listing['rows'], 'amount'), true) || in_array(true, array_column($listing['rows'], 'previousRate'), true)))): ?>
     <script src="?asset=rates-js&amp;v=<?= APP_VERSION ?>" defer></script>
 <?php endif; ?>
 <?php if ($notice): ?>
@@ -135,7 +136,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
                 <small><?= h(($entry['category'] ? $entry['category'] . ' · ' : '') . $entry['author']) ?></small>
                 <?php if ($entry['currency'] !== $currency): ?>
                     <small><?= tableAmount($entry['amount']) ?> <?= h($entry['currency']) ?> · Taux OFDF <?= Rates::display($entry['rate_numerator'], $entry['rate_denominator']) ?>
-                        du <?= dayLabel($entry['published_on']) ?></small>
+                        du <?= dayLabel($entry['rate_valid_on'] ?? $entry['published_on']) ?></small>
                 <?php endif; ?>
             </div>
         </details>

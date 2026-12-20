@@ -147,8 +147,10 @@ final class Projects
 
     public function catalogue(): array
     {
-        $rows = $this->query('SELECT id, name, icon, archived, role FROM projects JOIN project_members a ON a.project_id = id
-            WHERE a.user_id = ? ORDER BY name COLLATE NOCASE, id',
+        $rows = $this->query("SELECT id, name, icon, archived, role, EXISTS (SELECT 1 FROM share_members s
+                WHERE s.project_id=a.project_id AND s.user_id=a.user_id AND s.sharing_state='account') AS can_share
+            FROM projects JOIN project_members a ON a.project_id = id
+            WHERE a.user_id = ? ORDER BY name COLLATE NOCASE, id",
             [$this->owner])->fetchAll();
         return array_column($rows, null, 'id');
     }
@@ -343,7 +345,7 @@ final class Projects
                 $this->saveBudgetTypes($id, $types);
             }
             foreach ($values as $quoteId => $value) {
-                $this->query('UPDATE quotes SET base_amount = ?, rate_numerator = ?, rate_denominator = ?, published_on = ?
+                $this->query('UPDATE quotes SET base_amount = ?, rate_numerator = ?, rate_denominator = ?, published_on = ?, rate_valid_on = ?
                     WHERE project_id = ? AND id = ?', [...$value, $id, $quoteId]);
             }
             $name = trim($name ?? $project['name']);
@@ -500,7 +502,7 @@ final class Projects
         $args[] = $size ? $size + 1 : -1;
         $args[] = ($page - 1) * $size;
         $rows = $this->query('SELECT m.id, m.label, m.participant_id, m.provider_id, m.budget_id, m.income_budget_id, m.paid_on, m.base_amount, m.amount,
-                m.currency, m.rate_numerator, m.rate_denominator, m.published_on, p.name AS participant, n.number AS piece_number,
+                m.currency, m.rate_numerator, m.rate_denominator, m.published_on, m.rate_valid_on, p.name AS participant, n.number AS piece_number,
                 b.name AS category, b.kind AS budget_kind, m.reversal, COALESCE(u.name, \'Administration\') AS author, v.name AS provider, m.deposit, m.payer_id, m.unassigned
             FROM movements m JOIN projects project ON project.id = m.project_id
             LEFT JOIN journal_numbers n ON n.project_id = m.project_id AND n.entry_key = \'m\' || m.id
@@ -594,7 +596,7 @@ final class Projects
 
     public function record(int $id, string $action, int $target, string $amount, string $date,
         string $currency, string $label, string $requestId, ?int $provider = null, bool $deposit = false,
-        string $match = 'none', int $payer = 0, array $shares = [], int $edit = 0, ?int $incomeItem = null, bool $reversal = false): void
+        string $match = 'none', int $payer = 0, array $shares = [], int $edit = 0, ?int $incomeItem = null, bool $reversal = false): ?string
     {
         self::checkRequest($requestId);
         $income = $action === 'receive';
@@ -618,7 +620,7 @@ final class Projects
             throw new DomainException('Opération invalide.');
         }
         if (!$edit && $this->query('SELECT 1 FROM movements WHERE request_id = ?', [$requestId])->fetchColumn()) {
-            return;
+            return null;
         }
         $label = $income && trim($label) === '' ? 'Participation' : trim($label);
         self::checkLabel($label);
@@ -628,7 +630,7 @@ final class Projects
         if ($currency !== $base) {
             if ($sameRate) {
                 $rate = ['numerator' => $original['rate_numerator'], 'denominator' => $original['rate_denominator'],
-                    'published_on' => $original['published_on']];
+                    'published_on' => $original['published_on'], 'valid_on' => $original['rate_valid_on']];
             } else {
                 $this->checkMatch($id, $income, $target, $provider, $match, $edit);
                 $this->checkTarget($id, $action, $target, $provider, ($match === 'none' ? 0 : 1) - $previous, $incomeItem);
@@ -668,9 +670,9 @@ final class Projects
                 }
                 $this->query('UPDATE movements SET participant_id = ?, budget_id = ?, provider_id = ?, deposit = ?,
                     label = ?, amount = ?, currency = ?, paid_on = ?, base_amount = ?, rate_numerator = ?,
-                    rate_denominator = ?, published_on = ? WHERE project_id = ? AND id = ?',
+                    rate_denominator = ?, published_on = ?, rate_valid_on = ? WHERE project_id = ? AND id = ?',
                     [$person, $budget, $provider, (int) $deposit, $label, $cents, $currency, $date ?: null, $converted,
-                    $rate['numerator'] ?? null, $rate['denominator'] ?? null, $rate['published_on'] ?? null, $id, $edit]);
+                    $rate['numerator'] ?? null, $rate['denominator'] ?? null, $rate['published_on'] ?? null, $rate['valid_on'] ?? null, $id, $edit]);
             }
             $bill = (int) $match ?: null;
             $this->query('UPDATE movements SET unassigned = ?, claim_id = ?, invoice_id = ?, income_budget_id = ?, reversal = ?
@@ -683,6 +685,7 @@ final class Projects
                 $this->splitExpense($id, $edit, $converted, $payer, $shares);
             }
         }, (bool) $edit);
+        return $rate['valid_on'] ?? null;
     }
 
     private function insert(int $project, ?int $person, ?int $budget, string $label, int $amount,
@@ -695,10 +698,10 @@ final class Projects
             throw new DomainException('Le mouvement doit représenter au moins un centime.');
         }
         $this->query('INSERT INTO movements (project_id, participant_id, budget_id, label, actor, paid_on,
-            amount, currency, base_amount, rate_numerator, rate_denominator, published_on, request_id, provider_id, deposit)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            amount, currency, base_amount, rate_numerator, rate_denominator, published_on, rate_valid_on, request_id, provider_id, deposit)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$project, $person, $budget, trim($label), $this->owner, $day, $amount, $currency, $converted,
-                $rate['numerator'] ?? null, $rate['denominator'] ?? null, $rate['published_on'] ?? null, $request,
+                $rate['numerator'] ?? null, $rate['denominator'] ?? null, $rate['published_on'] ?? null, $rate['valid_on'] ?? null, $request,
                 $provider, (int) $deposit]);
     }
 }

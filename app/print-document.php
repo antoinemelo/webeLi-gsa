@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 // Les données de la pièce enregistrée déterminent les parties et le solde.
 $issued = $page === 'claim';
+$attached = $canManage && !$issued && $projects->attachment($projectId, $page, $documentId);
 $quote = $page === 'quote' || $claimKind === 'quote';
 $documentDate = $document['received_on'] ?? $document['created_on'];
 $contact = $issued ? $participant : $project['providers'][$document['provider_id']];
@@ -21,11 +22,9 @@ if (($_GET['from'] ?? '') === 'editor') {
 ?>
 <div class="report-tools">
     <a href="<?= h($backUrl) ?>">‹ <?= $fromStatement ? 'Extrait de compte' : 'Retour' ?></a>
-    <?php if ($canManage && $fromStatement && !$contact['archived']): ?>
-        <a href="<?= h(documentUrl($projectId, $page, $contact['id'], $documentId)) ?>&amp;from=statement&amp;edit=1">Modifier</a>
-    <?php endif; ?>
-    <?php if ($canManage && !$issued && $projects->attachment($projectId, $page, $documentId)): ?>
-        <a href="<?= h(documentUrl($projectId, $page, $contact['id'], $documentId)) ?>&amp;attachment=1" download>Justificatif ↓</a>
+    <?php if ($attached): ?>
+        <a data-view-file aria-haspopup="dialog" data-title="<?= h($heading . ' · ' . $contact['name']) ?>"
+           href="<?= h(documentUrl($projectId, $page, $contact['id'], $documentId)) ?>&amp;attachment=1">Voir le justificatif</a>
     <?php endif; ?>
     <button type="button" class="text" data-print><?php printLabel(); ?></button>
 </div>
@@ -55,6 +54,9 @@ if (($_GET['from'] ?? '') === 'editor') {
             <div class="paper-due"><dt>Reste à payer</dt><dd><?= units($document['amount'] - $paid) ?> <?= h($currency) ?></dd></div>
         <?php endif; ?>
     </dl>
+    <?php if (!empty($document['rate_valid_on'])): ?>
+        <small>Contre-valeur <?= tableAmount($document['base_amount']) ?> <?= h($currency) ?> · Cours OFDF du <?= h(dayLabel($document['rate_valid_on'])) ?></small>
+    <?php endif; ?>
     <?php if ($quote): ?>
         <p><?= $decisions[$document['status']] ?></p>
     <?php elseif ($document['due_on']): ?>
@@ -62,3 +64,4 @@ if (($_GET['from'] ?? '') === 'editor') {
     <?php endif; ?>
 </article>
 <script src="?asset=print-js&amp;v=<?= APP_VERSION ?>" defer></script>
+<?php if ($attached) require __DIR__ . '/file-viewer.php'; ?>

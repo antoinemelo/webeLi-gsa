@@ -76,22 +76,35 @@ final class Rates
             return null;
         }
         self::checkDay($day);
-        $quote = $this->cached($day);
-        // The original CHF projects already have some daily EUR rates. Reuse them offline.
-        if (!$quote && $from !== 'USD' && $to !== 'USD'
+        $legacy = null;
+        if ($from !== 'USD' && $to !== 'USD'
             && $this->db->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'eur_chf'")->fetchColumn()) {
-            $query = $this->db->prepare('SELECT scaled AS EUR, published_on FROM eur_chf WHERE valid_on = ?');
+            $query = $this->db->prepare('SELECT scaled AS EUR, published_on, valid_on FROM eur_chf
+                WHERE valid_on <= ? ORDER BY valid_on DESC LIMIT 1');
             $query->execute([$day]);
-            if ($row = $query->fetch(PDO::FETCH_ASSOC)) {
-                $quote = $row + ['CHF' => self::SCALE];
+            if ($row = $query->fetch(PDO::FETCH_ASSOC)) $legacy = $row + ['CHF' => self::SCALE];
+        }
+        $quote = $this->latest($day);
+        if ($download && ($quote['valid_on'] ?? null) !== $day && ($legacy['valid_on'] ?? null) !== $day) {
+            try {
+                $quote = $this->forDay($day);
+            } catch (MissingRate $e) {
+                if (!$legacy) throw $e;
             }
         }
-        if ($download) $quote ??= $this->forDay($day);
-        if (!$quote) {
-            return null;
-        }
-        // Both quotes come from the same publication. Round only the final amount.
-        return ['numerator' => $quote[$from], 'denominator' => $quote[$to], 'published_on' => $quote['published_on']];
+        if ($legacy && $legacy['valid_on'] > ($quote['valid_on'] ?? '')) $quote = $legacy;
+        if (!$quote) return null;
+        // Les deux devises proviennent toujours de la même publication.
+        return ['numerator' => $quote[$from], 'denominator' => $quote[$to],
+            'published_on' => $quote['published_on'], 'valid_on' => $quote['valid_on']];
+    }
+
+    private function latest(string $day): ?array
+    {
+        $query = $this->db->prepare('SELECT * FROM fx_daily WHERE valid_on <= ? ORDER BY valid_on DESC LIMIT 1');
+        $query->execute([$day]);
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+        return $row ? $row + ['CHF' => self::SCALE] : null;
     }
 
     public function cached(string $day): ?array
@@ -111,7 +124,7 @@ final class Rates
         return $date->format('Y-m-d');
     }
 
-    public function import(string $xml, string $day): void
+    public function import(string $xml, string $day, ?string $earliest = null): void
     {
         // Restrict parsing to the few fields we use, including on PHP without SimpleXML.
         if (strlen($xml) > 300000 || str_contains($xml, '<!')
@@ -122,7 +135,9 @@ final class Rates
         }
         $published = self::parseDate($publication[1]);
         $days = array_map(self::parseDate(...), explode(',', $valid[1]));
-        if (!in_array($day, $days, true)) {
+        // Un bulletin du vendredi peut couvrir le week-end sans couvrir le lundi demandé.
+        $earliest ??= $day;
+        if (!array_filter($days, static fn ($validOn) => $validOn >= $earliest && $validOn <= $day)) {
             throw new OutsideRateValidity('La publication de l’OFDF ne couvre pas cette date.');
         }
         $rates = [];
@@ -152,12 +167,12 @@ final class Rates
         $this->quotePairs = [];
     }
 
-    public static function download(string $day): ?string
+    public static function download(string $day, ?float $limit = null): ?string
     {
         $request = curl_init(self::URL . '?d=' . str_replace('-', '', $day) . '&locale=fr');
         curl_setopt_array($request, [
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => 4, CURLOPT_MAXFILESIZE => 300000,
+            CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT_MS => $limit ? max(1, (int) (($limit - microtime(true)) * 1000)) : 4000, CURLOPT_MAXFILESIZE => 300000,
             CURLOPT_USERAGENT => 'WebeLi-GSA',
         ]);
         $xml = curl_exec($request);
@@ -186,36 +201,39 @@ final class Rates
         $until = time() + ($manual ? 30 : 900);
         $claim->execute([$key, $until, time()]);
         if (!$claim->rowCount()) {
-            $known = $this->cached($day);
+            $known = $this->latest($day);
             if ($known || !$manual) return $known;
             $retry = $this->db->prepare('SELECT retry_after FROM fx_attempts WHERE day = ?');
             $retry->execute([$key]);
             throw new MissingRate($day, 'Une demande vient déjà d’être envoyée.', max(1, (int) $retry->fetchColumn() - time()));
         }
 
-        $fetch ??= self::download(...);
-        try {
-            $dates = [$day];
-            if ($manual) {
-                // Certains jours, seule la publication du jour ouvrable précédent est accessible.
-                // Toujours vérifier la validité pour le jour demandé, jamais pour la date de recherche.
-                $dates[] = (new DateTimeImmutable($day))->modify('previous weekday')->format('Y-m-d');
-            }
-            foreach ($dates as $date) {
-                $xml = $fetch($date);
+        // Chercher du plus récent au plus ancien. La consultation hors ligne reste sans limite
+        // d’ancienneté. Ne jamais recopier un taux de repli sous la date demandée.
+        $limit = microtime(true) + 4;
+        $previous = $this->latest($day);
+        $reason = null;
+        $date = new DateTimeImmutable($day);
+        for ($offset = 0; $offset <= 7; $offset++, $date = $date->modify('-1 day')) {
+            $candidate = $date->format('Y-m-d');
+            if ($candidate <= ($previous['valid_on'] ?? '') || microtime(true) >= $limit) break;
+            try {
+                $xml = $fetch ? $fetch($candidate) : self::download($candidate, $limit);
                 if ($xml === null) continue;
-                try {
-                    $this->import($xml, $day);
-                    return $this->cached($day);
-                } catch (OutsideRateValidity $e) {
-                    if (!$manual || $date !== $day) throw $e;
-                }
+                $this->import($xml, $day, $candidate);
+                break;
+            } catch (OutsideRateValidity $e) {
+                $reason = $e->getMessage();
+            } catch (DomainException $e) {
+                $reason = $e->getMessage();
+                // Une erreur peut être propre à la date demandée. Essayer la veille une fois.
+                if ($offset > 0) break;
             }
-            if (!$manual) return null;
-            throw new DomainException('Aucune publication trouvée pour cette date.');
-        } catch (DomainException $e) {
-            error_log("GSA OFDF $day: " . $e->getMessage());
-            throw new MissingRate($day, $e->getMessage(), $manual ? max(1, $until - time()) : 0);
         }
+        if ($known = $this->latest($day)) return $known;
+        if (!$manual && !$reason) return null;
+        $reason ??= 'Aucune publication disponible à cette date ou avant.';
+        error_log("GSA OFDF $day: $reason");
+        throw new MissingRate($day, $reason, $manual ? max(1, $until - time()) : 0);
     }
 }

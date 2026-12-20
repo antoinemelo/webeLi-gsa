@@ -14,7 +14,7 @@ final class Updates
         'ProjectIcons.php', 'icons.js', 'icons.json', 'Phosphor.woff2', 'Phosphor-LICENSE.txt',
         'listing.php', 'catalogue.php', 'settings.php', 'Matching.php', 'Sharing.php', 'Invitations.php', 'Journal.php',
         'entry.php', 'entry.js', 'calendar.js', 'receipts.js', 'settings.js', 'budget-view.php', 'budget-dialogs.php', 'share-view.php', 'sharing-view.php', 'document-list.php',
-        'print-document.php', 'payment-detail.php', 'Attachment.php', 'attachment-field.php', 'attachment.js', 'return.js', 'Reports.php', 'reports-view.php'];
+        'print-document.php', 'payment-detail.php', 'Attachment.php', 'attachment-field.php', 'file-viewer.php', 'attachment.js', 'return.js', 'Reports.php', 'reports-view.php'];
     private const NAME = '/\A(?:VERSION|Phosphor\.woff2|(?:icons|manifest)\.json|(?:Phosphor|pdfjs)-LICENSE\.txt|icon-(?:180|192|512)\.png|[a-zA-Z][a-zA-Z0-9_-]*\.(?:php|css|js|svg))\z/';
 
     public function __construct(private readonly Closure $download)

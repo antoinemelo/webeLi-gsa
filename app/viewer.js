@@ -59,7 +59,7 @@
         release();
         const file = current = {controller: new AbortController()};
         dialog.querySelector('[download]').href = link.href;
-        dialog.querySelector('strong').textContent = link.closest('.doc-line').querySelector('.op-name').textContent;
+        dialog.querySelector('strong').textContent = link.closest('.doc-line')?.querySelector('.op-name')?.textContent || link.dataset.title || 'Justificatif';
         area.textContent = 'Chargement…';
         dialog.showModal();
         try {
@@ -89,7 +89,7 @@
         } catch { error(file); }
     }
 
-    document.querySelectorAll('.view-file').forEach(link => link.addEventListener('click', event => {
+    document.querySelectorAll('.view-file, [data-view-file]').forEach(link => link.addEventListener('click', event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         open(link);

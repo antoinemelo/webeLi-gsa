@@ -10,6 +10,8 @@ trait Sharing
         $name = $accounting ? 'c.name,' : '';
         $legacy = $accounting ? 'LEFT JOIN participants c ON c.id=s.participant_id' : '';
         $access = $accounting ? 'project_users' : 'project_members';
+        $active = $accounting ? 'a.user_id IS NOT NULL'
+            : "(s.sharing_state='named' OR (s.sharing_state='account' AND a.user_id IS NOT NULL))";
         $filter = $accounting ? "AND (a.user_id IS NOT NULL
             OR s.id IN (SELECT payer_id FROM movements WHERE project_id=s.project_id AND payer_id IS NOT NULL)
             OR s.id IN (SELECT member_id FROM expense_shares WHERE project_id=s.project_id)
@@ -17,12 +19,12 @@ trait Sharing
             OR s.id IN (SELECT recipient FROM settlements WHERE project_id=s.project_id)
             OR EXISTS (SELECT 1 FROM manual_entries WHERE project_id=s.project_id AND 'advance'||s.id IN (debit,credit))
             OR EXISTS (SELECT 1 FROM project_account_codes WHERE project_id=s.project_id AND account_key='advance'||s.id))"
-            : 'AND (a.user_id IS NOT NULL
+            : "AND ($active
             OR s.id IN (SELECT payer_id FROM shared_expenses WHERE project_id=s.project_id)
             OR s.id IN (SELECT member_id FROM shared_parts WHERE project_id=s.project_id)
             OR s.id IN (SELECT sender FROM shared_refunds WHERE project_id=s.project_id)
-            OR s.id IN (SELECT recipient FROM shared_refunds WHERE project_id=s.project_id))';
-        $rows = $this->query("SELECT s.id,s.participant_id,a.user_id IS NOT NULL AS active,
+            OR s.id IN (SELECT recipient FROM shared_refunds WHERE project_id=s.project_id))";
+        $rows = $this->query("SELECT s.id,s.participant_id,$active AS active,
             s.user_id = ? AS me, COALESCE($name NULLIF(p.name,''),substr(u.email,1,instr(u.email,'@')-1),s.name) AS name
             FROM share_members s $legacy LEFT JOIN users u ON u.id=s.user_id
             LEFT JOIN profiles p ON p.user_id=s.user_id
@@ -69,10 +71,10 @@ trait Sharing
         if (!$group) throw new DomainException('Partage indisponible.');
         $people = $this->sharePeople($id, false);
         $me = array_search(1, array_column($people, 'me', 'id'), true);
-        if (!$me) throw new DomainException('Invitation indisponible.');
+        if (!$me || !$people[$me]['active']) throw new DomainException('Invitation indisponible.');
         $expenses = [];
         $total = 0;
-        foreach ($this->query('SELECT id,label,amount,payer_id,paid_on FROM shared_expenses
+        foreach ($this->query('SELECT id,label,amount,payer_id,paid_on,author_id FROM shared_expenses
                 WHERE project_id=? ORDER BY paid_on DESC,id DESC', [$id]) as $row) {
             $expenses[$row['id']] = $row + ['parts'=>[]];
             $people[$row['payer_id']]['advanced'] += $row['amount'];
@@ -84,30 +86,66 @@ trait Sharing
             $people[$row['member_id']]['part'] += $row['amount'];
             $people[$row['member_id']]['peers'] -= $row['amount'];
         }
-        $refunds = $this->query('SELECT sender,recipient,paid_on,amount FROM shared_refunds
+        $refunds = $this->query('SELECT id,sender,recipient,paid_on,amount,author_id FROM shared_refunds
             WHERE project_id=? ORDER BY paid_on DESC,id DESC', [$id])->fetchAll();
+        $refunds = array_column($refunds, null, 'id');
         foreach ($refunds as $row) {
             $people[$row['sender']]['peers'] += $row['amount'];
             $people[$row['recipient']]['peers'] -= $row['amount'];
         }
         $suggestions = self::suggestions($people);
         $manage = !$group['archived'] && in_array($group['role'], ['admin','owner'], true);
-        return $group + compact('people','me','expenses','total','refunds','suggestions','manage');
+        $roster = $manage ? $this->query("SELECT s.id,s.sharing_state,a.role,
+            COALESCE(NULLIF(p.name,''),substr(u.email,1,instr(u.email,'@')-1),s.name) AS name
+            FROM share_members s LEFT JOIN project_members a ON a.project_id=s.project_id AND a.user_id=s.user_id
+            LEFT JOIN users u ON u.id=s.user_id LEFT JOIN profiles p ON p.user_id=s.user_id
+            WHERE s.project_id=? AND s.id<>? AND (s.sharing_state IN ('named','removed')
+                OR a.role IN ('admin','entry','viewer','sharing')) ORDER BY name COLLATE NOCASE", [$id,$me])->fetchAll() : [];
+        $roster = array_column($roster, null, 'id');
+        return $group + compact('people','me','expenses','total','refunds','suggestions','manage','roster');
     }
 
-    private function updateGroup(int $id, string $key, string $date, string $amount, Closure $write): void
+    public function changeShareMember(int $id, int $member, bool $active, string $name = ''): void
     {
-        self::checkRequest($key);
-        Rates::checkDay($date);
-        $value = self::cents($amount);
+        $this->writeGroup($id, function ($group) use ($id,$member,$active,$name) {
+            if (!$group['manage']) throw new DomainException('Administration du projet requise.');
+            if (!$member && $active) {
+                $name = trim($name);
+                if ($name === '' || mb_strlen($name) > 100) throw new DomainException('Indiquez un nom de 100 caractères maximum.');
+                foreach ([...$group['people'], ...$group['roster']] as $person) {
+                    if (self::fold($person['name']) === self::fold($name)) {
+                        throw new DomainException('Ce nom existe déjà. Vérifiez la liste ou précisez le nom.');
+                    }
+                }
+                if (!$this->query("INSERT INTO share_members(project_id,name,sharing_state) VALUES(?,?,'named')
+                        ON CONFLICT(project_id,name) DO NOTHING", [$id,$name])->rowCount()) {
+                    throw new DomainException('Ce nom est déjà utilisé. Précisez le nom.');
+                }
+                return;
+            }
+            $row = $group['roster'][$member] ?? throw new DomainException('Personne indisponible.');
+            $current = $row['sharing_state'];
+            if (in_array($current, ['named','account'], true) === $active) {
+                throw new DomainException('La liste a changé. Rechargez la page.');
+            }
+            if ($row['role'] === 'sharing' && !$active) {
+                // L’invitation ne donne aucun autre accès. Conserver la personne et ses soldes.
+                $this->query("DELETE FROM project_access WHERE project_id=? AND role='sharing'
+                    AND user_id=(SELECT user_id FROM share_members WHERE project_id=? AND id=?)", [$id,$id,$member]);
+                return;
+            }
+            $state = $row['role'] ? ($active ? 'account' : 'excluded') : ($active ? 'named' : 'removed');
+            $this->query('UPDATE share_members SET sharing_state=? WHERE project_id=? AND id=?', [$state,$id,$member]);
+        });
+    }
+
+    private function writeGroup(int $id, Closure $write): void
+    {
         $this->db->exec('BEGIN IMMEDIATE');
         try {
             $group = $this->groupData($id);
             if ($group['archived']) throw new DomainException('Projet archivé.');
-            if (!$this->query('SELECT 1 FROM shared_expenses WHERE request_id=?
-                UNION ALL SELECT 1 FROM shared_refunds WHERE request_id=?', [$key,$key])->fetchColumn()) {
-                $write($group, $value);
-            }
+            $write($group);
             $this->db->exec('COMMIT');
         } catch (Throwable $e) {
             $this->db->exec('ROLLBACK');
@@ -115,27 +153,53 @@ trait Sharing
         }
     }
 
+    private function updateGroup(int $id, string $key, string $date, string $amount, Closure $write): void
+    {
+        self::checkRequest($key);
+        Rates::checkDay($date);
+        $value = self::cents($amount);
+        $this->writeGroup($id, function ($group) use ($key,$value,$write) {
+            if (!$this->query('SELECT 1 FROM shared_expenses WHERE request_id=?
+                UNION ALL SELECT 1 FROM shared_refunds WHERE request_id=?', [$key,$key])->fetchColumn()) {
+                $write($group, $value);
+            }
+        });
+    }
+
     public function addSharedExpense(int $id, string $label, string $amount, string $date, array $shares, string $key,
-        int $payer = 0): void
+        int $payer = 0, int $edit = 0): void
     {
         $label = trim($label);
         self::checkLabel($label);
-        $this->updateGroup($id, $key, $date, $amount, function ($group, $value) use ($id,$label,$date,$shares,$key,$payer) {
-            $payer = $payer ?: $group['me'];
-            if ((!$group['manage'] && $payer !== $group['me']) || empty($group['people'][$payer]['active'])) {
+        $this->updateGroup($id, $key, $date, $amount, function ($group, $value) use ($id,$label,$date,$shares,$key,$payer,$edit) {
+            $old = $group['expenses'][$edit] ?? null;
+            if ($edit && ($old['author_id'] ?? null) !== $group['me']) {
+                throw new DomainException('Vous ne pouvez modifier que vos propres dépenses.');
+            }
+            $payer = $payer ?: ($old['payer_id'] ?? $group['me']);
+            if ((!$group['manage'] && $payer !== ($old['payer_id'] ?? $group['me']))
+                || (empty($group['people'][$payer]['active']) && $payer !== ($old['payer_id'] ?? null))) {
                 throw new DomainException('Vous ne pouvez ajouter que vos propres dépenses.');
             }
             $members = [];
             foreach ($shares as $member) {
-                if ((!is_int($member) && !is_string($member)) || empty($group['people'][$member]['active']) || isset($members[$member])) {
+                if ((!is_int($member) && !is_string($member)) || isset($members[$member])
+                    || (empty($group['people'][$member]['active']) && !isset($old['parts'][$member]))) {
                     throw new DomainException('Vérifiez les personnes invitées.');
                 }
                 $members[$member] = (int) $member;
             }
             if (!$members) throw new DomainException('Sélectionnez au moins une personne.');
-            $this->query('INSERT INTO shared_expenses(project_id,payer_id,label,amount,paid_on,request_id) VALUES(?,?,?,?,?,?)',
-                [$id,$payer,$label,$value,$date,$key]);
-            $expense = (int) $this->db->lastInsertId();
+            if ($edit) {
+                $expense = $edit;
+                $this->query('UPDATE shared_expenses SET payer_id=?,label=?,amount=?,paid_on=? WHERE project_id=? AND id=?',
+                    [$payer,$label,$value,$date,$id,$expense]);
+                $this->query('DELETE FROM shared_parts WHERE project_id=? AND expense_id=?', [$id,$expense]);
+            } else {
+                $this->query('INSERT INTO shared_expenses(project_id,payer_id,label,amount,paid_on,request_id,author_id)
+                    VALUES(?,?,?,?,?,?,?)', [$id,$payer,$label,$value,$date,$key,$group['me']]);
+                $expense = (int) $this->db->lastInsertId();
+            }
             foreach (self::equalParts($value, $members) as $member => $part) {
                 $this->query('INSERT INTO shared_parts(project_id,expense_id,member_id,amount) VALUES(?,?,?,?)',
                     [$id,$expense,$member,$part]);
@@ -143,14 +207,22 @@ trait Sharing
         });
     }
 
-    public function refundShare(int $id, int $sender, int $recipient, string $amount, string $date, string $key): void
+    public function refundShare(int $id, int $sender, int $recipient, string $amount, string $date, string $key, int $edit = 0): void
     {
-        $this->updateGroup($id, $key, $date, $amount, function ($group, $value) use ($id,$sender,$recipient,$date,$key) {
+        $this->updateGroup($id, $key, $date, $amount, function ($group, $value) use ($id,$sender,$recipient,$date,$key,$edit) {
             if (!$group['manage']) throw new DomainException('Administration du projet requise.');
-            $room = min(-($group['people'][$sender]['peers'] ?? 0), $group['people'][$recipient]['peers'] ?? 0);
+            $old = $group['refunds'][$edit] ?? null;
+            if ($edit && (!$old || $old['author_id'] !== $group['me'] || $old['sender'] !== $sender || $old['recipient'] !== $recipient)) {
+                throw new DomainException('Ce remboursement ne peut pas être modifié.');
+            }
+            $room = min(-($group['people'][$sender]['peers'] ?? 0), $group['people'][$recipient]['peers'] ?? 0) + ($old['amount'] ?? 0);
             if ($value > $room) throw new DomainException('Le remboursement dépasse le solde à régler.');
-            $this->query('INSERT INTO shared_refunds(project_id,sender,recipient,amount,paid_on,request_id) VALUES(?,?,?,?,?,?)',
-                [$id,$sender,$recipient,$value,$date,$key]);
+            if ($edit) {
+                $this->query('UPDATE shared_refunds SET amount=?,paid_on=? WHERE project_id=? AND id=?', [$value,$date,$id,$edit]);
+            } else {
+                $this->query('INSERT INTO shared_refunds(project_id,sender,recipient,amount,paid_on,request_id,author_id)
+                    VALUES(?,?,?,?,?,?,?)', [$id,$sender,$recipient,$value,$date,$key,$group['me']]);
+            }
         });
     }
 

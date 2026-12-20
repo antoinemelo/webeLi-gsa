@@ -884,12 +884,19 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
 }
 .group-actions > .group-add > summary { color: white; background: var(--ink); border-color: var(--ink); }
 .group-actions summary:hover { border-color: var(--ink); }
-.group-actions:has([open]) details:not([open]) { display: none; }
-.group-actions details[open] { width: 100%; }
-.group-actions details[open] summary { justify-content: start; }
-.group-actions details[open] summary::after { content: 'Fermer ×'; margin-left: auto; font-size: .85rem; }
-.group-actions details[open] summary .app-icon { display: none; }
+.group-actions:has(> [open]) > details:not([open]) { display: none; }
+.group-actions > details[open] { width: 100%; }
+.group-actions > details[open] > summary { justify-content: start; }
+.group-actions > details[open] > summary::after { content: 'Fermer ×'; margin-left: auto; font-size: .85rem; }
+.group-actions > details[open] > summary .app-icon { display: none; }
 .group-actions .stack { max-width: 33rem; margin: 1.25rem auto 0; }
+.group-actions #expense { scroll-margin-top: calc(var(--bar) + 1rem); }
+.share-roster .row { flex-wrap: wrap; gap: .6rem; }
+.share-roster .row > div { flex: 1; min-width: 6rem; overflow-wrap: anywhere; }
+.share-roster details { max-width: 100%; }
+.share-roster details[open] { flex-basis: 100%; }
+.share-roster summary, .refund-edit summary { color: var(--ink); cursor: pointer; padding-block: .6rem; }
+.share-roster details small { margin-bottom: .6rem; }
 .group-actions .choices { gap: .55rem; margin-top: .6rem; }
 .group-actions .choices label { border: 1px solid var(--line); background: white; padding: .45rem .75rem; border-radius: .7rem; }
 .group-actions .choices label:has(:checked) { background: #d9f5ed; color: #005f61; border-color: #a8d7c4; }
@@ -925,7 +932,7 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
     .group-panels .balance td { padding-inline: .2rem; }
 }
 @media print {
-    body:has(.group) :is(header,.report-tools,.group-actions,.group-payment details,[role=status],[role=alert],.group-expenses summary::before) { display: none; }
+    body:has(.group) :is(header,.report-tools,.group-actions,.group-payment details,.refund-edit,.doc-edit,[role=status],[role=alert],.group-expenses summary::before) { display: none; }
     .group { margin: 0; width: 100%; }
     .group-panels { display: block; }
     .group-panels section { padding: .5rem 0; border: none; box-shadow: none; }
@@ -1047,7 +1054,7 @@ button[name="refresh_rate"]:disabled { opacity: .65; cursor: default; }
     .topbar .brand img { height: 2.95rem; }
     .project-brand { gap: .6rem; }
     .project-brand .project-glyph { font-size: 1.6rem; width: 2.5rem; height: 2.5rem; }
-    .header-actions .edit-toggle.pencil { display: none; }
+    .header-actions:has(.edit-toggle) { gap: .35rem; }
     .menu-button { display: grid; place-items: center; padding: 0; margin: 0; min-height: 2.8rem; color: var(--ink); }
     .menu-button[aria-expanded=false] :last-child, .menu-button[aria-expanded=true] :first-child,
     .menu-button[aria-expanded=false] + .tools { display: none; }
@@ -1068,7 +1075,13 @@ button[name="refresh_rate"]:disabled { opacity: .65; cursor: default; }
     }
     .project-nav > a { justify-content: center; padding: 0; flex: 1 1 0; min-width: 0; min-height: 3rem; }
     .project-nav > a span { display: none; }
-    .project-nav .edit-toggle.pencil { display: flex; flex: none; margin-inline: .25rem; }
+    .project-nav .edit-toggle.pencil {
+        position: relative; top: -2.1rem; display: flex; align-items: center; flex: none;
+        margin-inline: .25rem; touch-action: manipulation;
+    }
+    .project-nav:not(:has(.nav-sharing)):has(.edit-toggle)::after { content: ""; flex: 1 1 0; }
+    .with-nav:has(.project-nav .edit-toggle) { padding-bottom: calc(7.6rem + env(safe-area-inset-bottom)); }
+    html:has(.project-nav .edit-toggle) { scroll-padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
     .actor-tabs { width: 100%; }
     .actor-tabs a { flex: 1; padding-inline: .2rem; font-size: clamp(.88rem, 4vw, 1rem); }
     .count-detail { display: none; }

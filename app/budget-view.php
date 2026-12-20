@@ -20,13 +20,6 @@ $period = $chosenBudget['starts_on'] ? dayLabel($chosenBudget['starts_on']) . ' 
         <span class="period-print"><?= h($chosenBudget['title']) ?> (<?= h($currency) ?>) · <?= h($period) ?></span>
     </h2>
     <?php if ($canManage): ?>
-        <form class="edit-mode" method="get">
-            <input type="hidden" name="p" value="<?= $projectId ?>">
-            <input type="hidden" name="page" value="documents">
-            <input type="hidden" name="report" value="budget">
-            <?php if (!$editing): ?><input type="hidden" name="edit" value="1"><?php endif; ?>
-            <button class="pencil" aria-pressed="<?= $editing ? 'true' : 'false' ?>" aria-label="Modifier le budget"><?php pencil(); ?></button>
-        </form>
         <div class="budget-actions">
             <?php if (!$editing && $expenseItems && isset($counts['expense'])): ?><a href="<?= $base ?>quote">+ Devis</a><?php endif; ?>
             <?php if ($editing): ?>

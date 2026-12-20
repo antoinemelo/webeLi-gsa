@@ -94,7 +94,7 @@ $account = is_string($_GET['account'] ?? null) ? $_GET['account'] : 'cash';
 ?>
 <div class="report-tools">
     <a href="<?= $url ?>">‹ Documents</a>
-    <?php if ($canManage && $composable): ?>
+    <?php if ($canManage && $report === 'budget'): ?>
         <button type="button" class="text" aria-haspopup="dialog" aria-controls="layout">Composer</button>
     <?php endif; ?>
     <button type="button" class="text" data-print><?php printLabel(); ?></button>
@@ -171,6 +171,7 @@ $account = is_string($_GET['account'] ?? null) ? $_GET['account'] : 'cash';
             <input type="hidden" name="p" value="<?= $projectId ?>">
             <input type="hidden" name="page" value="documents">
             <input type="hidden" name="report" value="statement">
+            <?php if ($editing && $canManage): ?><input type="hidden" name="edit" value="1"><?php endif; ?>
             <select name="account" aria-label="Compte">
                 <option value="cash">Liquidités</option>
                 <?php foreach ([['d', $debtor, $project['people']], ['c', $creditor, $project['providers']]] as [$prefix, $label, $group]): ?>
@@ -205,8 +206,14 @@ $account = is_string($_GET['account'] ?? null) ? $_GET['account'] : 'cash';
                         $running += $amount;
                         $piece = $line[4] ?? null;
                         $detail = $piece ? documentUrl($projectId, $piece, (int) substr($account, 1), $id)
-                            . '&from=statement&account=' . $account . '&print=1' : null; ?>
-                        <tr><th scope="row"><?php if ($detail): ?><a href="<?= h($detail) ?>"><?= h($label) ?></a><?php else: ?><?= h($label) ?><?php endif; ?><small><?= $date ? dayLabel($date) : 'Sans date' ?></small></th>
+                            . '&from=statement&account=' . $account : null;
+                        $editable = $canManage && $editing && empty($statement['archived']);
+                        if ($detail) $detail .= $editable ? '&edit=1&return=edit' : '&print=1';
+                        if ($editable && isset($line[5])) {
+                            $detail = '?p=' . $projectId . '&page=documents&report=journal&from=statement&edit=1&entry=' . $line[5]
+                                . ($date ? '&start=' . $date . '&end=' . $date : '&undated=1') . '#correction';
+                        } ?>
+                        <tr><th scope="row"><?php if ($detail): ?><a href="<?= h($detail) ?>"><?php if ($editable) pencil(); ?><?= h($label) ?></a><?php else: ?><?= h($label) ?><?php endif; ?><small><?= $date ? dayLabel($date) : 'Sans date' ?></small></th>
                             <td><?= $amount > 0 ? '+' : '' ?><?= tableAmount($amount) ?></td><td><?= tableAmount($running) ?></td></tr>
                     <?php endforeach; ?>
                     </tbody>

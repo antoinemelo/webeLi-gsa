@@ -162,6 +162,20 @@ final class ProjectSchema
             } elseif (!$db->query("SELECT 1 FROM sqlite_master WHERE name = 'project_access' AND sql LIKE '%viewer%'")->fetchColumn()) {
                 self::installAccess($db);
             }
+            if (!$db->query("SELECT 1 FROM pragma_table_info('share_members') WHERE name = 'sharing_state'")->fetchColumn()) {
+                $db->exec("ALTER TABLE share_members ADD COLUMN sharing_state TEXT NOT NULL DEFAULT 'account'
+                        CHECK(sharing_state IN ('account','excluded','named','removed'));
+                    CREATE TRIGGER sharing_role AFTER UPDATE OF role ON project_access WHEN NEW.role='sharing' BEGIN
+                        UPDATE share_members SET sharing_state='account' WHERE project_id=NEW.project_id AND user_id=NEW.user_id;
+                    END;
+                    ALTER TABLE shared_expenses ADD COLUMN author_id INTEGER REFERENCES share_members(id);
+                    ALTER TABLE shared_refunds ADD COLUMN author_id INTEGER REFERENCES share_members(id);
+                    UPDATE shared_expenses SET author_id = payer_id;
+                    ALTER TABLE movements ADD COLUMN rate_valid_on TEXT;
+                    ALTER TABLE quotes ADD COLUMN rate_valid_on TEXT;
+                    UPDATE movements SET rate_valid_on = paid_on WHERE published_on IS NOT NULL;
+                    UPDATE quotes SET rate_valid_on = received_on WHERE published_on IS NOT NULL;");
+            }
             if ($standalone) {
                 $db->exec('COMMIT');
             }
@@ -176,7 +190,7 @@ final class ProjectSchema
     private static function ready(PDO $db): bool
     {
         return (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'budget_automatic_source'
-            AND EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'shared_expenses')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('share_members') WHERE name = 'sharing_state')
             AND EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'project_access' AND sql LIKE '%viewer%')
             AND EXISTS (SELECT 1 FROM pragma_table_info('quotes') WHERE name = 'received_on')
             AND EXISTS (SELECT 1 FROM pragma_table_info('budget_amounts') WHERE name = 'created_on')

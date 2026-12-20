@@ -11,9 +11,6 @@ $post = array_column($project['items'], 'display_name', 'id')[$document['budget_
 ?>
 <div class="report-tools">
     <a href="<?= $base . h($formBack) ?>">‹ Extrait de compte</a>
-    <?php if ($canManage && empty($party['archived'])): ?>
-        <a href="<?= $base . $page ?>&amp;doc=<?= $documentId ?>&amp;edit=1&amp;from=statement&amp;account=<?= h($statementAccount) ?>">Modifier</a>
-    <?php endif; ?>
     <button type="button" class="text" data-print><?php printLabel(); ?></button>
 </div>
 <article class="paper" aria-labelledby="paper-title">
@@ -26,7 +23,7 @@ $post = array_column($project['items'], 'display_name', 'id')[$document['budget_
     <dl>
         <div class="paper-total"><dt><?= h($document['label'] ?: $title) ?></dt><dd><?= units($document['amount']) ?> <?= h($document['currency']) ?></dd></div>
         <?php if ($document['currency'] !== $currency): ?>
-            <div><dt>Contre-valeur</dt><dd><?= units($document['base_amount']) ?> <?= h($currency) ?></dd></div>
+            <div><dt>Contre-valeur<?php if ($document['rate_valid_on']): ?><small>Cours OFDF du <?= h(dayLabel($document['rate_valid_on'])) ?></small><?php endif; ?></dt><dd><?= units($document['base_amount']) ?> <?= h($currency) ?></dd></div>
         <?php endif; ?>
         <?php foreach ($links as $bill => $value): ?>
             <div><dt>Facture n° <?= $numbers[($income ? 'd' : 'f') . $bill] ?></dt><dd><?= units($value) ?> <?= h($currency) ?></dd></div>

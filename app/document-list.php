@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 $docUrl = $base . ($register ? 'documents&amp;report=' . $reportKey . '&amp;side=' . $side : 'ops');
-if ($register) $editing = false;
+if ($register) $editing = $editing && $canManage;
 $filterUrl = $docUrl . '&amp;resume=1' . ($editing ? '&amp;edit=1' : '');
 $whoId = (int) substr($partyFilter, 1);
 $debtorFilter = str_starts_with($partyFilter, 'd');
@@ -31,7 +31,7 @@ foreach (Budget::FLOWS as $kindName) {
         <h2 id="operations-title"><?= $kind === 'quote' ? 'Devis' : 'Factures' ?></h2>
         <div class="list-tabs" role="group" aria-label="Sens du document">
             <?php foreach (['' => 'Tous', 'd' => 'Émis', 'c' => 'Reçus'] as $key => $label): ?>
-                <a href="<?= $base ?>documents&amp;report=<?= $reportKey ?>&amp;side=<?= $key ?>"
+                <a href="<?= $base ?>documents&amp;report=<?= $reportKey ?>&amp;side=<?= $key ?><?= $editing ? '&amp;edit=1' : '' ?>"
                     <?= $side === $key ? 'aria-current="page"' : '' ?>><?= $kind === 'quote' ? $label : ['' => 'Toutes', 'd' => 'Émises', 'c' => 'Reçues'][$key] ?></a>
             <?php endforeach; ?>
         </div>
@@ -132,7 +132,8 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
         $editable = $canManage && $row['edit'];
         $direct = $register || ($editable && $editing);
         $editUrl = $base . h($row['edit']) . ($editing || $row['type'] === 'manual' ? '&amp;edit=1' : '') . '&amp;from=ops';
-        if ($register) $editUrl = $base . h($row['source']) . '&amp;print=1&amp;from=register&amp;side=' . $side;
+        if ($register) $editUrl = $base . h($row['source']) . '&amp;from=register&amp;side=' . $side
+            . ($editing && $editable ? '&amp;edit=1&amp;return=edit' : '&amp;print=1');
         $label = $row['label'] !== $row['name'] ? $row['label'] : '';
         $invoice = $row['invoiceStatus'];
         $invoiceLabel = match ($invoice) {
@@ -150,7 +151,7 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
             <tr class="doc-line">
                 <th scope="row">
                     <?php if ($direct): ?>
-                        <a class="op-trigger" href="<?= $editUrl ?>" title="<?= h($tooltip) ?>"><?php if (!$register) pencil(); ?><span class="op-name"><?= h($row['name']) ?></span></a>
+                        <a class="op-trigger" href="<?= $editUrl ?>" title="<?= h($tooltip) ?>"><?php if (!$register || ($editable && $editing)) pencil(); ?><span class="op-name"><?= h($row['name']) ?></span></a>
                     <?php else: ?>
                         <details><summary class="op-trigger" aria-controls="op-info-<?= $index ?>" title="<?= h($tooltip) ?>"><span class="op-name"><?= h($row['name']) ?></span></summary></details>
                     <?php endif; ?>
@@ -207,7 +208,7 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
                         <?php endif; ?>
                         <?php if ($more !== ''): ?><small><?= h($more) ?></small><?php endif; ?>
                         <?php if ($row['info'] !== ''): ?><small class="contact-info"><?= h($row['info']) ?></small><?php endif; ?>
-                        <?php if ($canManage && $row['amount'] === null && $row['date']): ?>
+                        <?php if ($canManage && ($row['amount'] === null || $row['previousRate']) && $row['date']): ?>
                             <form method="post" action="<?= $filterUrl ?>">
                                 <?php actionField('refresh-rate'); ?>
                                 <button class="text" name="refresh_rate" value="<?= h($row['date']) ?>">Mettre à jour le cours OFDF</button>
@@ -229,18 +230,5 @@ searchControls($filterUrl, $entity, $search, $size, (bool) $listing['rows'],
 <?php endif; ?>
 <?php pageControls($filterUrl, $search, $size, $listing['page'], $listing['more']); ?>
 <?php if (array_filter(array_column($listing['rows'], 'attached'))): ?>
-<dialog class="file-viewer" aria-labelledby="file-title">
-    <div class="viewer-toolbar">
-        <strong id="file-title">Justificatif</strong>
-        <a download aria-label="Télécharger" title="Télécharger"><?php appIcon('download-simple'); ?></a>
-        <button type="button" data-close aria-label="Fermer le justificatif" autofocus><?php appIcon('x'); ?></button>
-    </div>
-    <div class="viewer-page"></div>
-    <div class="viewer-toolbar" data-pages hidden>
-        <button type="button" data-prev aria-label="Page précédente"><?php appIcon('caret-left'); ?></button>
-        <output aria-live="polite"></output>
-        <button type="button" data-next aria-label="Page suivante"><?php appIcon('caret-right'); ?></button>
-    </div>
-</dialog>
-<script src="?asset=viewer-js&amp;v=<?= APP_VERSION ?>" defer></script>
+<?php require __DIR__ . '/file-viewer.php'; ?>
 <?php endif; ?>

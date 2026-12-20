@@ -59,7 +59,11 @@ Le nom et l’icône du projet ouvrent l’aperçu. Le volet de gauche sur ordin
 et le bandeau inférieur sur téléphone donnent accès à **Acteurs économiques**,
 **Opérations**, **Documents** et **Partage**. Dans **Acteurs économiques**,
 les deux onglets reprennent les termes choisis pour les débiteurs et les créanciers.
-Le crayon de l’en-tête ou du centre du bandeau active l’édition si le rôle le permet.
+Sur ordinateur, le crayon se trouve dans l’en-tête. Sur smartphone, il dépasse
+du centre du bandeau. Il donne accès aux modifications autorisées pour la vue ouverte.
+Sur un devis ou une facture, il ouvre la fiche à modifier. Dans le registre et
+l’extrait de compte, il permet de choisir directement la ligne à corriger.
+**Voir le justificatif** ouvre la photo ou le PDF depuis la fiche ou le formulaire.
 Le menu du téléphone regroupe le profil, la liste des projets et, selon les droits,
 la configuration et les mises à jour.
 
@@ -182,8 +186,8 @@ regroupent les comptes restants sous **Autres comptes**.
 Le type conserve le sens et la section. Le budget sépare les familles lorsque
 leurs colonnes diffèrent. Les lignes commençant par # sont des commentaires.
 
-**Composer** personnalise les rubriques et leur ordre pour le budget, les
-balances de vérifications, le bilan et le compte de résultat. Ces deux derniers
+Pour personnaliser les rubriques et leur ordre, utiliser **Composer** dans le
+budget et le crayon dans les balances, le bilan ou le compte de résultat. Ces deux derniers
 permettent aussi de renommer les titres et de déplier chaque sous-total.
 **Reprendre la composition du plan** enlève la personnalisation du document.
 
@@ -459,8 +463,10 @@ de budget. Un versement est une dépense unique, visible dans les deux tableaux.
 
 ## Partage des frais
 
-Dans **Partage → Inviter**, l’administration donne accès au partage uniquement.
-Le groupe réunit le propriétaire et les personnes invitées au projet.
+Dans **Partage → Personnes**, l’administration peut ajouter une personne par nom
+ou l’inviter par courriel. Une personne inscrite par nom peut recevoir une part
+ou être désignée comme payeur, sans créer de compte. Une invitation par courriel
+donne accès au partage uniquement.
 Les fiches de débiteurs et de créanciers ne sont jamais ajoutées automatiquement.
 Pour un compte limité au partage, le projet s’ouvre directement sur cet écran
 sans volet ni bandeau de navigation.
@@ -474,6 +480,17 @@ sans volet ni bandeau de navigation.
 4. Lire ou imprimer le **Décompte final**. Chaque ligne indique qui verse combien
    à qui. Après un versement, l’administration peut noter un remboursement partiel
    ou complet. Les soldes sont recalculés immédiatement.
+
+Déplier une dépense, puis choisir **Modifier ma dépense** pour corriger le montant,
+la date, le libellé ou la répartition. Seul l’auteur de la saisie peut la modifier.
+L’administration peut aussi corriger ses propres remboursements. Avant la version
+0.5.0, GSA ne conservait pas l’auteur. Pour ces anciennes dépenses, le payeur peut
+faire la correction. Les anciens remboursements restent consultables.
+
+Dans **Personnes**, choisir **Retirer** et confirmer. Les personnes inscrites
+par nom et celles qui disposent de droits de gestion peuvent être réintégrées.
+Le retrait du partage conserve les droits de gestion. Si le partage constituait
+le seul accès, une nouvelle invitation sera nécessaire.
 
 Le partage utilise la devise de base. Ses dépenses et remboursements restent hors
 budget, journal et liquidités. Le retrait d’un accès conserve les parts passées et
@@ -594,9 +611,12 @@ jusqu’à la disponibilité du cours. Modifier la date de réception d’un dev
 accepté recalcule sa contre-valeur au cours de la nouvelle date.
 Changer la devise de base recalcule les contre-valeurs des devis reçus acceptés.
 En cas d’indisponibilité, **Mettre à jour le cours OFDF** relance la recherche
-immédiatement. Si le bulletin manque ou indique une autre période, GSA vérifie
-aussi le bulletin du jour ouvré précédent. Seul un cours officiel valable pour
-la date demandée est accepté.
+immédiatement. Si le cours du jour manque, GSA utilise le cours officiel OFDF
+antérieur le plus proche disponible. La recherche en ligne remonte jusqu’à sept
+jours en quatre secondes maximum. Si le service est en panne, GSA peut utiliser
+un cours antérieur déjà enregistré, même plus ancien. La confirmation indique
+alors la date du cours retenu. La date de la pièce reste inchangée. Le cours
+n’est jamais recopié à une date pour laquelle il ne figurait pas dans le bulletin.
 
 En cas d’échec du bouton, GSA affiche la cause et un compte à rebours. Si la page
 reste visible, le navigateur effectue une nouvelle tentative après 30 secondes.

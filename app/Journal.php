@@ -109,19 +109,21 @@ trait Journal
             $post = $items[$category] ?? '';
             $currency = $type === 'quote' ? $base : '';
             $amount = $doc['base_amount'] ?? $doc['amount'];
+            $previousRate = false;
             if ($type === 'quote' && $doc['currency'] !== $base) {
                 // La contre-valeur d’un devis reçu accepté est figée dans le budget.
                 if (isset($doc['base_amount'])) {
                     $rate = ['numerator' => $doc['rate_numerator'], 'denominator' => $doc['rate_denominator'],
-                        'published_on' => $doc['published_on']];
+                        'valid_on' => $doc['rate_valid_on'] ?? $date];
                 } else {
                     $rates ??= new Rates($this->db);
                     $rate = $rates->quotePair($date, $doc['currency'], $base);
+                    $previousRate = $rate && $rate['valid_on'] !== $date;
                     $amount = $rate ? Rates::inBase($doc['amount'], $rate) : null;
                 }
                 $details = $rate
                     ? 'Taux OFDF ' . Rates::display($rate['numerator'], $rate['denominator'])
-                        . ' du ' . implode('.', array_reverse(explode('-', $rate['published_on'])))
+                        . ' du ' . implode('.', array_reverse(explode('-', $rate['valid_on'])))
                     : 'Cours OFDF indisponible';
             }
             $prefix = match ($type) {
@@ -141,7 +143,7 @@ trait Journal
             }
             $edit = ($client['archived'] ?? $company['archived'] ?? false) ? '' : $link;
             $info = $client['public_info'] ?? $company['public_info'] ?? '';
-            $rows[] = compact('type', 'title', 'name', 'date', 'due', 'accountingDate', 'label', 'amount', 'currency', 'state', 'invoiceStatus', 'details', 'post', 'edit', 'info')
+            $rows[] = compact('type', 'title', 'name', 'date', 'due', 'accountingDate', 'label', 'amount', 'currency', 'state', 'invoiceStatus', 'details', 'post', 'edit', 'info', 'previousRate')
                 + ['id' => $doc['id'], 'key' => $key, 'category' => $category, 'number' => $number,
                     'assigned' => $doc['assigned'] ?? false, 'decision' => $type === 'quote' ? $doc['status'] : null,
                     'source' => $link, 'attached' => $doc['attached'] ?? false];

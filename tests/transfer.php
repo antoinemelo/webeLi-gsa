@@ -82,7 +82,7 @@ try {
     // Une référence à un autre projet, même avec une somme de contrôle valide, doit faire échouer toute l’opération.
     $body = substr($data, 0, -65);
     foreach (['"claim_id":1'=>'"claim_id":99', '"credit":"advance1"'=>'"credit":"advance99"',
-        '"version":2'=>'"version":3', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501', '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
+        '"version":3'=>'"version":4', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501', '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
         $broken = str_replace($from, $to, $body);
         check($broken !== $body);
         rejects(fn () => $p->restoreProject(streamOf($broken . hash('sha256', $broken) . "\n"), 'Copie'));
@@ -110,7 +110,10 @@ try {
     check(!$group['people'][4]['active']);
     rejects(fn () => $guest->expenseGroup($copy));
     rejects(fn () => $p->addSharedExpense($copy, 'Nouveau', '10', $date, [3,4], $key()));
-    $legacy = str_replace('"version":2','"version":1',substr($body,0,strpos($body,'"shared_expenses"')));
+    $version2 = str_replace('"version":3','"version":2',preg_replace('/,"(?:sharing_state|author_id|rate_valid_on)":(?:null|[0-9]+|"[^"]*")/', '', $body));
+    $older = $p->restoreProject(streamOf($version2 . hash('sha256', $version2) . "\n"), 'Version 2');
+    check($p->expenseGroup($older)['total'] === 1003);
+    $legacy = str_replace('"version":2','"version":1',substr($version2,0,strpos($version2,'"shared_expenses"')));
     $old = $p->restoreProject(streamOf($legacy . hash('sha256', $legacy) . "\n"), 'Version 1');
     check(!$p->expenseGroup($old)['expenses'] && $p->read($old)['cash'] === $original['cash']);
     check($db->query('PRAGMA foreign_key_check')->fetch() === false);

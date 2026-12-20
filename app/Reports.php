@@ -167,13 +167,14 @@ final class Reports
         $rows = [];
         $unassigned = 0;
         $info = '';
+        $archived = false;
         $numbers = $projects->pieceNumbers($id);
         if ($account === 'cash') {
             $title = 'Liquidités';
             foreach ($project['manual'] as $row) {
                 if ($row['debit'] === 'cash' || $row['credit'] === 'cash') {
                     $rows[] = [$row['paid_on'], 'N° ' . $numbers['j' . $row['id']] . ' · ' . $row['label'],
-                        $row['debit'] === 'cash' ? $row['amount'] : -$row['amount'], $row['id']];
+                        $row['debit'] === 'cash' ? $row['amount'] : -$row['amount'], $row['id'], null, 'j' . $row['id']];
                 }
             }
             foreach ($projects->search($id, '', 1, 0)['rows'] as $entry) {
@@ -193,7 +194,7 @@ final class Reports
                 }
                 $person = $members[$row['sender'] ?? $row['recipient']];
                 $rows[] = [$row['paid_on'], 'Remboursement n° ' . $numbers['s' . $row['id']] . ' · ' . $person['name'],
-                    $row['sender'] ? $row['amount'] : -$row['amount'], $row['id']];
+                    $row['sender'] ? $row['amount'] : -$row['amount'], $row['id'], null, 's' . $row['id']];
             }
         } else {
             $debtor = str_starts_with($account, 'd');
@@ -203,6 +204,7 @@ final class Reports
                 throw new DomainException('Compte indisponible.');
             }
             $title = $list[$party]['name'];
+            $archived = $list[$party]['archived'];
             $info = $list[$party]['public_info'];
             $key = $debtor ? 'participant_id' : 'provider_id';
             foreach ($projects->matching($id, $debtor)['bills'] as $bill) {
@@ -228,6 +230,6 @@ final class Reports
             }
         }
         usort($rows, static fn ($a, $b) => [$a[0], $a[2] < 0, $a[3]] <=> [$b[0], $b[2] < 0, $b[3]]);
-        return compact('title', 'info', 'rows', 'unassigned');
+        return compact('title', 'info', 'rows', 'unassigned', 'archived');
     }
 }

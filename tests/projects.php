@@ -112,8 +112,8 @@ try {
     check(count($projects->search($id, 'Lou 90')['rows']) === 1);
     check($projects->read($id)['spent'] === 2998);
     check($attempts() === [$date]);
-    check(!$rates->forDay('2025-04-01', $fetch));
-    rejects(fn () => $projects->record($id, 'spend', 1, '20', '2025-04-01', 'EUR', 'Repas', bin2hex(random_bytes(16))));
+    check(!$rates->forDay('2025-01-20', $fetch));
+    rejects(fn () => $projects->record($id, 'spend', 1, '20', '2025-01-20', 'EUR', 'Repas', bin2hex(random_bytes(16))));
     check($projects->read($id)['spent'] === 2998);
     for ($i = 0; $i <= Projects::PAGE_SIZE; $i++) {
         $projects->record($id, 'spend', 1, '1', $date, 'CHF', 'Dîner', bin2hex(random_bytes(16)));
@@ -165,7 +165,7 @@ try {
     $settled = $projects->read($id)['providers'][$provider];
     check($settled['paid'] === 1500 && $settled['due'] === 0 && $settled['overdue'] === 0);
     check($projects->read($id)['items'][1]['spent'] === 3500);
-    check($attempts() === [$date, '2025-04-01']);
+    check($attempts() === ['2025-01-20', $date]);
     $key = static fn () => bin2hex(random_bytes(16));
     $trip = $account->importProject(array_replace($data, [
         'name' => 'Voyage', 'fee' => 450, 'budget' => ['Logement' => 1600], 'expenses' => [],
@@ -348,10 +348,13 @@ try {
         return $day === '2025-02-28' ? $xml : null;
     };
     check($retry->forDay($weekend, $archive, manual: true)['EUR'] === 95000000);
-    check($requested === [$weekend, '2025-02-28']);
+    check($requested === [$weekend, '2025-03-01', '2025-02-28']);
     check($retry->quotePair($weekend, 'EUR', 'CHF')['numerator'] === 95000000);
     $december = '2025-12-15';
     $failed = static function () { throw new DomainException('Service indisponible (HTTP 503).'); };
+    check($retry->forDay($december, $failed, manual: true)['valid_on'] === '2025-03-03');
+    check(!$retry->cached($december));
+    $isolated->exec('DELETE FROM fx_daily; DELETE FROM fx_attempts');
     try {
         $retry->forDay($december, $failed, manual: true);
         check(false);
@@ -372,6 +375,17 @@ try {
         ['12.12.2025', '13.12.2025,14.12.2025,15.12.2025'], $xml);
     check($retry->forDay($december, static fn ($day) => $day === '2025-12-12' ? $publication : $xml, manual: true)['published_on'] === '2025-12-12');
     check($retry->quotePair('2025-12-14', 'USD', 'CHF')['numerator'] === 80000000);
+    $earlier = new Rates(new PDO('sqlite::memory:'));
+    $last = $earlier->forDay($december, static fn ($day) => $day === '2025-12-14'
+        ? str_replace(',15.12.2025', '', $publication) : null);
+    check($last['valid_on'] === '2025-12-14' && !$earlier->cached($december));
+    check($earlier->quotePair($december, 'EUR', 'USD')['denominator'] === 80000000);
+    check(!$earlier->quotePair('2025-12-12', 'EUR', 'CHF'));
+    $friday = new Rates(new PDO('sqlite::memory:'));
+    check($friday->forDay($december, static fn ($day) => $day === '2025-12-12'
+        ? str_replace(',15.12.2025', '', $publication) : null)['valid_on'] === '2025-12-14');
+    check(!$friday->cached($december));
+    $db->exec('DELETE FROM fx_daily; DELETE FROM eur_chf');
     check(!in_array($today, $attempts(), true));
     $db->prepare('INSERT INTO fx_attempts VALUES (?, ?)')->execute([$today, time() + 900]);
     $unpriced = $projects->journal($fx, 'quote', '', 0, 'EUR', 1, 10);
@@ -411,6 +425,12 @@ try {
     $projects->saveCurrencies($fx, 'EUR', []);
     check($projects->read($fx)['reserved'] === 20000 && $projects->quotes($fx)[$received]['rate_numerator'] === null);
     $projects->saveCurrencies($fx, 'CHF', ['EUR']);
+    $rates->import(str_replace('0.95000', '0.92000', $xml), $date);
+    $db->prepare("INSERT INTO fx_attempts VALUES ('2025-03-04',?)")->execute([time()+900]);
+    $projects->saveQuote($fx, $received, $room, $hotel, '200', 'Offre', 'accepted', $key(), receivedOn: '2025-03-04');
+    $saved = $projects->quotes($fx)[$received];
+    check($saved['rate_valid_on'] === '2025-03-03' && $saved['received_on'] === '2025-03-04' && $saved['base_amount'] === 18400);
+    $projects->saveQuote($fx, $received, $room, $hotel, '200', 'Offre', 'accepted', $key(), receivedOn: $today);
     $march = $projects->saveBudgetVersion($fx, 0, 'Mars 2025', '2025-03-01', '2025-03-31');
     check($projects->budgetReport($projects->read($fx, $march))['reserved'] === 0);
     check($projects->budgetSections($projects->budgetReport($projects->read($fx, $march)), [])[3]['quoted'] === 0);

@@ -2,22 +2,55 @@
 declare(strict_types=1);
 
 $actors = in_array($page, ['debitors', 'creditors'], true);
-$editLabel = null;
+$editing ??= false;
+$editLabel = $editUrl = $editForm = null;
+$editLayout = false;
 if ($project && $actors && !$readOnly && !$archived) {
     $editLabel = 'Modifier les ' . mb_strtolower($page === 'debitors' ? $debtor : $creditor) . 's';
-} elseif ($project && $page === 'ops' && $canManage) {
+    $editForm = 'edit-actors';
+} elseif (!empty($canManage) && $page === 'ops') {
     $editLabel = 'Modifier les opérations';
-}
-function editToggle(string $label, bool $editing, int $id, bool $actors): void
-{
-    $hint = $editing ? 'Quitter le mode édition' : $label;
-    if ($actors): ?>
-        <button form="edit-actors" class="edit-toggle pencil" type="submit" title="<?= $hint ?>"
-            aria-label="<?= $label ?>" aria-pressed="<?= $editing ? 'true' : 'false' ?>"><?php appIcon('pencil-simple'); ?></button>
-    <?php else: ?>
-        <a class="edit-toggle pencil" href="?p=<?= $id ?>&amp;page=ops&amp;resume=1<?= $editing ? '' : '&amp;edit=1' ?>"
-            title="<?= $hint ?>" aria-label="<?= $label ?>" <?= $editing ? 'aria-current="true"' : '' ?>><?php appIcon('pencil-simple'); ?></a>
-    <?php endif;
+    $editUrl = "?p=$projectId&page=ops&resume=1" . ($editing ? '' : '&edit=1');
+} elseif (!empty($canManage) && $page === 'documents') {
+    $editLabel = match ($reportKey) {
+        'balance' => 'Modifier le bilan', 'result' => 'Modifier le résultat', 'trial' => 'Modifier les balances',
+        'journal' => 'Modifier le journal', 'budget' => 'Modifier le budget', 'statement' => 'Modifier l’extrait de compte',
+        'quotes' => 'Modifier les devis', 'invoices' => 'Modifier les factures', default => null,
+    };
+    $editLayout = in_array($reportKey, ['balance','result','trial'], true);
+    if ($editLabel && !$editLayout) {
+        $editForm = 'edit-report';
+        $params = ['p' => $projectId, 'page' => 'documents', 'report' => $reportKey];
+        if ($reportKey === 'journal') {
+            $params += ['start' => $start, 'end' => $end];
+            if ($undatedOnly) $params['undated'] = '1';
+        } elseif ($reportKey === 'statement') {
+            $params['account'] = is_string($_GET['account'] ?? null) ? $_GET['account'] : 'cash';
+        } elseif ($register) {
+            $params += ['side' => $side, 'resume' => 1];
+        }
+        if (!$editing) $params['edit'] = 1;
+        ?>
+        <form hidden id="edit-report" method="get">
+            <?php foreach ($params as $key => $value): ?>
+                <input type="hidden" name="<?= $key ?>" value="<?= h((string) $value) ?>">
+            <?php endforeach; ?>
+        </form>
+        <?php
+    }
+} elseif (!empty($canManage) && !empty($document) && ($_GET['print'] ?? '') === '1'
+    && ($statementPreview || in_array($page, $documents, true))) {
+    $contact = isset($document['participant_id']) ? array_column($project['people'], null, 'id')[$document['participant_id']]
+        : ($project['providers'][$document['provider_id'] ?? 0] ?? null);
+    if (empty($contact['archived'])) {
+        $editLabel = 'Modifier';
+        $editUrl = documentUrl($projectId, $page, $contact['id'] ?? 0, $documentId) . '&edit=1';
+        if ($fromRegister) $editUrl .= '&from=register&side=' . $side;
+        elseif ($fromStatement) $editUrl .= '&from=statement&account=' . $statementAccount;
+        elseif ($fromOps || ($_GET['return'] ?? '') === 'ops') $editUrl .= '&from=ops';
+        elseif ($fromCreditors) $editUrl .= '&from=creditors';
+        elseif ($incomePost) $editUrl .= '&income_item=' . $incomePost;
+    }
 }
 ?>
 <header class="topbar">
@@ -56,7 +89,20 @@ function editToggle(string $label, bool $editing, int $id, bool $actors): void
         $tools['Mon profil'] = ['user', '?page=profile' . $context, 'profile-link'];
     ?>
         <div class="header-actions">
-            <?php if ($editLabel) editToggle($editLabel, $editing, $projectId, $actors); ?>
+            <?php if ($editLabel):
+                $on = $editing && ($editForm || $page === 'ops');
+                $hint = $on ? 'Quitter le mode édition' : $editLabel;
+                if ($editUrl): ?>
+                    <a class="edit-toggle pencil" href="<?= h($editUrl) ?>" title="<?= $hint ?>"
+                        aria-label="<?= $editLabel ?>" <?= $on ? 'aria-current="true"' : '' ?>><?php appIcon('pencil-simple'); ?></a>
+                <?php else: ?>
+                    <button class="edit-toggle pencil" title="<?= $hint ?>" aria-label="<?= $editLabel ?>"
+                        <?php if ($editLayout): ?>type="button" aria-haspopup="dialog" aria-controls="layout"
+                        <?php else: ?>type="submit" form="<?= $editForm ?>" aria-pressed="<?= $on ? 'true' : 'false' ?>"<?php endif; ?>>
+                        <?php appIcon('pencil-simple'); ?>
+                    </button>
+                <?php endif;
+            endif; ?>
             <button class="menu-button" type="button" aria-controls="tools" aria-expanded="false" aria-label="Menu">
                 <?php appIcon('list'); appIcon('x'); ?>
             </button>
@@ -85,8 +131,8 @@ function editToggle(string $label, bool $editing, int $id, bool $actors): void
         'ops' => ['Opérations', 'ops', 'arrows-left-right'],
         'documents' => ['Documents', 'documents', 'files'],
         'sharing' => ['Partage', 'sharing', 'hand-coins'],
-    ] as $key => [$label, $route, $icon]): ?>
-        <?php if ($key === 'documents' && $editLabel) editToggle($editLabel, $editing, $projectId, $actors); ?>
+    ] as $key => [$label, $route, $icon]):
+        if ($key === 'sharing' && !$currentProject['can_share']) continue; ?>
         <a class="nav-<?= $key ?>" href="?p=<?= $projectId ?>&amp;page=<?= $route ?>"
             aria-label="<?= $label ?>" title="<?= $label ?>" <?= $key === $section ? 'aria-current="page"' : '' ?>>
             <?php if ($icon): ?>

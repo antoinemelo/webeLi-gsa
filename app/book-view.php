@@ -12,23 +12,14 @@ $batch = $editing && $undatedOnly && !$selected && !$adding && $entries;
 ?>
 <div class="balance-heading">
     <h2 id="report-title">Journal</h2>
-    <?php if ($canManage): ?>
-        <form class="edit-mode" method="get">
-            <input type="hidden" name="p" value="<?= $projectId ?>">
-            <input type="hidden" name="page" value="documents">
-            <input type="hidden" name="report" value="journal">
-            <input type="hidden" name="start" value="<?= h($start) ?>">
-            <input type="hidden" name="end" value="<?= h($end) ?>">
-            <?php if ($undatedOnly): ?><input type="hidden" name="undated" value="1"><?php endif; ?>
-            <?php if (!$editing): ?><input type="hidden" name="edit" value="1"><?php endif; ?>
-            <button class="pencil" aria-label="Modifier le journal" aria-pressed="<?= $editing ? 'true' : 'false' ?>"><?php pencil(); ?></button>
-        </form>
-        <?php if (!$editing && !$adding && !$undatedOnly): ?><a href="<?= $journalUrl ?>&amp;new=1#correction">+ Écriture</a><?php endif; ?>
+    <?php if ($canManage && !$editing && !$adding && !$undatedOnly): ?>
+        <a href="<?= $journalUrl ?>&amp;new=1#correction">+ Écriture</a>
     <?php endif; ?>
 </div>
 <?php if ($selected || $adding):
     $adding = !$selected;
     $returnUrl = $fromOps ? $base . h($opsBack) : $journalUrl . ($editing ? '&amp;edit=1' : '');
+    if ($cashCorrection) $returnUrl = $base . h($cashCorrection);
 ?>
     <form class="stack book-edit" method="post" id="correction">
         <?php if ($adding): ?>

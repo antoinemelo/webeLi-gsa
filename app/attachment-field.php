@@ -4,7 +4,9 @@ $attached = $documentId ? $projects->attachment($projectId, $page, $documentId) 
 ?>
 <div class="attachment">
     <?php if ($attached): ?>
-        <a href="<?= h(documentUrl($projectId, $page, $providerId, $documentId)) ?>&amp;attachment=1">
+        <?php $fileUrl = h(documentUrl($projectId, $page, $providerId, $documentId)) . '&amp;attachment=1'; ?>
+        <a data-view-file aria-haspopup="dialog" href="<?= $fileUrl ?>">Voir le justificatif</a>
+        <a download href="<?= $fileUrl ?>">
             Télécharger <?= $attached['mime'] === 'application/pdf' ? 'le PDF' : 'la photo' ?> · <?= ceil($attached['bytes'] / 1000) ?> Ko
         </a>
         <label class="remove-file"><input type="checkbox" name="remove_file" value="1" <?= input('remove_file') === '1' ? 'checked' : '' ?>>Retirer le justificatif</label>
