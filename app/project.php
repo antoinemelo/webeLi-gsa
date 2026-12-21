@@ -47,7 +47,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
     };
     if ($fromRegister) $backTitle = $page === 'quote' || $claimKind === 'quote' ? 'Devis' : 'Factures';
     if ($fromStatement) $backTitle = 'Extrait de compte';
-    if ($fromActor) $backTitle = 'Retour à la fiche';
+    if ($fromActor) $backTitle = 'Fiche récapitulative';
     ?>
     <a class="back" href="<?= $base . $back ?>">‹ <?= $backTitle ?></a>
 <?php endif; ?>

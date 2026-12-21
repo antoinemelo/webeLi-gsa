@@ -10,7 +10,7 @@ $links = $party ? ($projects->matching($projectId, $income)['links'][$documentId
 $post = array_column($project['items'], 'display_name', 'id')[$document['budget_id'] ?? $document['income_budget_id']] ?? '';
 ?>
 <div class="report-tools">
-    <a href="<?= $base . h($formBack) ?>">‹ <?= $fromActor ? 'Retour à la fiche' : 'Extrait de compte' ?></a>
+    <a href="<?= $base . h($formBack) ?>">‹ <?= $fromActor ? 'Fiche récapitulative' : 'Extrait de compte' ?></a>
     <button type="button" class="text" data-print><?php printLabel(); ?></button>
 </div>
 <article class="paper" aria-labelledby="paper-title">
@@ -25,8 +25,16 @@ $post = array_column($project['items'], 'display_name', 'id')[$document['budget_
         <?php if ($document['currency'] !== $currency): ?>
             <div><dt>Contre-valeur<?php if ($document['rate_valid_on']): ?><small>Cours OFDF du <?= h(dayLabel($document['rate_valid_on'])) ?></small><?php endif; ?></dt><dd><?= units($document['base_amount']) ?> <?= h($currency) ?></dd></div>
         <?php endif; ?>
-        <?php foreach ($links as $bill => $value): ?>
-            <div><dt>Facture n° <?= $numbers[($income ? 'd' : 'f') . $bill] ?></dt><dd><?= units($value) ?> <?= h($currency) ?></dd></div>
+        <?php foreach ($links as $bill => $value):
+            $reference = 'Facture n° ' . $numbers[($income ? 'd' : 'f') . $bill]; ?>
+            <div>
+                <dt>
+                    <?php if ($fromActor): ?>
+                        <a href="<?= h(documentUrl($projectId, $income ? 'claim' : 'invoice', $party['id'], $bill)) ?>&amp;print=1&amp;from=register&amp;detail=paid"><?= $reference ?></a>
+                    <?php else: ?><?= $reference ?><?php endif; ?>
+                </dt>
+                <dd><?= units($value) ?> <?= h($currency) ?></dd>
+            </div>
         <?php endforeach; ?>
         <?php if ($document['discount_amount']): ?>
             <div><dt><?= $income ? 'Réduction accordée' : 'Réduction obtenue' ?></dt><dd><?= tableAmount($document['discount_amount']) ?> <?= h($currency) ?></dd></div>

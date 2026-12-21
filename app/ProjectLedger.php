@@ -459,7 +459,7 @@ trait ProjectLedger
         return $text === null ? null : trim(str_replace(["\r\n", "\r"], "\n", $text));
     }
 
-    // Internal notes are loaded only for the contact editor, never with the project or its reports.
+    // Les notes restent réservées aux administrateurs sur la fiche et dans son éditeur.
     public function contactNotes(int $id, int $party, bool $debtor): string
     {
         $this->settings($id, false, true);

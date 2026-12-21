@@ -56,13 +56,14 @@
             const page = await pdf.getPage(number);
             if (file !== current || file.number !== number) return;
             const {width, height} = page.getViewport({scale: 1});
-            // Dimensionner le canevas à la zone visible, avec une marge pour le zoom.
+            // Sur mobile, la page défile verticalement à la largeur de l'écran.
             const density = Math.max(2, window.devicePixelRatio || 1);
+            const fitWidth = matchMedia('(max-width: 850px), (pointer: coarse) and (max-height: 550px)').matches;
             const scale = Math.min(2400 / Math.max(width, height), 1800 / width,
-                density * area.clientWidth / width, density * area.clientHeight / height);
+                density * area.clientWidth / width, fitWidth ? Infinity : density * area.clientHeight / height);
             const viewport = page.getViewport({scale});
             const canvas = document.createElement('canvas');
-            canvas.width = Math.ceil(viewport.width);
+            canvas.width = Math.round(viewport.width);
             canvas.height = Math.ceil(viewport.height);
             canvas.setAttribute('aria-label', 'Page ' + number);
             const render = file.render = page.render({canvas, viewport});

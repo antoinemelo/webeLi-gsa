@@ -1616,6 +1616,19 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     }
     await page.setViewportSize({width:360,height:760});
   };
+  const checkViewerWidth = async type => {
+    const media = page.locator('.viewer-page '+type);
+    for (const [width,height] of [[320,700],[760,360],[360,760]]) {
+      await page.setViewportSize({width,height});
+      await expect.poll(()=>media.evaluate(el => el.getBoundingClientRect().width)).toBe(width);
+      expect(await media.evaluate(el=>el.parentElement.scrollWidth <= el.parentElement.clientWidth)).toBe(true);
+      if (width > height) {
+        expect(await media.evaluate(el=>el.parentElement.scrollHeight > el.parentElement.clientHeight)).toBe(true);
+      }
+      await expect(button('Fermer le justificatif')).toBeInViewport();
+    }
+    await page.screenshot({path:test.info().outputPath('justificatif-'+type+'.png')});
+  };
   const checkRemoval = async (type,width) => {
     await page.setViewportSize({width,height:760});
     const field = page.locator('.attachment');
@@ -1638,7 +1651,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await page.setViewportSize({width:360,height:760});
   };
   const print = async (text, contact, label, total) => {
-    await link('Imprimer').click();
+    await page.getByRole('status').getByRole('link',{name:'Imprimer',exact:true}).click();
     await expect(page.locator('.paper')).toContainText(text);
     await expect(page.locator('.paper')).toContainText(contact);
     if (total) await expect(page.locator('.paper-total dd')).toHaveText(total);
@@ -1744,7 +1757,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await page.getByLabel('Devise').selectOption('EUR');
     await page.getByLabel('Libellé').fill('Excursion');
     await button('Enregistrer le devis').click();
-    await expect(link('Envoyer')).toHaveAttribute('href', /send=1/);
+    await expect(page.getByRole('status').getByRole('link',{name:'Envoyer',exact:true})).toHaveAttribute('href', /send=1/);
     await print('Devis n° 12','Rue des Tests','devis-emis','100.- EUR');
     await goto('debitors');
     await expect(page.locator('tfoot td')).toHaveText(["0","4'950","4'950","0"]);
@@ -1887,6 +1900,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await page.locator('.view-file').click();
     await expect(page.locator('.viewer-page img')).toBeVisible();
     await page.locator('.viewer-page img').evaluate(el=>el.decode());
+    await checkViewerWidth('img');
     await button('Fermer le justificatif').click();
     await expect(page.locator('.file-viewer')).toBeHidden();
     await expect(page.getByLabel('Rechercher une opération')).toHaveValue('Auberge EUR');
@@ -1958,6 +1972,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await page.locator('.view-file').click();
     await expect(page.locator('.viewer-page canvas')).toBeVisible({timeout:15000});
     expect(await page.locator('.viewer-page canvas').evaluate(c=>c.width)).toBeLessThanOrEqual(2 * page.viewportSize().width);
+    await checkViewerWidth('canvas');
     await button('Page suivante').click();
     await expect(page.locator('.viewer-page canvas')).toHaveAttribute('aria-label','Page 2');
     await page.goBack();
@@ -2987,6 +3002,8 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     const pencil = page.locator('.project-nav .pencil');
     const size = await pencil.boundingBox();
     const rail = await page.locator('.project-nav').boundingBox();
+    await expect(pencil).toHaveCSS('background-color','rgb(135, 149, 156)');
+    await expect(pencil).toHaveCSS('box-shadow', /rgb\(255, 208, 153\)/);
     expect(size.width).toBeCloseTo(48,0);
     expect(size.height).toBeCloseTo(48,0);
     expect(rail.y-size.y).toBeCloseTo(19,0);
@@ -2999,6 +3016,7 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
     await page.screenshot({path:test.info().outputPath('crayon-mobile.png')});
     await page.locator('.project-nav .pencil').tap();
     await expect(page.locator('.project-nav .pencil')).toHaveAttribute('aria-pressed','true');
+    await expect(pencil).toHaveCSS('background-color','rgb(0, 117, 95)');
     await link('Opérations').tap();
     await expect(link('Opérations')).toHaveAttribute('aria-current','page');
     expect(await iconPositions()).toEqual(initialPositions);
@@ -3252,11 +3270,13 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
       $p->record(1,'receive',1,'40','2025-03-01','CHF','Premier',$key(),match:'1');
       $p->record(1,'receive',1,'5','2025-03-03','CHF','Réserve',$key());
       $p->addBudgetItem(1,'Transport','900');
-      $p->saveProvider(1,0,'Transports du Lac','80',1,'Bus',$date(-95),'Vevey');
-      $p->saveInvoice(1,1,0,'60','Car',$date(-65),$key());
-      $p->saveQuote(1,0,1,1,'160','Excursion','accepted',$key());
+      new Rates($db);
+      $db->exec("INSERT INTO fx_daily VALUES ('2025-03-04','2025-03-04',80000000,95000000)");
+      $p->saveProvider(1,0,'Transports du Lac','80',1,'Bus',$date(-95),'Vevey','Précisions internes');
+      $p->saveInvoice(1,1,0,'75','Car',$date(-65),$key(),currency:'EUR',receivedOn:'2025-03-04');
+      $p->saveQuote(1,0,1,1,'200','Excursion','accepted',$key(),currency:'EUR',receivedOn:'2025-03-04');
       $p->saveQuote(1,0,1,1,'70','Option','pending',$key(),currency:'EUR',receivedOn:'2000-01-01');
-      $p->record(1,'spend',1,'100','2025-03-04','CHF','Virement',$key(),1,match:'auto');
+      $p->record(1,'spend',1,'125','2025-03-04','EUR','Virement',$key(),1,match:'auto');
       $p->createProject('Autre activité');
       $p->saveParticipant(2,0,'Ailleurs','autre@example.invalid');
       $db->exec("INSERT INTO users(email,password_hash) SELECT 'lecture@example.invalid',password_hash FROM users WHERE id=1;
@@ -3264,9 +3284,15 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
     `);
     await page.goto(url+'debitors');
     await link('Lou Martin').tap();
-    await expect(sheet).toContainText('Lausanne');
-    await expect(sheet).toContainText('lou@example.invalid');
-    await expect(sheet).not.toContainText('Note confidentielle');
+    const chevron = sheet.locator('summary');
+    await expect(sheet.locator('.contact-info').first()).toBeHidden();
+    await chevron.tap();
+    await expect(sheet.getByText('Lausanne')).toBeVisible();
+    await expect(sheet.getByText('lou@example.invalid')).toBeVisible();
+    await expect(sheet.getByText('Note confidentielle')).toBeVisible();
+    await chevron.tap();
+    await expect(sheet.getByText('Note confidentielle')).toBeHidden();
+    await expect(sheet.locator('table')).not.toContainText('Billets');
     await expect(amounts).toHaveText(['150','300.50','60','245.50']);
     await expect(sheet.locator('.actor-subtotal th')).toHaveText([
       'Retard de 31 à 60 jours','Retard de 1 à 30 jours','Échéance aujourd’hui','À échoir','Sans échéance'
@@ -3274,16 +3300,16 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
     await expect(sheet.locator('.actor-subtotal td')).toHaveText(['45','80','20.50','60','40']);
     await fits();
     await page.screenshot({path:info.outputPath('fiche-360.png'),fullPage:true});
-    await sheet.getByRole('link',{name:/Billets/}).tap();
+    await sheet.locator('tbody th a').first().tap();
     await expect(page.locator('.paper')).toContainText('Billets');
-    await link('‹ Retour à la fiche').tap();
+    await link('‹ Fiche récapitulative').tap();
     await expect(sheet.getByRole('heading',{name:'Échéancier'})).toBeVisible();
     await select('Devisé');
     await expect(sheet.locator('.actor-subtotal')).toHaveCount(3);
     await expect(sheet).not.toContainText('Autre client');
-    await sheet.getByRole('link',{name:/Musée/}).tap();
+    await sheet.locator('tbody').filter({hasText:'Refusé'}).locator('a').tap();
     await expect(page.locator('.paper')).toContainText('Musée');
-    await link('‹ Retour à la fiche').tap();
+    await link('‹ Fiche récapitulative').tap();
     await expect(page).toHaveURL(/detail=quotes/);
     await select('Facturé');
     await expect(sheet.locator('tbody tr')).toHaveCount(5);
@@ -3291,42 +3317,63 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
     await page.setViewportSize({width:320,height:740});
     await fits();
     await select('Encaissé');
-    await expect(sheet.locator('tbody tr').filter({hasText:'Premier'}).locator('td:last-child')).toHaveText('60');
-    await expect(sheet.locator('tbody tr').filter({hasText:'Deuxième'}).locator('td:last-child')).toHaveText('45');
-    await expect(sheet.locator('tbody tr').filter({hasText:'Réserve'})).toContainText('Non affecté');
+    await expect(sheet.locator('thead th')).toHaveText(['Date','N°','Montant','Solde']);
+    await expect(sheet.locator('tbody th')).toHaveText(['03.03.2025','02.03.2025','01.03.2025']);
+    await expect(sheet.locator('tbody td:last-child')).toHaveText(['—','45','60']);
+    await expect(sheet.locator('tbody td:nth-last-child(2)')).toHaveText(['5','15','40']);
+    await expect(sheet.locator('tbody')).not.toContainText(/CHF|Premier|Deuxième|Réserve/);
     await fits();
     await page.screenshot({path:info.outputPath('paiements-320.png'),fullPage:true});
     await sheet.getByRole('link',{name:/01.03.2025/}).tap();
     await expect(page.locator('.paper')).toContainText('Premier');
-    await link('‹ Retour à la fiche').tap();
+    await link('‹ Fiche récapitulative').tap();
     await expect(page).toHaveURL(/detail=paid/);
     await link('Modifier la fiche').tap();
     await expect(page.getByLabel('Nom',{exact:true})).toHaveValue('Lou Martin');
-    await link('‹ Retour à la fiche').tap();
+    await link('‹ Fiche récapitulative').tap();
     await link('‹ Clients').tap();
     await link('Fournisseurs').tap();
     await link('TRANSPORTS DU LAC').tap();
-    await expect(sheet).toContainText('Vevey');
+    await chevron.tap();
+    await expect(sheet.getByText('Vevey')).toBeVisible();
+    await expect(sheet.getByText('Précisions internes')).toBeVisible();
+    await chevron.tap();
+    await expect(sheet.locator('tbody tr').last().locator('td').nth(1)).toHaveText('75 EUR');
+    await fits();
     await expect(amounts).toHaveText(['160','140','100','40']);
     await expect(sheet.locator('.actor-subtotal th')).toHaveText(['Retard de 61 à 90 jours']);
     await expect(sheet.locator('tbody tr').last().locator('td').last()).toHaveText('40');
     await select('Versé');
-    await expect(sheet.locator('tbody tr td:nth-last-child(2)')).toHaveText(['80','20']);
-    await expect(sheet.locator('tbody tr td:last-child')).toHaveText(['0','40']);
+    await expect(sheet.locator('tbody tr')).toHaveCount(1);
+    await expect(sheet.locator('thead th').last()).toHaveText('Solde CHF');
+    await expect(sheet.locator('tbody td:nth-last-child(2)')).toHaveText('125 EUR');
+    await expect(sheet.locator('tbody td:last-child')).toHaveText('40');
+    await expect(sheet.locator('tbody td a')).toHaveText(/^\d+$/);
+    await sheet.locator('tbody td a').tap();
+    await expect(page.locator('.paper')).toContainText('Virement');
+    const related = page.locator('.paper').getByRole('link',{name:/Facture n°/});
+    await expect(related).toHaveCount(2);
+    await related.last().tap();
+    await expect(page.locator('.paper')).toContainText('Car');
+    await link('‹ Fiche récapitulative').tap();
+    await expect(sheet.getByRole('heading',{name:'Versements'})).toBeVisible();
     await fits();
+    await page.screenshot({path:info.outputPath('versement-eur-320.png')});
     await page.setViewportSize({width:1280,height:820});
     await page.screenshot({path:info.outputPath('paiements-1280.png')});
     await select('Facturé');
-    await sheet.getByRole('link',{name:/Bus/}).click();
+    await expect(sheet.locator('tbody tr td:nth-last-child(2)')).toHaveText(['80','75 EUR']);
+    await sheet.locator('tbody a').first().click();
     await expect(page.locator('.paper')).toContainText('Facture reçue');
-    await link('‹ Retour à la fiche').click();
+    await link('‹ Fiche récapitulative').click();
     await select('Devisé');
     await expect(sheet.locator('.metrics')).toContainText('1 devis sans cours');
     await expect(sheet.locator('table')).toContainText('70 EUR');
-    await expect(sheet.locator('tr').filter({hasText:'En attente'}).locator('td')).toHaveText('—');
-    await sheet.getByRole('link',{name:/Excursion/}).click();
+    await expect(sheet.locator('tr').filter({hasText:'En attente'}).locator('td')).toHaveText('70 EUR');
+    await expect(sheet.locator('tbody tr:not(.actor-subtotal) td:last-child')).toHaveText(['200 EUR','70 EUR']);
+    await sheet.locator('tbody').filter({hasText:'Accepté'}).locator('a').click();
     await expect(page.locator('.paper')).toContainText('Devis reçu');
-    await link('‹ Retour à la fiche').click();
+    await link('‹ Fiche récapitulative').click();
     await expect(page).toHaveURL(/page=creditors&provider=1&detail=quotes/);
     expect((await page.goto(url+'debitors&person=3&detail=paid')).status()).toBe(404);
     await page.context().clearCookies();
@@ -3339,12 +3386,17 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
     await expect(page.getByText('Lecture seule')).toBeVisible();
     await link('Lou Martin').click();
     await expect(amounts).toHaveText(['150','300.50','60','245.50']);
-    await expect(sheet).not.toContainText('lou@example.invalid');
+    await expect(sheet).not.toContainText(/lou@example.invalid|Note confidentielle/);
+    await chevron.click();
+    await expect(sheet.getByText('Lausanne')).toBeVisible();
+    await page.goto(url+'debitors&person=2&detail=invoices');
+    await expect(chevron).toHaveCount(0);
+    await page.goto(url+'debitors&person=1&detail=due');
     await expect(page.locator('.edit-toggle')).toHaveCount(0);
-    await sheet.getByRole('link',{name:/Billets/}).click();
+    await sheet.locator('tbody th a').first().click();
     await expect(page.locator('.paper')).toContainText('Billets');
     await expect(page.locator('.edit-toggle,#send-document')).toHaveCount(0);
-    await link('‹ Retour à la fiche').click();
+    await link('‹ Fiche récapitulative').click();
     await select('Encaissé');
     await sheet.getByRole('link',{name:/01.03.2025/}).click();
     await expect(page.locator('.paper')).toContainText('Premier');

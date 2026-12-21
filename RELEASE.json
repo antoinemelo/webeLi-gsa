@@ -1,7 +1,7 @@
 {
     "repository": "antoinemelo/webeLi-gsa",
     "format": 1,
-    "version": "0.6.12",
+    "version": "0.6.13",
     "files": {
         "Accounts.php": "b28b6fe6f3afff2abc7d137ecd06fdadfd589be9fb58f9d13007a2d28f46c87a",
         "Attachment.php": "558c8f282cff742989690853a991c13e85d67b22a4e83a35d5e4930faf84d52a",
@@ -19,7 +19,7 @@
         "Phosphor.woff2": "c2ea45ea05ff5c7df1936770c104725f2a68f43fd343f35f3da23a30b27de32a",
         "ProjectChart.php": "c0976dde06066302656ec128634604473c482a1d74e09247b2c5a332db3e8057",
         "ProjectIcons.php": "b8232dbce2b8f50d84c9891a9d524adeb74db50ebd4547f8ba0d19bb421380ff",
-        "ProjectLedger.php": "dc75f09bb932d8bc243715256ab252c015a99d8fa161ef7304d8f521fc586545",
+        "ProjectLedger.php": "2ee02c67708cd097eab3b97c96a2c5c81bb091fd75e079ace0585ccc5cc673d8",
         "ProjectSchema.php": "c01c6f6137dd7fd2533ac2cd67c02f61ef06b30a881697709bf8221aef9a30e6",
         "ProjectTransfer.php": "7043a1f72bd15ffc8bc4bd353bd1ed58a18aeb5a5085026ba3e01fd10a2784ce",
         "Projects.php": "77ccf68eab8db9df71925e0e394e0c189f0215fa9fb7a400dbe44ce5611a53c8",
@@ -27,8 +27,8 @@
         "Reports.php": "b4d1622dfce39b358b9cca0d8d30c7bac7072b47217189700b0eb04dc94eeef4",
         "Sharing.php": "b3e83cf3917ec9281390b359e5c14f922e624365a7da07ad0f2bbb79a8e62046",
         "Updates.php": "3894e7a907812373c57fb1797edaba17e2dd7bfc37801932fe099424454d8e79",
-        "VERSION": "4537e2a46690aaa044223fa15cd6f8d582d02fa72886588b52e8b864e2151af5",
-        "actor-view.php": "c142a863c4757620188a1772264a9f2d158064ff903df383e975767757a5c4c6",
+        "VERSION": "d8b8b5309adfa178faf8404931bb33e0cf20243faf96a662e85aab384b4c4550",
+        "actor-view.php": "f9ac1d2e0729eab54c5fce8b947402143ff6c5e62c02e141255e51fb9e16ce86",
         "assets.php": "f2bef3406c46891e8893368dcd58a00484de571ccdeb7b311cce9d397b929ee3",
         "attachment-field.php": "ba2d02dd645d4ac4c7f69b765814f5cddb948c257979e8f099a460acb787bfdb",
         "attachment.js": "bfc6ce483a08670aba097c10626e3f2607b34fb72d9f918ee196882957ab0bd4",
@@ -65,14 +65,14 @@
         "navigation.js": "9106f4df0b0a28cd182cf0d6a992273bf352f80f9a1367fb67a7fc41becd4350",
         "navigation.php": "738dd38f8e2de9adf96c37678f3c8b675344b48ead623ca43f769a1fae332c23",
         "ofdf-archive.php": "bdee3a4db9fb28a3a2fe125ee02220c400bde70309961ee212da59c7d1e30e76",
-        "payment-detail.php": "864f7682c912e75a33401e2a9bb64b9ebcac4227cda984c9d73c992b902ae3d4",
+        "payment-detail.php": "b5f68220cc694d40e347c7f4b4698d96387df3a8414a355995dbeaf916862442",
         "pdf-worker.js": "88b29a656ecf0b104c2ef1b620be099c523be2a57f27fbb8a42bdac6b8c9a4c0",
         "pdfjs-LICENSE.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
         "pdfjs.js": "246b088f414359637e6403753a1e815caa4bd20e9c645be4b5ef4c89f405aafa",
         "plan-view.php": "1ef79c14e4105ac19a38b23f201d9ab80f88452d6a2e2c04b54ee7846a687d7e",
-        "print-document.php": "28c3ed7d0e19876ab0fd4b05d5084fb7c63cec8f8ff7c19cd64c450418163a85",
+        "print-document.php": "6ee3da31d86bbf54c036457ec7b7662beb99690a4c1e03ce039fd6a5cc86a5a7",
         "print.js": "a7583c9c0e9e91527ff9bc867c14068fa3f262c3e5dec543085e4da0bf72d781",
-        "project.php": "c070ee24c77cd3a7849129d23af692961b716e081f88db5495d3326cce2b7c34",
+        "project.php": "16e1b09c97ce99b7ef7cb452b84332d7521a305041ef4eac5778f01ffe434b2a",
         "rates.js": "60dfd3f53f42134fa1c8b9ec1a857579bef7fbf38406cda4d9ff18148d31b790",
         "receipts.js": "735066612241c4f3cd7af84c2f368c3baeb3d78c3d821c11801102b4db0708b1",
         "reports-view.php": "cfbcdc414788b7bc248de81acdee86cbbd01f0dd23ff589a25958879bda1c93e",
@@ -82,9 +82,9 @@
         "settings.php": "ec8249a503957a3449f08892f68f0a9ef20f1f20dd8dec1076957875da3481d0",
         "share-view.php": "8026ee1bf9c117b173405d6b1f9449950b37cc1c8458d2d790aa816746533821",
         "sharing-view.php": "b90eb23bfb4ef57ee66e28dd0aa746e9ecd6e8ddb611f2c8033c8c323e02dee8",
-        "style.css": "9af9f62d6c45f6ac254a5b1f84b1599398032fad2fb266db9c580dc65e44b4de",
+        "style.css": "d376912797db7dd0a6955d4baaf5a145fa81542beb599141e233df132a348ab8",
         "types-dialog.php": "ea3adeea8b57a98a48e1a61e1bc338803e55112b058a07e903a9ccb5dce94e88",
         "view.php": "0ce184f236586af65a565b35abf584614bc8c8dcdb0a8f5723e9ead494ef2e1c",
-        "viewer.js": "10c600c988b7e2a1d5780c06f2a9cb29f2de6e4dac3d267a8e8b25da969c3c9f"
+        "viewer.js": "97fe575b0ba4c8da3bd44f2221ecc6bcf46b704f710e24a6bd5025485536159a"
     }
 }

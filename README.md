@@ -385,7 +385,8 @@ reçues, la pastille est bleue pour une facture ouverte, orange si elle est
 Une pastille verte marque un devis
 accepté, orange un devis en attente et rouge un devis refusé. Une icône de
 document signale aux administrateurs un justificatif. La toucher pour consulter
-la photo ou parcourir les pages du PDF dans GSA. **Fermer** ou le retour du
+la photo ou parcourir les pages du PDF dans GSA. Sur téléphone, le justificatif
+occupe toute la largeur de l’écran et défile verticalement. **Fermer** ou le retour du
 téléphone permettent de retrouver la liste. Le lecteur PDF.js est inclus
 avec sa licence. GSA peut le préparer dès le survol du lien ou la sélection
 au clavier. Le justificatif privé est demandé uniquement à l’ouverture et
@@ -408,8 +409,9 @@ le taux d’origine. Changer la date ou la devise recalcule la contre-valeur.
 Les fiches de débiteurs et de créanciers ont deux champs sur plusieurs lignes.
 **Informations sur les documents** figure sur les extraits des tiers concernés,
 dans le journal et sur les états des créances et des dettes. **Notes et
-commentaires** reste interne à la fiche, accessible en modification aux
-administrateurs du projet.
+commentaires** reste interne à la fiche. Le chevron sous le nom permet de lire
+les informations disponibles. Seuls les administrateurs du projet ont accès
+aux notes et à l’adresse courriel de la fiche.
 
 Les listes des débiteurs et des créanciers présentent d’abord le montant **Échu**
 le plus élevé. Les fiches dont le **Dû** vaut zéro ou « — » sont masquées.
@@ -418,19 +420,22 @@ masquer. La recherche inclut toutes les fiches actives. Les totaux portent sur
 l’ensemble des résultats filtrés, toutes pages confondues.
 
 Dans **Acteurs économiques**, toucher le nom d’une personne ou d’une entreprise
-pour ouvrir sa fiche. Les quatre montants sont affichés dans la devise de base
-du projet. Toucher un montant pour consulter le détail, puis un numéro de pièce
-ou une date de paiement pour ouvrir le document correspondant.
+pour ouvrir sa fiche. Les quatre totaux et les soldes sont en devise de base.
+Dans les tableaux, chaque montant conserve sa devise d’origine. Son code apparaît
+si elle diffère de la devise de base. Toucher un montant de la synthèse pour
+consulter le détail, puis un numéro de pièce ou une date de paiement pour ouvrir
+le document. **Fiche récapitulative** ramène à la rubrique consultée.
 
-- **Devisé** regroupe tous les devis avec un sous-total par statut. Les devis
+- **Devisé** regroupe les devis avec un sous-total par statut et par devise. Les devis
   sans cours OFDF disponible restent visibles dans leur devise d’origine et
   sont exclus du total.
 - **Facturé** présente les factures émises ou reçues, y compris celles qui sont
   réglées, avec leur montant et leur solde actuel.
-- **Encaissé** ou **Versé** indique la date et le montant payé ainsi que le solde
-  de chaque facture après le paiement. Le calcul reprend les affectations actuelles
-  par ordre de paiement, puis par ordre de saisie à date égale. Les paiements
-  sans date sont comptés en premier. Les montants non affectés restent distincts.
+- **Encaissé** ou **Versé** présente une ligne par paiement. Le solde correspond
+  au total restant sur les factures concernées juste après ce paiement. Un tiret
+  indique un paiement sans facture associée. Ouvrir le paiement pour retrouver
+  sa répartition. Le calcul reprend les affectations actuelles par ordre de paiement,
+  puis par ordre de saisie à date égale. Les paiements sans date sont comptés en premier.
 - **Solde dû** ouvre l’échéancier des factures encore ouvertes. Les retards sont
   regroupés par tranches de 1 à 30, 31 à 60, 61 à 90 et plus de 90 jours. Les
   échéances du jour, les échéances futures et les factures sans date d’échéance
