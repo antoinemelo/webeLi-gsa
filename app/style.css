@@ -1190,7 +1190,7 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
 .tools .profile-link, .tools a:hover, .menu-button:is(:hover,[aria-expanded=true]) { color: var(--blue); background: var(--mist); }
 .header-actions .edit-toggle, .project-nav .edit-toggle.pencil {
     justify-content: center; padding: 0; width: 3rem; height: 3rem; border-radius: 50%;
-    color: white; background: var(--blue); box-shadow: 0 3px 7px #005f7924;
+    color: white; background: #d77b45; box-shadow: 0 3px 7px #005f7924;
 }
 .edit-toggle.pencil .app-icon { font-size: 1.65rem; color: white; }
 .edit-toggle:is([aria-current], [aria-pressed=true]).pencil {
