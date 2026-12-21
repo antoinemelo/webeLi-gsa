@@ -1575,6 +1575,20 @@ test('recherche et tri des factures émises et reçues, tiers fixé depuis sa fi
   }
 });
 
+async function checkDocumentCounts(page, container) {
+  const counts = page.locator(container+' > .document-counts');
+  await expect(counts).toBeVisible();
+  expect(await counts.evaluate(row => {
+    const card = row.parentElement;
+    const box = card.getBoundingClientRect();
+    const style = getComputedStyle(card);
+    const left = box.left + card.clientLeft + parseFloat(style.paddingLeft);
+    const bottom = box.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom);
+    return Math.abs(row.querySelector('.app-icon').getBoundingClientRect().left - left) < 2
+      && Math.abs(row.getBoundingClientRect().bottom - bottom) < 2;
+  })).toBe(true);
+}
+
 test('devis, impression, pièces numérotées et justificatifs privés', async ({page}) => {
   test.setTimeout(210000);
   const directory = mkdtempSync(join(tmpdir(), 'msa-justificatifs-'));
@@ -1673,6 +1687,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await expect(page.locator('body')).not.toContainText('Confidentiel');
     await expect(page.locator('.paper')).not.toContainText('@');
     await expect(page.locator('[data-prints]')).toHaveText('0');
+    await checkDocumentCounts(page, '.paper');
     const issued = label === 'devis-emis' || label === 'facture-emise';
     if (issued) await expect(page.locator('[data-emails]')).toHaveText('0');
     else await expect(page.locator('[data-emails]')).toHaveCount(0);
@@ -1731,7 +1746,14 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
       await page.reload();
       await expect(page.locator('[data-emails]')).toHaveText('1');
       await expect(page.locator('[data-prints]')).toHaveText('1');
-      await page.screenshot({path:test.info().outputPath('compteurs-'+label+'.png')});
+      const viewport = page.viewportSize();
+      for (const width of [360,1280]) {
+        await page.setViewportSize({width,height:760});
+        await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+        await checkDocumentCounts(page, '.paper');
+        await page.screenshot({path:test.info().outputPath('compteurs-'+label+'-'+width+'.png')});
+      }
+      await page.setViewportSize(viewport);
       await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
       await expect(page.locator('[data-prints]')).toHaveText('2');
     } else {
@@ -1861,6 +1883,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await button('Modifier les participants').click();
     const charge = link('Participation de Test 11');
     await expect(charge).toHaveAttribute('href','?p=1&page=claim&person=11&doc=11&edit=1&from=ops');
+    await page.waitForLoadState('domcontentloaded');
     await charge.click();
     await expect(heading('Modifier la facture')).toBeVisible();
     await expect(page.locator('.debtor-sheet')).toContainText('100010');
@@ -3512,6 +3535,7 @@ test('suppression de factures émises et reçues après détachement des paiemen
     await go('debitors&edit=1');
     await page.locator('[data-debtor-edit="claim-1"]').tap();
     await expect(removal.locator('summary')).toBeVisible();
+    await checkDocumentCounts(page, '.debtor-sheet .entry');
     await expect(confirm).toBeHidden();
     await removal.locator('summary').tap();
     await expect(removal).toContainText('Le numéro # 100000 restera réservé.');
@@ -3524,10 +3548,12 @@ test('suppression de factures émises et reçues après détachement des paiemen
     expect((await go('claim&person=1&doc=1&edit=1')).status()).toBe(404);
     await go('claim&person=1&doc=2&edit=1');
     await expect(page.locator('.document-form')).toBeVisible();
+    await checkDocumentCounts(page, '.documents');
     await expect(removal).toHaveCount(0);
 
     await page.setViewportSize({width:1280,height:850});
     await go(invoice);
+    await checkDocumentCounts(page, '.documents');
     await removal.locator('summary').click();
     await expect(removal).toContainText('Non affecté');
     await expect(removal.locator('button')).toHaveCount(0);

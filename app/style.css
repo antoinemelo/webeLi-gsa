@@ -287,10 +287,9 @@ html:has(.bill-picker[open]) { overflow: hidden; }
 .saved-print { margin-left: .7rem; text-decoration: underline; text-underline-offset: .2rem; }
 .printer { vertical-align: middle; }
 .document-counts, .document-counts > span { display: flex; align-items: center; }
-.document-counts { justify-content: flex-end; gap: 1.1rem; margin: .6rem 0; font-variant-numeric: tabular-nums; }
+.document-counts { justify-content: flex-start; gap: 1.1rem; margin-top: 1.25rem; font-variant-numeric: tabular-nums; }
 .document-counts > span { gap: .32rem; font-size: .94rem; }
 .document-counts .app-icon { color: var(--ink); }
-.documents .document-counts, .debtor-sheet .document-counts { margin: 0 0 .85rem; }
 [data-print] { white-space: nowrap; }
 .attachment { min-width: 0; border-top: 1px solid var(--line); padding-top: .75rem; }
 .attachment input[type=file] { font-size: .86rem; padding: .5rem; min-height: 2.75rem; }

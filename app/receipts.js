@@ -75,13 +75,13 @@
                     heading.append(print);
                     content.prepend(heading);
                 }
-                const counts = doc.querySelector('.document-counts');
-                if (counts) form.before(counts);
                 const removal = doc.querySelector('.delete-invoice');
                 if (removal) {
                     removal.querySelector('form')?.setAttribute('action', link.href);
                     content.append(removal);
                 }
+                const counts = doc.querySelector('.document-counts');
+                if (counts) content.append(counts);
             } else {
                 setupPayment(form);
             }

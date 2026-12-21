@@ -78,7 +78,6 @@ if (($_GET['from'] ?? '') === 'editor') {
     </dialog>
     <script src="?asset=settings-js&amp;v=<?= APP_VERSION ?>" defer></script>
 <?php endif; ?>
-<?php documentCounts($document, !$project['archived']); ?>
 <article class="paper" aria-labelledby="paper-title">
     <div class="paper-heading">
         <h1 id="paper-title" aria-label="<?= $heading . ($number ? ' n° ' . $number : '') ?>"><?php
@@ -129,6 +128,7 @@ if (($_GET['from'] ?? '') === 'editor') {
             <div class="contact-info"><?= h($project['payment_details']) ?></div>
         </section>
     <?php endif; ?>
+    <?php documentCounts($document, !$project['archived']); ?>
 </article>
 <script src="?asset=print-js&amp;v=<?= APP_VERSION ?>" defer></script>
 <?php if ($attached) require __DIR__ . '/file-viewer.php'; ?>
