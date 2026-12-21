@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Archives MSA v6, avec lecture des versions 1 à 5. Une ligne JSON par enregistrement, y compris pour les justificatifs.
+// Archives MSA v6 ou v7 (numéros réservés), avec lecture des versions 1 à 5.
 // Les tables, les colonnes et l’ordre d’insertion sont exclusivement définis ici.
 trait ProjectTransfer
 {
@@ -61,7 +61,8 @@ trait ProjectTransfer
             $project = $this->settings($id, true);
             if ($project['role'] !== 'owner') throw new DomainException('Export réservé au propriétaire du projet.');
             $data = array_intersect_key($project, array_flip(self::ARCHIVE_FIELDS));
-            $write(['format'=>'MSA', 'version'=>6, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
+            $reserved = $this->query("SELECT 1 FROM journal_numbers WHERE project_id=? AND entry_key LIKE 'x%' LIMIT 1", [$id])->fetchColumn();
+            $write(['format'=>'MSA', 'version'=>$reserved ? 7 : 6, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
             foreach (self::ARCHIVE_TABLES as $table => $columns) {
                 $columns .= self::EXTRA_COLUMNS[$table] ?? '';
                 if ($table === 'shared_expenses') $columns .= ',cancellation';
@@ -118,7 +119,7 @@ trait ProjectTransfer
         return $key;
     }
 
-    private function restoreRow(int $project, string $table, array $row, array $types, array &$ids): void
+    private function restoreRow(int $project, string $table, array $row, array $types, array &$ids, int $version): void
     {
         foreach ($row as $field => $value) {
             if ($value === null) continue;
@@ -145,7 +146,9 @@ trait ProjectTransfer
                 && (!$row['invoice_id'] || ($row['provider_id'] && !$row['unassigned']))
                 && (!$row['payer_id'] || $row['budget_id']));
         }
-        if ($table === 'journal_numbers') {
+        if ($table === 'journal_numbers' && $version >= 7 && str_starts_with($row['entry_key'], 'x')) {
+            self::checkArchive($row['entry_key'] === 'x' . $row['number']);
+        } elseif ($table === 'journal_numbers') {
             self::checkArchive((bool) preg_match('/^([mdfsjo])([1-9][0-9]*)$/D', $row['entry_key'], $match));
             $newId = $ids[self::ARCHIVE_ENTRIES[$match[1]]][$match[2]] ?? null;
             self::checkArchive($newId !== null);
@@ -163,6 +166,11 @@ trait ProjectTransfer
         if (isset($types['request_id'])) $row['request_id'] = bin2hex(random_bytes(16));
         $columns = implode(',', array_keys($row));
         $values = implode(',', array_fill(0, count($row), '?'));
+        if (in_array($table, ['invoices','debtor_documents'], true)) {
+            $column = $table === 'invoices' ? 'invoice_id' : 'claim_id';
+            $columns .= ',id';
+            $values .= ",(SELECT $column FROM next_document_ids)";
+        }
         $statement = $this->db->prepare("INSERT INTO $table ($columns) VALUES ($values)");
         $i = 0;
         foreach ($row as $field => $value) {
@@ -192,7 +200,7 @@ trait ProjectTransfer
         try {
             $header = $read();
             $data = $header['project'] ?? null;
-            self::checkArchive(($header['format'] ?? '') === 'MSA' && in_array($header['version'] ?? 0, [1,2,3,4,5,6], true)
+            self::checkArchive(($header['format'] ?? '') === 'MSA' && in_array($header['version'] ?? 0, [1,2,3,4,5,6,7], true)
                 && is_int($header['budget'] ?? null) && is_array($data) && count($data) === count(self::ARCHIVE_FIELDS)
                 && !array_diff(self::ARCHIVE_FIELDS, array_keys($data))
                 && is_int($data['fee']) && $data['fee'] >= 0 && $data['fee'] <= 9999999999
@@ -225,7 +233,7 @@ trait ProjectTransfer
                 }
                 while (($row = $read()) !== null) {
                     self::checkArchive(is_array($row) && array_keys($row) === $keys);
-                    $this->restoreRow($id, $table, $row, $types, $ids);
+                    $this->restoreRow($id, $table, $row, $types, $ids, $header['version']);
                 }
                 if ($table === 'participants') {
                     // Le déclencheur d’ouverture a généré des factures et des numéros provisoires.

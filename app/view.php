@@ -203,7 +203,7 @@ $withNav = $currentProject && !$limitedAccess;
     <?php else: ?>
         <div class="version">
             <span>Version installée</span>
-            <strong><?= h($version) ?></strong>
+            <strong><?= h(Updates::versionLabel($version)) ?></strong>
             <?php if ($local): ?><span class="badge">Test local</span><?php endif; ?>
         </div>
         <?php if ($notice): ?><p role="status"><?= h($notice) ?></p><?php endif; ?>
@@ -213,7 +213,7 @@ $withNav = $currentProject && !$limitedAccess;
                 <?php actionField('install'); ?>
                 <input type="hidden" name="id" value="<?= h($candidate['id']) ?>">
                 <span>Une sauvegarde sera créée avant l’installation.</span>
-                <button type="submit">Installer la version <?= h($candidate['version']) ?></button>
+                <button type="submit">Installer la version <?= h(Updates::versionLabel($candidate['version'])) ?></button>
                 <a class="text" href="?page=projects">Plus tard</a>
             </form>
         <?php else: ?>
@@ -230,7 +230,7 @@ $withNav = $currentProject && !$limitedAccess;
             <strong role="status"><?= h($progressMessage) ?></strong>
             <span role="timer" aria-label="Temps écoulé">00:00</span>
             <?php if ($email && $candidate && !$local): ?>
-                <p>GSA <?= h($candidate['version']) ?> · Gardez cette page ouverte jusqu’à la fin de l’installation.</p>
+                <p>GSA <?= h(Updates::versionLabel($candidate['version'])) ?> · Gardez cette page ouverte jusqu’à la fin de l’installation.</p>
             <?php endif; ?>
         </div>
         <script src="?asset=installation-js&amp;v=<?= APP_VERSION ?>" defer></script>

@@ -7,8 +7,8 @@ trait Book
 
     public function pieceNumbers(int $id): array
     {
-        return $this->query('SELECT n.entry_key, n.number FROM journal_numbers n JOIN project_users p ON p.project_id=n.project_id
-            WHERE n.project_id=? AND p.user_id=?', [$id, $this->owner])->fetchAll(PDO::FETCH_KEY_PAIR);
+        return $this->query("SELECT n.entry_key, n.number FROM journal_numbers n JOIN project_users p ON p.project_id=n.project_id
+            WHERE n.project_id=? AND p.user_id=? AND n.entry_key NOT LIKE 'x%'", [$id, $this->owner])->fetchAll(PDO::FETCH_KEY_PAIR);
     }
 
     public function manualEntry(int $id, string $debit, string $credit, string $date, string $amount, string $label, string $request): void

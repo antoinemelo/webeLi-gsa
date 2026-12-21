@@ -442,9 +442,9 @@ trait ProjectLedger
                 throw new DomainException('Facture introuvable.');
             }
         } else {
-            $invoice = (int) $this->query('INSERT INTO invoices(project_id, provider_id, amount, label, due_on, request_id, budget_id, created_on,
+            $invoice = (int) $this->query('INSERT INTO invoices(id, project_id, provider_id, amount, label, due_on, request_id, budget_id, created_on,
                 currency, received_on, base_amount, rate_numerator, rate_denominator, published_on, rate_valid_on)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING RETURNING id',
+                VALUES ((SELECT invoice_id FROM next_document_ids), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING RETURNING id',
                 [$id, $provider, $price, $label, $due ?: null, $key, $item, Rates::today(), ...$valuation])->fetchColumn();
             if (!$invoice) return;
         }
@@ -452,6 +452,50 @@ trait ProjectLedger
             throw new DomainException('Le total facturé ne peut pas être inférieur aux versements.');
         }
         $this->writeAttachment('invoice_id', $invoice, $file, $remove);
+    }
+
+    public function invoiceRemoval(int $id, bool $issued, int $party, int $doc): array
+    {
+        $this->settings($id, false, true);
+        $contacts = $issued ? 'participants' : 'providers';
+        if (!$this->query("SELECT 1 FROM $contacts WHERE project_id=? AND id=? AND archived=0", [$id, $party])->fetchColumn()) {
+            throw new DomainException('Fiche indisponible ou retirée.');
+        }
+        // Le lettrage inclut aussi les anciens paiements répartis automatiquement.
+        $match = $this->matching($id, $issued, actor: $party);
+        $bill = $match['bills'][$doc] ?? throw new DomainException('Facture introuvable.');
+        $numbers = $this->pieceNumbers($id);
+        $number = $numbers[($issued ? 'd' : 'f') . $doc] ?? null;
+        $payments = [];
+        foreach ($match['links'] as $movement => $parts) {
+            if (isset($parts[$doc])) $payments[$movement] = $numbers['m' . $movement];
+        }
+        $file = $issued ? null : $this->attachment($id, 'invoice', $doc, true);
+        return ['payments' => $payments, 'number' => $number, 'attached' => $file !== null,
+            'revision' => hash('sha256', serialize([$issued, $bill, $number, $file]))];
+    }
+
+    public function deleteInvoice(int $id, bool $issued, int $party, int $doc, string $revision): void
+    {
+        $this->updateLedger($id, function () use ($id, $issued, $party, $doc, $revision) {
+            $state = $this->invoiceRemoval($id, $issued, $party, $doc);
+            if ($state['payments']) {
+                throw new DomainException('Suppression impossible. Détachez d’abord les paiements affectés à cette facture.');
+            }
+            if (!hash_equals($state['revision'], $revision)) {
+                throw new DomainException('La facture ou son justificatif a changé. Vérifiez la facture avant de confirmer à nouveau.');
+            }
+            $table = $issued ? 'debtor_documents' : 'invoices';
+            $key = ($issued ? 'd' : 'f') . $doc;
+            // Seul le numéro reste réservé, sans référence à la facture ni au tiers.
+            $this->query("UPDATE journal_numbers SET entry_key='x' || number WHERE project_id=? AND entry_key=?", [$id, $key]);
+            $this->query('INSERT INTO document_counters(source,last_id) VALUES (?,?)
+                ON CONFLICT(source) DO UPDATE SET last_id=MAX(last_id,excluded.last_id)', [$table, $doc]);
+            // Le justificatif reçu est supprimé par la clé étrangère ON DELETE CASCADE.
+            if (!$this->query("DELETE FROM $table WHERE project_id=? AND id=?", [$id, $doc])->rowCount()) {
+                throw new DomainException('Facture introuvable.');
+            }
+        });
     }
 
     private static function contactText(?string $text): ?string
@@ -515,8 +559,8 @@ trait ProjectLedger
     {
         $price = self::feeCents($amount);
         $this->updateLedger($id, function () use ($id, $person, $price) {
-            $this->query("INSERT INTO debtor_documents(project_id, participant_id, kind, amount)
-                SELECT project_id, id, 'initial', ? FROM participants WHERE project_id = ? AND id = ?
+            $this->query("INSERT INTO debtor_documents(id, project_id, participant_id, kind, amount)
+                SELECT (SELECT claim_id FROM next_document_ids), project_id, id, 'initial', ? FROM participants WHERE project_id = ? AND id = ?
                 ON CONFLICT(participant_id) WHERE kind = 'initial' DO UPDATE SET amount = excluded.amount",
                 [$price, $id, $person]);
             $this->checkReceivable($id, $person);
@@ -575,8 +619,8 @@ trait ProjectLedger
                     throw new DomainException('Document introuvable.');
                 }
             } else {
-                $this->query('INSERT INTO debtor_documents(amount, label, due_on, status, currency, income_budget_id, project_id, participant_id, kind, created_on, request_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING',
+                $this->query('INSERT INTO debtor_documents(id, amount, label, due_on, status, currency, income_budget_id, project_id, participant_id, kind, created_on, request_id)
+                    VALUES ((SELECT claim_id FROM next_document_ids), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING',
                     [...$fields, $id, $person, $kind, Rates::today(), $key]);
             }
             $this->checkReceivable($id, $person);

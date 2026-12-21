@@ -226,6 +226,24 @@ final class ProjectSchema
                     WHEN NEW.base_currency <> OLD.base_currency AND EXISTS (SELECT 1 FROM opening_balances WHERE project_id = OLD.id)
                     BEGIN SELECT RAISE(ABORT, 'Devise de base verrouillée'); END;");
             }
+            if (!$db->query("SELECT 1 FROM sqlite_master WHERE type='view' AND name='next_document_ids'")->fetchColumn()) {
+                // INTEGER PRIMARY KEY peut réattribuer l'id de la dernière facture supprimée.
+                // Deux compteurs techniques suffisent pour que les anciennes URL restent invalides.
+                $db->exec("CREATE TABLE document_counters (
+                    source TEXT PRIMARY KEY, last_id INTEGER NOT NULL
+                );
+                CREATE VIEW next_document_ids AS SELECT
+                    MAX(COALESCE((SELECT MAX(id) FROM debtor_documents),0),
+                        COALESCE((SELECT last_id FROM document_counters WHERE source='debtor_documents'),0))+1 AS claim_id,
+                    MAX(COALESCE((SELECT MAX(id) FROM invoices),0),
+                        COALESCE((SELECT last_id FROM document_counters WHERE source='invoices'),0))+1 AS invoice_id;
+                DROP TRIGGER IF EXISTS participant_opening;
+                CREATE TRIGGER participant_opening AFTER INSERT ON participants BEGIN
+                    INSERT INTO debtor_documents(id, project_id, participant_id, kind, amount)
+                        SELECT (SELECT claim_id FROM next_document_ids), NEW.project_id, NEW.id, 'initial', COALESCE(NEW.fee_override, fee)
+                        FROM projects WHERE id = NEW.project_id AND COALESCE(NEW.fee_override, fee) > 0;
+                END;");
+            }
             // Les parts et les soldes restent toujours dans la devise de base.
             $db->exec("CREATE TABLE IF NOT EXISTS shared_exchange (
                 project_id INTEGER NOT NULL, expense_id INTEGER PRIMARY KEY,
@@ -255,6 +273,7 @@ final class ProjectSchema
             AND EXISTS (SELECT 1 FROM pragma_table_info('shared_expenses') WHERE name = 'cancellation')
             AND EXISTS (SELECT 1 FROM pragma_table_info('share_members') WHERE name = 'participates')
             AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='opening_balances')
+            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='view' AND name='next_document_ids')
             AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='shared_exchange')
             AND EXISTS (SELECT 1 FROM pragma_table_info('invoices') WHERE name = 'currency')
             AND EXISTS (SELECT 1 FROM pragma_table_info('movements') WHERE name = 'discount_amount')

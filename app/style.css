@@ -393,6 +393,10 @@ html:has(.bill-picker[open]) { overflow: hidden; }
 .withdraw { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .withdraw summary { color: #a33322; }
 .withdraw button { background: #963525; margin-top: .8rem; }
+.delete-invoice { margin-top: 1rem; padding-top: .45rem; }
+.delete-invoice summary, .delete-invoice > a { display: flex; align-items: center; min-height: 2.75rem; }
+.delete-invoice form { padding: .85rem; border: 1px solid #ebcac4; border-radius: .8rem; background: #fff8f7; overflow-wrap: anywhere; }
+.delete-invoice button { margin-top: .65rem; min-height: 2.75rem; }
 .entry .caption { overflow-wrap: anywhere; }
 .documents .balance-heading h1 { margin: 0; }
 .documents .row:hover { background: #e9f8fa; }

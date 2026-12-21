@@ -44,8 +44,11 @@ try {
     foreach (array_keys($manifest['files']) as $name) {
         $files[$name] = file_get_contents("$app/$name");
     }
-    $files['VERSION'] = "999.0.0\n";
+    verify(Updates::versionLabel('2026.4.07') === '2026Q4.07' && Updates::versionLabel('2027.1.1') === '2027Q1.01'
+        && Updates::versionLabel('0.6.14') === '0.6.14', 'Libellé de version incorrect.');
+    $files['VERSION'] = "9999.4.99\n";
     $manifest['version'] = trim($files['VERSION']);
+    $manifest['display_version'] = Updates::versionLabel($manifest['version']);
     $manifest['files']['VERSION'] = hash('sha256', $files['VERSION']);
     $commit = str_repeat('a', 40);
     $remote = null;

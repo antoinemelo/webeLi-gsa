@@ -451,7 +451,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new DomainException('Cette page a expiré. Rechargez-la et réessayez.');
         }
         $action = input('action');
-        if (!empty($debtorPanel) && $directDebtor && $action === $page) {
+        if (!empty($debtorPanel) && $directDebtor && ($action === $page || $action === 'delete-invoice')) {
             $_SESSION['lists'][$projectId]['debitors'] = [mb_substr(input('q'), 0, 80), max(1, (int) input('result_page')),
                 in_array((int) input('size'), Projects::SIZES, true) ? (int) input('size') : Projects::PAGE_SIZE,
                 $_SESSION['lists'][$projectId]['debitors'][3] ?? false];
@@ -818,6 +818,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             require __DIR__ . '/view.php';
             return;
         }
+        if ($action === 'delete-invoice') {
+            if (empty($canManage) || !$document || !in_array($page, ['claim','invoice'], true) || $claimKind === 'quote'
+                || input('confirm') !== 'delete') {
+                http_response_code(403);
+                throw new DomainException('Suppression de facture indisponible.');
+            }
+            $issued = $page === 'claim';
+            $projects->deleteInvoice($projectId, $issued, $issued ? $personId : $providerId, $documentId, input('revision'));
+            $_SESSION['notice'] = 'Facture supprimée.';
+            redirectProject($projectId, $formBack);
+        }
         if ($project && $page === $action && in_array($page, $documents, true)) {
             $validOn = null;
             if ($page === 'claim') {
@@ -918,7 +929,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $notice = 'Aucune version publiée sur GitHub pour le moment.';
             } elseif (version_compare($candidate['version'], $version, '>')) {
                 $_SESSION['candidate'] = $candidate['id'];
-                $notice = 'La version ' . $candidate['version'] . ' est disponible.';
+                $notice = 'La version ' . Updates::versionLabel($candidate['version']) . ' est disponible.';
             } else {
                 $notice = 'Vous utilisez déjà la dernière version disponible.';
                 $candidate = null;

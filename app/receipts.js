@@ -75,6 +75,11 @@
                     heading.append(print);
                     content.prepend(heading);
                 }
+                const removal = doc.querySelector('.delete-invoice');
+                if (removal) {
+                    removal.querySelector('form')?.setAttribute('action', link.href);
+                    content.append(removal);
+                }
             } else {
                 setupPayment(form);
             }
@@ -117,6 +122,8 @@
         const form = event.target;
         const table = document.getElementById('debtor-table');
         const body = new FormData(form);
+        const deleting = body.get('action') === 'delete-invoice';
+        if (deleting && event.submitter?.name === 'confirm') body.set('confirm', event.submitter.value);
         body.set('q', table.dataset.search);
         body.set('result_page', table.dataset.page);
         body.set('size', table.dataset.size);
@@ -143,7 +150,7 @@
             dialog.close();
             (updated || [...document.querySelectorAll('.edit-toggle')].find(el => el.offsetWidth))?.focus({ preventScroll: true });
             window.scrollTo(0, top);
-            status.textContent = form.elements.action.value === 'claim' ? 'Facture modifiée' : 'Encaissement modifié';
+            status.textContent = deleting ? 'Facture supprimée' : (form.elements.action.value === 'claim' ? 'Facture modifiée' : 'Encaissement modifié');
             clearTimeout(timer);
             timer = setTimeout(() => status.textContent = '', 2300);
         } catch (error) {

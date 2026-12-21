@@ -457,6 +457,18 @@ Chaque nouvelle facture augmente le montant à recevoir. Les participations,
 créances et cotisations initiales figurent déjà parmi les factures.
 Pour les corriger, activer le crayon.
 
+Pour supprimer une facture émise ou reçue par erreur, le propriétaire ou
+un administrateur du projet ouvre **Documents → Factures**, active le crayon
+et sélectionne la facture. Au bas du formulaire, choisir **Supprimer la facture**.
+Si un paiement, même partiel, est lié à la facture, ouvrir chaque paiement
+indiqué, choisir **Non affecté** et enregistrer. Le paiement reste dans le journal.
+
+Revenir à la facture et vérifier le tiers, le montant et le numéro avant de
+choisir **Confirmer la suppression**. La facture et son éventuel justificatif
+sont supprimés définitivement. Seul le numéro reste réservé, y compris après
+export et réimport du projet. Les copies déjà envoyées restent chez leurs
+destinataires.
+
 Pour créer un devis émis, choisir **Opérations → + Nouveau → Devis émis**.
 Chez les créanciers, **+ Devis** ouvre la saisie d’un devis reçu.
 Le lien sous le titre ouvre l’historique correspondant.
@@ -789,8 +801,11 @@ les données locales. Aucune tâche quotidienne de téléchargement n’est néc
 
 ## Vérifications avant publication
 
-Après les essais et les corrections, choisir le numéro de version dans
-`app/VERSION`, au format `0.1.0`. Puis lancer
+GSA affiche l’année, le trimestre et le numéro de publication sur au moins deux
+chiffres, par exemple **2026Q4.07**. Pour que les installations antérieures
+reconnaissent la mise à jour, saisir `2026.4.07` dans `app/VERSION`.
+Le manifeste utilise cette valeur pour la comparaison et indique le libellé
+dans `display_version`. Puis lancer
 
 ```bash
 php bin/manifest.php

@@ -3418,6 +3418,88 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
   }
 });
 
+test('suppression de factures émises et reçues après détachement des paiements', async ({browser}, info) => {
+  test.setTimeout(60000);
+  const page = await browser.newPage({viewport:{width:320,height:760},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(7000);
+  const directory = mkdtempSync(join(tmpdir(), 'gsa-suppression-'));
+  const cwd = join(__dirname, '..');
+  const env = {...process.env, MSA_PORT:'18151', MSA_STORAGE_DIR:directory, MSA_MAIL_TEST:'1'};
+  const run = command => execFileSync(join(cwd, 'server', command + '.sh'), {env, encoding:'utf8'});
+  const url = 'http://127.0.0.1:18151/';
+  const go = path => page.goto(url+'?p=1&page='+path);
+  const removal = page.locator('.delete-invoice');
+  const confirm = removal.getByRole('button',{name:'Confirmer la suppression'});
+  const invoice = 'invoice&provider=1&doc=1&edit=1&from=register&side=c';
+  try {
+    const code = run('start').match(/[a-f0-9]{24}/)[0];
+    await page.goto(url);
+    await page.getByLabel('Code d’activation').fill(code);
+    await page.getByLabel('Adresse courriel').fill('admin@example.invalid');
+    await page.getByLabel('Mot de passe').fill('Test!123');
+    await page.getByRole('button',{name:'Créer mon compte administrateur'}).tap();
+    await expect(page.getByRole('heading',{name:'Mes activités'})).toBeVisible();
+    await page.goto(url+'?page=updates');
+    await expect(page.locator('.version strong')).toHaveText(/^\d{4}Q[1-4]\.\d{2,}$/);
+    execFileSync('php',['-r',`
+      require 'bootstrap.php'; require "$app/Accounts.php"; require "$app/Projects.php"; require "$app/Rates.php";
+      $p=(new Accounts($storage))->projects(1);
+      $key=fn()=>bin2hex(random_bytes(16));
+      $p->createProject('Essai');
+      $p->saveParticipant(1,0,'Lou','lou@example.invalid');
+      $p->saveClaim(1,1,0,'invoice','100','Erreur','','',$key());
+      $p->addBudgetItem(1,'Train','300');
+      $p->saveProvider(1,0,'Café','120',1,'Repas',file:Attachment::prepare(fopen("$app/icon-180.png",'rb')));
+      $p->record(1,'spend',1,'30',Rates::today(),'CHF','Acompte',$key(),1,match:'1');
+      $p->saveClaim(1,1,0,'quote','20','Devis','','pending',$key());
+    `],{cwd,env,encoding:'utf8'});
+    await go('debitors&edit=1');
+    await page.locator('[data-debtor-edit="claim-1"]').tap();
+    await expect(removal.locator('summary')).toBeVisible();
+    await expect(confirm).toBeHidden();
+    await removal.locator('summary').tap();
+    await expect(removal).toContainText('Le numéro # 100000 restera réservé.');
+    await confirm.scrollIntoViewIfNeeded();
+    await page.screenshot({path:info.outputPath('suppression-320.png')});
+    await confirm.tap();
+    await expect(page.locator('#debtor-status')).toHaveText('Facture supprimée');
+    await expect(page.locator('.debtor-sheet')).toBeHidden();
+    await expect(page.locator('[data-debtor-edit="claim-1"]')).toHaveCount(0);
+    expect((await go('claim&person=1&doc=1&edit=1')).status()).toBe(404);
+    await go('claim&person=1&doc=2&edit=1');
+    await expect(page.locator('.document-form')).toBeVisible();
+    await expect(removal).toHaveCount(0);
+
+    await page.setViewportSize({width:1280,height:850});
+    await go(invoice);
+    await removal.locator('summary').click();
+    await expect(removal).toContainText('Non affecté');
+    await expect(removal.locator('button')).toHaveCount(0);
+    await removal.getByRole('link').click();
+    await page.locator('#bill-match').selectOption('none');
+    await page.getByRole('button',{name:'Enregistrer la modification',exact:true}).click();
+    await expect(page.locator('#bill-match')).toHaveCount(0);
+    await go(invoice);
+    await removal.locator('summary').click();
+    await expect(removal).toContainText('Le numéro # 100001 restera réservé.');
+    await expect(removal).toContainText('La facture et son justificatif seront définitivement supprimés.');
+    const file = await page.locator('.file-download').evaluate(a=>a.href);
+    expect((await page.request.get(file)).status()).toBe(200);
+    const fields = await removal.locator('form').evaluate(form=>Object.fromEntries(new FormData(form)));
+    expect((await page.request.post(page.url(),{form:fields})).status()).toBe(403);
+    await confirm.click();
+    await expect(page).toHaveURL(/page=documents&report=invoices&side=c/);
+    await expect(page.locator('main')).toContainText('Facture supprimée.');
+    expect((await go(invoice)).status()).toBe(404);
+    expect((await page.request.get(file)).status()).toBe(404);
+    await go('spend&doc=1&edit=1&from=ops');
+    await expect(page.locator('#bill-match')).toHaveValue('none');
+  } finally {
+    await page.close();
+    try {run('stop')} finally {rmSync(directory,{force:true,recursive:true})}
+  }
+});
+
 test('indicateur pendant une installation lente et reprise après erreur', async ({page}, info) => {
   test.setTimeout(60000);
   const cwd = join(__dirname, '..');
@@ -3427,13 +3509,13 @@ test('indicateur pendant une installation lente et reprise après erreur', async
   const url = 'http://127.0.0.1:18145/?page=updates';
   // Afficher la vue réelle sans autoriser l’installation sur le serveur de développement.
   const render = state => execFileSync('php', ['-r', `
-    require 'app/Accounts.php'; require 'app/ProjectIcons.php';
+    require 'app/Accounts.php'; require 'app/ProjectIcons.php'; require 'app/Updates.php';
     define('APP_VERSION', trim(file_get_contents('app/VERSION')));
     $version = APP_VERSION; $project = null; $projectId = 0;
     $page = 'updates'; $email = 'admin@example.invalid'; $siteAdmin = true;
     $codeLogin = $local = false; $_SESSION['csrf'] = 'test';
-    $candidate = $argv[1] === 'install' ? ['id'=>'test-id','version'=>'999.0.0'] : null;
-    $notice = $candidate ? 'La version 999.0.0 est disponible.' : '';
+    $candidate = $argv[1] === 'install' ? ['id'=>'test-id','version'=>'2027.1.08'] : null;
+    $notice = $candidate ? 'La version 2027Q1.08 est disponible.' : '';
     $error = $argv[1] === 'error' ? 'Installation annulée.' : '';
     require 'app/view.php';
   `,state],{cwd,env,encoding:'utf8'});
@@ -3487,12 +3569,12 @@ test('indicateur pendant une installation lente et reprise après erreur', async
       await expect.poll(()=>requests.length).toBe(1);
       await expect.poll(()=>states[0]?.text).toContain('Vérification des mises à jour');
       release();
-      await expect(button).toHaveText('Installer la version 999.0.0');
+      await expect(button).toHaveText('Installer la version 2027Q1.08');
       await button.click({noWaitAfter:true});
       await expect.poll(()=>requests.length).toBe(2);
       await expect.poll(()=>states.at(-1)?.text).toMatch(/Installation en cours…[\s\S]+00:0[1-9]/);
       expect(states.at(-1)).toMatchObject({visible:true, disabled:true, hidden:true, overflow:false, blocked:true});
-      expect(states.at(-1).text).toContain('GSA 999.0.0');
+      expect(states.at(-1).text).toContain('GSA 2027Q1.08');
       expect(requests[1]).toEqual({action:'install',csrf:'test',id:'test-id'});
       await capture('installation-' + width + '.png');
       release();

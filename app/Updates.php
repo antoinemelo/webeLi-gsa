@@ -50,6 +50,13 @@ final class Updates
         return $body;
     }
 
+    // Le programme de mise à jour des anciennes installations attend trois nombres.
+    public static function versionLabel(string $version): string
+    {
+        if (!preg_match('/\A(\d{4})\.([1-4])\.(\d+)\z/', $version, $parts)) return $version;
+        return $parts[1] . 'Q' . $parts[2] . '.' . str_pad($parts[3], 2, '0', STR_PAD_LEFT);
+    }
+
     public static function manifest(string $app): array
     {
         $files = [];
@@ -62,10 +69,12 @@ final class Updates
             }
             $files[$name] = hash_file('sha256', "$app/$name");
         }
+        $version = trim(file_get_contents("$app/VERSION"));
         $data = [
             'repository' => self::REPOSITORY,
             'format' => 1,
-            'version' => trim(file_get_contents("$app/VERSION")),
+            'version' => $version,
+            'display_version' => self::versionLabel($version),
             'files' => $files,
         ];
         self::validate($data);

@@ -86,7 +86,7 @@ try {
     // Une référence à un autre projet, même avec une somme de contrôle valide, doit faire échouer toute l’opération.
     $body = substr($data, 0, -65);
     foreach (['"claim_id":1'=>'"claim_id":99', '"credit":"advance1"'=>'"credit":"advance99"',
-        '"version":6'=>'"version":7', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501',
+        '"version":6'=>'"version":8', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501',
         '"discount_item":1'=>'"discount_item":99', '"exchange_difference":500'=>'"exchange_difference":510',
         '"original_amount":2006'=>'"original_amount":4400', '"base_amount":8000'=>'"base_amount":8001',
         '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
@@ -153,6 +153,75 @@ try {
     check(array_column($p->entries($id), 'number') === array_column($p->entries($restored), 'number'));
     $broken = str_replace('"balance":50000', '"balance":50001', substr($withOpening, 0, -65));
     rejects(fn () => $p->restoreProject(streamOf($broken . hash('sha256', $broken) . "\n"), 'Déséquilibré'));
+
+    // Une facture réglée, même partiellement, ne peut jamais être effacée.
+    foreach ([true, false] as $issued) {
+        $revision = $p->invoiceRemoval($id, $issued, 1, 1);
+        check(count($revision['payments']) === 1);
+        rejects(fn () => $p->deleteInvoice($id, $issued, 1, 1, $revision['revision']));
+    }
+    rejects(fn () => $p->invoiceRemoval($id, true, 1, 2)); // devis
+    $case = $p->createProject('Suppression');
+    $p->saveParticipant($case, 0, 'Léa', 'lea@example.invalid');
+    $client = $p->read($case)['people'][0]['id'];
+    $p->addBudgetItem($case, 'Train', '100');
+    $item = $p->read($case)['items'][0]['id'];
+    $supplier = $p->saveProvider($case, 0, 'Agence', '', $item);
+    $p->saveClaim($case, $client, 0, 'invoice', '100', 'Erreur émise', '', '', $key());
+    $claim = array_key_first($p->claims($case));
+    $before = $p->invoiceRemoval($case, true, $client, $claim);
+    $p->record($case, 'receive', $client, '20', $date, 'CHF', 'Acompte', $key(), match:'auto');
+    $linked = $p->invoiceRemoval($case, true, $client, $claim);
+    check(count($linked['payments']) === 1);
+    rejects(fn () => $p->deleteInvoice($case, true, $client, $claim, $before['revision']));
+    rejects(fn () => $p->deleteInvoice($case, true, $client, $claim, $linked['revision']));
+    $p->record($case, 'receive', $client, '20', $date, 'CHF', 'Acompte', $key(), match:'none',
+        edit:array_key_first($linked['payments']));
+    $p->saveClaim($case, $client, $claim, 'invoice', '101', 'Erreur corrigée', '', '', $key());
+    rejects(fn () => $p->deleteInvoice($case, true, $client, $claim, $before['revision']));
+    $current = $p->invoiceRemoval($case, true, $client, $claim);
+    rejects(fn () => $guest->deleteInvoice($case, true, $client, $claim, $current['revision']));
+    $db->exec("INSERT INTO project_access VALUES($case,2,'entry')");
+    rejects(fn () => $guest->deleteInvoice($case, true, $client, $claim, $current['revision']));
+    $db->exec("UPDATE project_access SET role='viewer' WHERE project_id=$case AND user_id=2");
+    rejects(fn () => $guest->deleteInvoice($case, true, $client, $claim, $current['revision']));
+    $db->exec("UPDATE project_access SET role='admin' WHERE project_id=$case AND user_id=2");
+    rejects(fn () => $p->deleteInvoice($id, true, $client, $claim, $current['revision']));
+    $guest->deleteInvoice($case, true, $client, $claim, $current['revision']);
+    check(!$p->claims($case) && $p->read($case)['people'][0]['due'] === null && $p->read($case)['cash'] === 2000);
+    check(!isset($p->entries($case)['d'.$claim]));
+    $p->saveInvoice($case, $supplier, 0, '50', 'Erreur reçue', '', $key(), $item);
+    $invoice = array_key_first($p->invoices($case, $supplier));
+    $old = $p->invoiceRemoval($case, false, $supplier, $invoice);
+    $p->saveInvoice($case, $supplier, $invoice, '50', 'Erreur reçue', '', $key(), $item, Attachment::prepare(streamOf($image)));
+    rejects(fn () => $p->deleteInvoice($case, false, $supplier, $invoice, $old['revision']));
+    $current = $p->invoiceRemoval($case, false, $supplier, $invoice);
+    check($current['attached'] && $current['number'] === 100002);
+    $p->archiveProject($case, true);
+    rejects(fn () => $p->deleteInvoice($case, false, $supplier, $invoice, $current['revision']));
+    $p->archiveProject($case, false);
+    $p->deleteInvoice($case, false, $supplier, $invoice, $current['revision']);
+    check(!$p->invoices($case, $supplier) && !$p->attachment($case, 'invoice', $invoice, true));
+    check(!(int) $db->query("SELECT COUNT(*) FROM received_attachments WHERE invoice_id=$invoice")->fetchColumn());
+    check($p->read($case)['providers'][$supplier]['total'] === null && !isset($p->entries($case)['f'.$invoice]));
+    $archive = streamOf('');
+    $p->exportProject($case, $archive);
+    rewind($archive);
+    $deleted = stream_get_contents($archive);
+    check(!str_contains($deleted, 'Erreur') && str_contains($deleted, '"entry_key":"x100002"'));
+    $broken = str_replace('"entry_key":"x100002"', '"entry_key":"x100009"', substr($deleted, 0, -65));
+    rejects(fn () => $p->restoreProject(streamOf($broken . hash('sha256', $broken) . "\n"), 'Numéro incohérent'));
+    $restored = $p->restoreProject(streamOf($deleted), 'Numéros réservés');
+    foreach ([$case, $restored] as $projectId) {
+        $view = $p->read($projectId);
+        $supplierId = array_key_first($view['providers']);
+        $p->saveInvoice($projectId, $supplierId, 0, '60', 'Nouvelle', '', $key());
+        $next = array_key_first($p->invoices($projectId, $supplierId));
+        check($next > $invoice && $p->pieceNumbers($projectId)['f'.$next] === 100003);
+        $p->saveClaim($projectId, $view['people'][0]['id'], 0, 'invoice', '10', 'Autre', '', '', $key());
+        check(array_key_first($p->claims($projectId)) > $claim);
+    }
+    echo "OK — suppression après détachement, justificatifs, anciens liens et numéros réservés après transfert.\n";
     check($db->query('PRAGMA foreign_key_check')->fetch() === false);
     echo "OK — transfert privé, pièces, lettrage, avances, budgets, doublons et annulation intégrale.\n";
 } finally {

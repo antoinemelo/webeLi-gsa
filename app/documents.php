@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-$submitted = $error || !empty($rateRefreshed);
+$submitted = ($error && input('action') !== 'delete-invoice') || !empty($rateRefreshed);
 $statuses = ['pending' => 'En attente', 'accepted' => 'Accepté', 'refused' => 'Refusé'];
 $amountValue = $submitted ? input('amount') : ($document ? units($document['amount'], true) : '');
 $note = $submitted ? input('label') : ($document['label'] ?? '');
@@ -11,7 +11,16 @@ $isQuote = $page === 'quote' || ($claim && $claimKind === 'quote');
 $chooseCurrency = $isQuote || $page === 'invoice';
 $documentCode = $submitted && isset($_POST['currency']) ? input('currency') : ($document['currency'] ?? $currency);
 $documentCodes = array_unique([...$project['currencies'], $document['currency'] ?? $currency]);
-$number = !$isQuote && $document ? ($projects->pieceNumbers($projectId)[($claim ? 'd' : 'f') . $documentId] ?? null) : null;
+$contact = $claim ? $participant : $provider;
+$number = $removal = null;
+if (!$isQuote && $document) {
+    if ($canManage && $contact && !$contact['archived']) {
+        $removal = $projects->invoiceRemoval($projectId, $claim, $contact['id'], $documentId);
+        $number = $removal['number'];
+    } else {
+        $number = $projects->pieceNumbers($projectId)[($claim ? 'd' : 'f') . $documentId] ?? null;
+    }
+}
 $active = array_filter($claim ? $project['people'] : $project['providers'], static fn ($row) => !$row['archived']);
 $partyKey = $claim ? 'person' : 'provider';
 $chosen = $submitted ? (int) input($partyKey) : ($claim ? $personId : ($document['provider_id'] ?? $providerId));
@@ -140,6 +149,28 @@ $category = $submitted ? (int) input('target') : ($document['budget_id'] ?? $ite
         <?php if (!$claim): ?><?php require __DIR__ . '/attachment-field.php'; ?><?php endif; ?>
         <button type="submit"><?= $isQuote ? 'Enregistrer le devis' : 'Enregistrer la facture' ?></button>
     </form>
+    <?php if ($removal): ?>
+        <details class="withdraw delete-invoice" <?= input('action') === 'delete-invoice' ? 'open' : '' ?>>
+            <summary>Supprimer la facture</summary>
+            <?php if ($removal['payments']): ?>
+                <small>Suppression impossible. Ouvrez chaque paiement lié, choisissez « Non affecté » et enregistrez.</small>
+                <?php foreach ($removal['payments'] as $paymentId => $reference): ?>
+                    <a href="<?= $base . ($claim ? 'receive' : 'spend') ?>&amp;doc=<?= $paymentId ?>&amp;edit=1&amp;from=ops">
+                        <?= $claim ? 'Encaissement' : 'Versement' ?> # <?= $reference ?> ›
+                    </a>
+                <?php endforeach; ?>
+            <?php else: ?>
+                <form method="post">
+                    <?php actionField('delete-invoice'); ?>
+                    <input type="hidden" name="revision" value="<?= $removal['revision'] ?>">
+                    <strong><?= h($contact['name']) ?> · <?= tableAmount($document['amount']) ?> <?= h($document['currency'] ?? $currency) ?></strong>
+                    <small><?= $removal['attached'] ? 'La facture et son justificatif seront définitivement supprimés.' : 'La facture sera définitivement supprimée.' ?>
+                        <?php if ($number): ?>Le numéro # <?= $number ?> restera réservé.<?php endif; ?></small>
+                    <button type="submit" name="confirm" value="delete">Confirmer la suppression</button>
+                </form>
+            <?php endif; ?>
+        </details>
+    <?php endif; ?>
     <?php if (!empty($attached)) require __DIR__ . '/file-viewer.php'; ?>
 <?php endif; ?>
 </div>
