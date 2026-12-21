@@ -417,6 +417,25 @@ le plus élevé. Les fiches dont le **Dû** vaut zéro ou « — » sont masqué
 masquer. La recherche inclut toutes les fiches actives. Les totaux portent sur
 l’ensemble des résultats filtrés, toutes pages confondues.
 
+Dans **Acteurs économiques**, toucher le nom d’une personne ou d’une entreprise
+pour ouvrir sa fiche. Les quatre montants sont affichés dans la devise de base
+du projet. Toucher un montant pour consulter le détail, puis un numéro de pièce
+ou une date de paiement pour ouvrir le document correspondant.
+
+- **Devisé** regroupe tous les devis avec un sous-total par statut. Les devis
+  sans cours OFDF disponible restent visibles dans leur devise d’origine et
+  sont exclus du total.
+- **Facturé** présente les factures émises ou reçues, y compris celles qui sont
+  réglées, avec leur montant et leur solde actuel.
+- **Encaissé** ou **Versé** indique la date et le montant payé ainsi que le solde
+  de chaque facture après le paiement. Le calcul reprend les affectations actuelles
+  par ordre de paiement, puis par ordre de saisie à date égale. Les paiements
+  sans date sont comptés en premier. Les montants non affectés restent distincts.
+- **Solde dû** ouvre l’échéancier des factures encore ouvertes. Les retards sont
+  regroupés par tranches de 1 à 30, 31 à 60, 61 à 90 et plus de 90 jours. Les
+  échéances du jour, les échéances futures et les factures sans date d’échéance
+  sont présentées séparément.
+
 Dans les deux listes, toucher **Dû** pour préremplir
 le solde total ou **Échu** pour la seule partie en retard. Le tiers est alors
 fixé et seules ses factures ouvertes sont proposées. Sans facture, le tiret

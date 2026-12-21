@@ -343,6 +343,36 @@ html:has(.bill-picker[open]) { overflow: hidden; }
 .balance.debitors tr > :first-child { width: 28%; }
 .balance.debitors tr > :nth-child(n+2) { width: 18%; }
 .line-name { display: inline-block; max-width: 100%; }
+.actor-sheet { overflow-wrap: anywhere; }
+.actor-sheet h1 { font-size: clamp(1.55rem, 5vw, 2rem); margin: .15rem 0 .4rem; }
+.actor-sheet .contact-info { color: var(--muted); }
+.actor-sheet .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.actor-sheet .metrics a { padding: .85rem 1rem; }
+.actor-sheet .metrics span { justify-content: space-between; }
+.actor-sheet .metrics span::after { content: '›'; color: var(--ink); font-size: 1.25rem; line-height: 1; }
+.actor-sheet .metrics a[aria-current] { background: var(--ink); border-color: var(--ink); color: white; }
+.actor-sheet .metrics [aria-current] :is(span,small), .actor-sheet .metrics [aria-current] span::after { color: inherit; }
+.actor-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem; margin: 1rem 0 .65rem; }
+.actor-heading h2 { font-size: 1.24rem; margin: 0; }
+.actor-sheet p, .actor-heading span { font-size: .9rem; margin-bottom: .45rem; }
+.actor-sheet .table-wrap { border-radius: .9rem; border: 1px solid var(--line); background: white; }
+.actor-ledger thead { background: var(--mist); }
+.actor-ledger .actor-subtotal > * { background: #e6f7f2; color: var(--ink); font-weight: 680; }
+.actor-ledger tr > :is(th,td) { padding-block: .65rem; }
+.actor-ledger tr > :first-child { padding-left: .9rem; }
+.actor-ledger tr > :last-child { padding-right: .9rem; }
+.actor-ledger tr > td:first-child { text-align: right; }
+.actor-ledger tbody :is(th,td) a { display: block; margin-block: -.6rem; padding-block: .6rem; }
+@media (max-width: 48rem) {
+    .actor-sheet .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-block: 1rem; }
+    .actor-sheet .metrics a { padding: .65rem .8rem; }
+    .actor-sheet .metrics strong { margin-top: .1rem; font-size: 1.25rem; }
+    .actor-sheet .table-wrap { margin-inline: -.7rem; }
+    .actor-ledger tr > :is(th,td) { padding: .7rem .32rem; }
+    .actor-ledger tr > :first-child { padding-left: .5rem; }
+    .actor-ledger tr > :last-child { padding-right: .5rem; }
+    .actor-ledger small { font-size: .76rem; }
+}
 .balance .over, .over { color: #a33322; }
 .pages { justify-content: space-between; gap: .5rem; min-height: 3rem; }
 .pages small { margin: auto; }

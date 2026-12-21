@@ -143,19 +143,17 @@ searchControls($listUrl, $entity, $search, $size, (bool) $lines || $canToggle,
         ?>
             <tr data-return-row="<?= $id ?>">
                 <th scope="row">
-                    <?php if ($readOnly || ($archived && !$canManage)): ?>
+                    <?php if ($canCorrect): ?>
                         <?= $name ?>
-                    <?php elseif ($archived && $canManage): ?>
-                        <?= $name ?>
+                        <a class="pencil" href="<?= $base . $type . $suffix ?>&amp;edit=1" aria-label="Modifier <?= $name ?>"><?php pencil(); ?></a>
+                    <?php else: ?>
+                        <a class="line-name" href="<?= $base . $page . $suffix ?>&amp;detail=due"><?= $name ?></a>
+                    <?php endif; ?>
+                    <?php if ($archived && $canManage): ?>
                         <form method="post" action="<?= $base . $type . $suffix ?>">
                             <?php actionField('archive'); ?>
                             <button class="text" name="archived" value="0">Réactiver</button>
                         </form>
-                    <?php else: ?>
-                        <?= $name ?>
-                        <?php if ($editing && $canManage): ?>
-                            <a class="pencil" href="<?= $base . $type . $suffix ?>&amp;edit=1" aria-label="Modifier <?= $name ?>"><?php pencil(); ?></a>
-                        <?php endif; ?>
                     <?php endif; ?>
                 </th>
                 <td>

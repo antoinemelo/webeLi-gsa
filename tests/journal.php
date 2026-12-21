@@ -296,6 +296,10 @@ try {
     check($view['cash'] === -500 && $view['received'] === 9000 && $view['applied'] === 10000);
     check($view['people'][0]['due'] === 0 && $view['providers'][$seller]['due'] === 0);
     check($view['providers'][$seller]['paid'] === 9500 && $view['providers'][$seller]['applied'] === 10000);
+    $history = $service->paymentHistory($case, true, $buyer);
+    check($history[0]['allocations'] === [['bill' => $claim, 'paid' => 6500, 'balance' => 0]]);
+    check($history[1]['allocations'] === [['bill' => $claim, 'paid' => 2500, 'balance' => 7500]]);
+    check(Projects::invoiceAging($service->matching($case, true, actor: $buyer)['bills'], $date) === []);
     $trial = Reports::trialBalance($service,$view);
     check($trial['debit'] === $trial['credit'] && $trial['sections'][1]['receivables']['balance'] === 0);
     check($trial['sections'][2]['payables']['balance'] === 0 && $trial['sections'][3]['exchange']['balance'] === -300);
@@ -310,12 +314,28 @@ try {
         edit:$payment,resolution:['snapshot'=>"f-$invoice-10000-10500",'partial'=>'no','reduction'=>'no']);
     $view = $service->read($case);
     check($view['cash'] === -1500 && $view['providers'][$seller]['due'] === 0);
+    check($service->paymentHistory($case, false, $seller)[0]['allocations']
+        === [['bill' => $invoice, 'paid' => 10500, 'balance' => 0]]);
     check(Reports::trialBalance($service,$view)['sections'][3]['exchange']['balance'] === 700);
     $service->record($case,'spend',$items['Repas'],'90',$date,'CHF','Repas',$key(),$seller,match:(string)$invoice,
         edit:$payment,resolution:['snapshot'=>"f-$invoice-10000-9000",'partial'=>'no','reduction'=>'yes','account'=>'discount_received','discount'=>'10']);
     $view = $service->read($case);
     check($view['cash'] === 0 && Reports::trialBalance($service,$view)['sections'][3]['discount_received']['credit'] === 1000);
     check($service->movement($case,$payment)['exchange_difference'] === 0);
+    $today = new DateTimeImmutable('2024-04-01');
+    $bills = [];
+    foreach ([91,90,61,60,31,30,1,0,-1] as $days) {
+        $bills[] = ['due_on' => $today->modify((-1 * $days) . ' days')->format('Y-m-d'), 'open' => 100];
+    }
+    $bills[] = ['due_on' => null, 'open' => 100];
+    $bills[] = ['due_on' => null, 'open' => 0];
+    $aging = Projects::invoiceAging($bills, $today->format('Y-m-d'));
+    check(array_map('count', $aging) === [
+        'Retard de plus de 90 jours' => 1, 'Retard de 61 à 90 jours' => 2,
+        'Retard de 31 à 60 jours' => 2, 'Retard de 1 à 30 jours' => 2,
+        'Échéance aujourd’hui' => 1, 'À échoir' => 1, 'Sans échéance' => 1,
+    ]);
+    echo "OK — soldes après paiement et tranches de l’échéancier.\n";
     echo "OK — paiements partiels, réductions, écarts de change, excédent et corrections.\n";
     echo "OK — solde initial et encaissements lettrés du compte 1100.\n";
     echo "OK — rapports, documents, lettrage manuel, postes, avances, partage égal et remboursements.\n";

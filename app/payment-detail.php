@@ -10,7 +10,7 @@ $links = $party ? ($projects->matching($projectId, $income)['links'][$documentId
 $post = array_column($project['items'], 'display_name', 'id')[$document['budget_id'] ?? $document['income_budget_id']] ?? '';
 ?>
 <div class="report-tools">
-    <a href="<?= $base . h($formBack) ?>">‹ Extrait de compte</a>
+    <a href="<?= $base . h($formBack) ?>">‹ <?= $fromActor ? 'Retour à la fiche' : 'Extrait de compte' ?></a>
     <button type="button" class="text" data-print><?php printLabel(); ?></button>
 </div>
 <article class="paper" aria-labelledby="paper-title">

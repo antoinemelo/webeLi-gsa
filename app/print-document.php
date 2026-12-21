@@ -36,7 +36,7 @@ if (($_GET['from'] ?? '') === 'editor') {
 }
 ?>
 <div class="report-tools">
-    <a href="<?= h($backUrl) ?>">‹ <?= $fromStatement ? 'Extrait de compte' : 'Retour' ?></a>
+    <a href="<?= h($backUrl) ?>">‹ <?= $fromActor ? 'Retour à la fiche' : ($fromStatement ? 'Extrait de compte' : 'Retour') ?></a>
     <?php if ($attached): ?>
         <a class="file-button" data-view-file type="<?= h($attached['mime']) ?>" aria-haspopup="dialog" data-title="<?= h($fileTitle) ?>"
            href="<?= h($fileSource) ?>&amp;attachment=1"><?php appIcon('eye'); ?> Justificatif</a>

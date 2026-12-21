@@ -9,7 +9,7 @@ final class Updates
         'assets.php', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'chevron.svg', 'print.js',
         'navigation.php', 'navigation.js', 'installation.js', 'login.js', 'viewer.js', 'pdfjs.js', 'pdf-worker.js', 'pdfjs-LICENSE.txt',
         'Projects.php', 'ProjectSchema.php', 'Rates.php', 'ofdf-archive.php', 'rates.js', 'project.php', 'ProjectLedger.php', 'ProjectTransfer.php',
-        'documents.php', 'balances.php', 'Budget.php', 'BudgetVersions.php', 'BudgetAmounts.php',
+        'documents.php', 'balances.php', 'actor-view.php', 'Budget.php', 'BudgetVersions.php', 'BudgetAmounts.php',
         'Chart.php', 'ProjectChart.php', 'plan-view.php', 'types-dialog.php', 'group-view.php', 'Book.php', 'book-view.php',
         'ProjectIcons.php', 'icons.js', 'icons.json', 'Phosphor.woff2', 'Phosphor-LICENSE.txt',
         'listing.php', 'catalogue.php', 'settings.php', 'roles.php', 'Matching.php', 'Sharing.php', 'Invitations.php', 'Journal.php',

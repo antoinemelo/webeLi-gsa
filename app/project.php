@@ -47,6 +47,7 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
     };
     if ($fromRegister) $backTitle = $page === 'quote' || $claimKind === 'quote' ? 'Devis' : 'Factures';
     if ($fromStatement) $backTitle = 'Extrait de compte';
+    if ($fromActor) $backTitle = 'Retour à la fiche';
     ?>
     <a class="back" href="<?= $base . $back ?>">‹ <?= $backTitle ?></a>
 <?php endif; ?>
@@ -147,6 +148,8 @@ if ($document && in_array($page, $documents, true) && ($_GET['print'] ?? '') ===
     <?php endforeach; ?>
     <?php pageControls($base . 'overview#movements', $search, $size, $resultPage, $results['more']); ?>
     </section>
+<?php elseif ($selectedActor): ?>
+    <?php require __DIR__ . '/actor-view.php'; ?>
 <?php elseif (in_array($page, ['debitors', 'creditors'], true)): ?>
     <?php require __DIR__ . '/balances.php'; ?>
 <?php elseif ($register): ?>

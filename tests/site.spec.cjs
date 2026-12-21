@@ -162,7 +162,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await expect(headers).toHaveText(['Participant', 'Encaissé', 'Participation', 'Dû', 'Échu']);
     await expect(page.locator('.budget-hint')).toHaveText('Sélectionner Dû ou Échu pour un encaissement, Participation pour une facture.');
     await expect(page.locator('.debitors tbody td:first-of-type a')).toHaveCount(0);
-    await expect(debtorNameLinks).toHaveCount(0);
+    await expect(debtorNameLinks.filter({hasText:'Lou'})).toHaveAttribute('href', /page=debitors&person=\d+&detail=due/);
     await expect(page.getByRole('link', { name: 'Encaisser pour Lou' })).toHaveText("250");
     await expect(page.getByRole('link', { name: 'Encaisser pour Noa' })).toHaveText("450");
     await expect(page.getByRole('link', { name: 'Encaisser pour Sam' })).toHaveCount(0);
@@ -271,7 +271,8 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await showAllParties.click();
     await expect(page.locator('tbody td')).toHaveText(["0", '—', '—', '—']);
     await page.getByRole('button', { name: 'Modifier les prestataires' }).click();
-    await expect(page.locator('tbody th a, tbody td:first-of-type a')).toHaveCount(0);
+    await expect(page.locator('tbody th a.line-name')).toHaveText('AUBERGE DU LAC');
+    await expect(page.locator('tbody td:first-of-type a')).toHaveCount(0);
     await page.getByRole('link', { name: 'Verser à AUBERGE DU LAC' }).click();
     await page.getByLabel('Montant', { exact: true }).fill('100');
     await page.getByLabel('Acompte').check();
@@ -356,7 +357,8 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await button('Enregistrer la facture').click();
     await expect(page.locator('tbody td')).toHaveText(["100", "1'700", "1'700", "200"]);
     await checkLayout('echeances');
-    await expect(page.locator('tbody th a, tbody td:first-of-type a')).toHaveCount(0);
+    await expect(page.locator('tbody th a.line-name')).toHaveText('AUBERGE DU LAC');
+    await expect(page.locator('tbody td:first-of-type a')).toHaveCount(0);
     await link('Verser à AUBERGE DU LAC').click();
     await expect(page.getByLabel('Montant', {exact:true})).toHaveValue('1700');
     await page.locator('.back').click();
@@ -493,7 +495,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await actorsTab(page, 'Membres');
     await expect(headers).toHaveText(['Membre', 'Encaissé', 'Cotisation', 'Dû', 'Échu']);
     await expect(page.locator('.budget-hint')).toHaveText('Sélectionner Dû ou Échu pour un encaissement, Cotisation pour une facture.');
-    await expect(debtorNameLinks).toHaveCount(0);
+    await expect(debtorNameLinks.filter({hasText:'Louise'})).toBeVisible();
     await expect(link('Cotisation de Louise')).toHaveText("500");
     const openProjects = async () => {
       if (await page.locator('.brand').isVisible()) await link('GSA · Mes activités').click();
@@ -509,7 +511,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await actorsTab(page, 'Clients');
     await expect(headers).toHaveText(['Client', 'Encaissé', 'Créances', 'Dû', 'Échu']);
     await expect(page.locator('.budget-hint')).toHaveText('Sélectionner Dû ou Échu pour un encaissement, Créances pour une facture.');
-    await expect(debtorNameLinks).toHaveCount(0);
+    await expect(debtorNameLinks.filter({hasText:'Louise'})).toBeVisible();
     await expect(page).toHaveURL(/page=debitors/);
     await expect(link('Créance de Louise')).toHaveText("500");
     await page.setViewportSize({width: 1280, height: 800});
@@ -3194,6 +3196,164 @@ test('règlement des écarts de facture sur mobile et ordinateur', async ({page}
     await expect(page.locator('.paper')).toContainText('Variation de change');
     await expect(page.locator('.paper')).not.toContainText('Réduction accordée');
   } finally {
+    try {run('stop')} finally {rmSync(directory, {force:true,recursive:true})}
+  }
+});
+
+test('fiche économique des clients et fournisseurs, échéances et paiements', async ({browser}, info) => {
+  test.setTimeout(90000);
+  const page = await browser.newPage({viewport:{width:360,height:800},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(7000);
+  const directory = mkdtempSync(join(tmpdir(), 'gsa-fiche-'));
+  const cwd = join(__dirname, '..');
+  const env = {...process.env, MSA_PORT:'18150', MSA_STORAGE_DIR:directory, MSA_MAIL_TEST:'1'};
+  const run = command => execFileSync(join(cwd, 'server', command + '.sh'), {env, encoding:'utf8'});
+  const url = 'http://127.0.0.1:18150/?p=1&page=';
+  const link = name => page.getByRole('link', {name,exact:true});
+  const sheet = page.locator('.actor-sheet');
+  const amounts = sheet.locator('.metrics strong');
+  const select = label => sheet.locator('.metrics a').filter({hasText:label}).tap();
+  const fits = async () => {
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await sheet.locator('.table-wrap').evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
+  };
+  const data = code => execFileSync('php',['-r',`
+    require 'bootstrap.php'; require "$app/Accounts.php"; require "$app/Projects.php"; require "$app/Rates.php";
+    $p=(new Accounts($storage))->projects(1);
+    $db=new PDO("sqlite:$storage/msa.sqlite");
+    ${code}
+  `],{cwd,env,encoding:'utf8'});
+  try {
+    const code = run('start').match(/[a-f0-9]{24}/)[0];
+    await page.goto('http://127.0.0.1:18150/');
+    await page.getByLabel('Code d’activation').fill(code);
+    await page.getByLabel('Adresse courriel').fill('admin@example.invalid');
+    await page.getByLabel('Mot de passe').fill('Test!123');
+    await page.getByRole('button',{name:'Créer mon compte administrateur'}).tap();
+    await expect(page.getByRole('heading',{name:'Mes activités'})).toBeVisible();
+    data(`
+      $p->createProject('Escapade', debtors:'clients', creditors:'suppliers');
+      $key=fn()=>bin2hex(random_bytes(16));
+      $today=new DateTimeImmutable(Rates::today());
+      $date=fn($days)=>$today->modify("$days days")->format('Y-m-d');
+      $p->saveParticipant(1,0,'Lou Martin','lou@example.invalid','Lausanne','Note confidentielle');
+      $p->saveParticipant(1,0,'Noa','noa@example.invalid');
+      $p->saveClaim(1,1,0,'invoice','100','Billets',$date(-35),'',$key());
+      $p->saveClaim(1,1,0,'invoice','80','Hôtel',$date(-1),'',$key());
+      $p->saveClaim(1,1,0,'invoice','20.50','Visite',$date(0),'',$key());
+      $p->saveClaim(1,1,0,'invoice','60','Train',$date(10),'',$key());
+      $p->saveClaim(1,1,0,'invoice','40','Repas','','',$key());
+      $p->saveClaim(1,1,0,'quote','50','Sortie','','pending',$key());
+      $p->saveClaim(1,1,0,'quote','90','Location','','accepted',$key());
+      $p->saveClaim(1,1,0,'quote','10','Musée','','refused',$key());
+      $p->saveClaim(1,2,0,'quote','800','Autre client','','accepted',$key());
+      $p->saveClaim(1,2,0,'invoice','600','Autre client','','',$key());
+      $p->record(1,'receive',1,'15','2025-03-02','CHF','Deuxième',$key(),match:'1');
+      $p->record(1,'receive',1,'40','2025-03-01','CHF','Premier',$key(),match:'1');
+      $p->record(1,'receive',1,'5','2025-03-03','CHF','Réserve',$key());
+      $p->addBudgetItem(1,'Transport','900');
+      $p->saveProvider(1,0,'Transports du Lac','80',1,'Bus',$date(-95),'Vevey');
+      $p->saveInvoice(1,1,0,'60','Car',$date(-65),$key());
+      $p->saveQuote(1,0,1,1,'160','Excursion','accepted',$key());
+      $p->saveQuote(1,0,1,1,'70','Option','pending',$key(),currency:'EUR',receivedOn:'2000-01-01');
+      $p->record(1,'spend',1,'100','2025-03-04','CHF','Virement',$key(),1,match:'auto');
+      $p->createProject('Autre activité');
+      $p->saveParticipant(2,0,'Ailleurs','autre@example.invalid');
+      $db->exec("INSERT INTO users(email,password_hash) SELECT 'lecture@example.invalid',password_hash FROM users WHERE id=1;
+          INSERT INTO project_access VALUES(1,2,'viewer')");
+    `);
+    await page.goto(url+'debitors');
+    await link('Lou Martin').tap();
+    await expect(sheet).toContainText('Lausanne');
+    await expect(sheet).toContainText('lou@example.invalid');
+    await expect(sheet).not.toContainText('Note confidentielle');
+    await expect(amounts).toHaveText(['150','300.50','60','245.50']);
+    await expect(sheet.locator('.actor-subtotal th')).toHaveText([
+      'Retard de 31 à 60 jours','Retard de 1 à 30 jours','Échéance aujourd’hui','À échoir','Sans échéance'
+    ]);
+    await expect(sheet.locator('.actor-subtotal td')).toHaveText(['45','80','20.50','60','40']);
+    await fits();
+    await page.screenshot({path:info.outputPath('fiche-360.png'),fullPage:true});
+    await sheet.getByRole('link',{name:/Billets/}).tap();
+    await expect(page.locator('.paper')).toContainText('Billets');
+    await link('‹ Retour à la fiche').tap();
+    await expect(sheet.getByRole('heading',{name:'Échéancier'})).toBeVisible();
+    await select('Devisé');
+    await expect(sheet.locator('.actor-subtotal')).toHaveCount(3);
+    await expect(sheet).not.toContainText('Autre client');
+    await sheet.getByRole('link',{name:/Musée/}).tap();
+    await expect(page.locator('.paper')).toContainText('Musée');
+    await link('‹ Retour à la fiche').tap();
+    await expect(page).toHaveURL(/detail=quotes/);
+    await select('Facturé');
+    await expect(sheet.locator('tbody tr')).toHaveCount(5);
+    await expect(sheet).not.toContainText('Autre client');
+    await page.setViewportSize({width:320,height:740});
+    await fits();
+    await select('Encaissé');
+    await expect(sheet.locator('tbody tr').filter({hasText:'Premier'}).locator('td:last-child')).toHaveText('60');
+    await expect(sheet.locator('tbody tr').filter({hasText:'Deuxième'}).locator('td:last-child')).toHaveText('45');
+    await expect(sheet.locator('tbody tr').filter({hasText:'Réserve'})).toContainText('Non affecté');
+    await fits();
+    await page.screenshot({path:info.outputPath('paiements-320.png'),fullPage:true});
+    await sheet.getByRole('link',{name:/01.03.2025/}).tap();
+    await expect(page.locator('.paper')).toContainText('Premier');
+    await link('‹ Retour à la fiche').tap();
+    await expect(page).toHaveURL(/detail=paid/);
+    await link('Modifier la fiche').tap();
+    await expect(page.getByLabel('Nom',{exact:true})).toHaveValue('Lou Martin');
+    await link('‹ Retour à la fiche').tap();
+    await link('‹ Clients').tap();
+    await link('Fournisseurs').tap();
+    await link('TRANSPORTS DU LAC').tap();
+    await expect(sheet).toContainText('Vevey');
+    await expect(amounts).toHaveText(['160','140','100','40']);
+    await expect(sheet.locator('.actor-subtotal th')).toHaveText(['Retard de 61 à 90 jours']);
+    await expect(sheet.locator('tbody tr').last().locator('td').last()).toHaveText('40');
+    await select('Versé');
+    await expect(sheet.locator('tbody tr td:nth-last-child(2)')).toHaveText(['80','20']);
+    await expect(sheet.locator('tbody tr td:last-child')).toHaveText(['0','40']);
+    await fits();
+    await page.setViewportSize({width:1280,height:820});
+    await page.screenshot({path:info.outputPath('paiements-1280.png')});
+    await select('Facturé');
+    await sheet.getByRole('link',{name:/Bus/}).click();
+    await expect(page.locator('.paper')).toContainText('Facture reçue');
+    await link('‹ Retour à la fiche').click();
+    await select('Devisé');
+    await expect(sheet.locator('.metrics')).toContainText('1 devis sans cours');
+    await expect(sheet.locator('table')).toContainText('70 EUR');
+    await expect(sheet.locator('tr').filter({hasText:'En attente'}).locator('td')).toHaveText('—');
+    await sheet.getByRole('link',{name:/Excursion/}).click();
+    await expect(page.locator('.paper')).toContainText('Devis reçu');
+    await link('‹ Retour à la fiche').click();
+    await expect(page).toHaveURL(/page=creditors&provider=1&detail=quotes/);
+    expect((await page.goto(url+'debitors&person=3&detail=paid')).status()).toBe(404);
+    await page.context().clearCookies();
+    await page.goto('http://127.0.0.1:18150/');
+    await page.getByLabel('Adresse courriel ou identifiant').fill('lecture@example.invalid');
+    await page.getByLabel('Mot de passe',{exact:true}).fill('Test!123');
+    await page.getByRole('button',{name:'Se connecter'}).click();
+    await expect(page.locator('#tools')).toBeVisible();
+    await page.goto(url+'debitors');
+    await expect(page.getByText('Lecture seule')).toBeVisible();
+    await link('Lou Martin').click();
+    await expect(amounts).toHaveText(['150','300.50','60','245.50']);
+    await expect(sheet).not.toContainText('lou@example.invalid');
+    await expect(page.locator('.edit-toggle')).toHaveCount(0);
+    await sheet.getByRole('link',{name:/Billets/}).click();
+    await expect(page.locator('.paper')).toContainText('Billets');
+    await expect(page.locator('.edit-toggle,#send-document')).toHaveCount(0);
+    await link('‹ Retour à la fiche').click();
+    await select('Encaissé');
+    await sheet.getByRole('link',{name:/01.03.2025/}).click();
+    await expect(page.locator('.paper')).toContainText('Premier');
+    await expect(page.locator('.edit-toggle')).toHaveCount(0);
+    data(`$db->exec("UPDATE project_access SET role='sharing' WHERE user_id=2");`);
+    expect((await page.goto(url+'debitors&person=1&detail=paid')).status()).toBe(403);
+    await expect(sheet).toHaveCount(0);
+  } finally {
+    await page.close();
     try {run('stop')} finally {rmSync(directory, {force:true,recursive:true})}
   }
 });

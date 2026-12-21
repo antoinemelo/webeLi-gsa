@@ -230,6 +230,9 @@ if ($email && $page === 'sharing') {
         http_response_code(404);
         exit($debtor . ' indisponible.');
     }
+    $actorDetail = in_array($_GET['detail'] ?? '', ['quotes','invoices','paid','due'], true) ? $_GET['detail'] : '';
+    $selectedActor = $actorDetail && $_SERVER['REQUEST_METHOD'] === 'GET'
+        ? match ($page) { 'debitors' => $participant, 'creditors' => $provider, default => null } : null;
     $itemId = $page === 'receive' ? 0 : (int) ($_GET['target'] ?? 0);
     $item = array_column($project['items'], null, 'id')[$itemId] ?? null;
     $documentId = (int) ($_GET['doc'] ?? 0);
@@ -369,6 +372,18 @@ if ($email && $page === 'sharing') {
                 ? 'd' . $document['participant_id'] : ($document['provider_id'] ? 'c' . $document['provider_id'] : 'cash')),
         };
         $formBack = 'documents&report=statement&account=' . $statementAccount . (($_GET['return'] ?? '') === 'edit' ? '&edit=1' : '');
+    }
+    // Revenir à la fiche du tiers porté par la pièce, y compris en lecture seule.
+    $actorSource = match (true) {
+        $fromRegister || $fromStatement => $document,
+        $page === 'participant' && $participant => ['participant_id' => $personId],
+        $page === 'provider' && $provider => ['provider_id' => $providerId],
+        default => null,
+    };
+    $fromActor = $actorDetail && ($actorSource['participant_id'] ?? $actorSource['provider_id'] ?? null);
+    if ($fromActor) {
+        $formBack = (isset($actorSource['participant_id']) ? 'debitors&person=' . $actorSource['participant_id']
+            : 'creditors&provider=' . $actorSource['provider_id']) . '&detail=' . $actorDetail;
     }
     if ($page === 'budget-flow') {
         $flowKind = $document['budget_kind'] ?? $item['kind'] ?? '';

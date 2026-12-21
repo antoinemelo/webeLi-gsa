@@ -13,15 +13,19 @@ final class PaymentGap extends DomainException
 trait Matching
 {
     // A selected bill has priority. Only automatic payments are distributed over the remaining balances.
-    public function matching(int $id, bool $income, int $exclude = 0): array
+    public function matching(int $id, bool $income, int $exclude = 0, int $actor = 0): array
     {
         $party = $income ? 'participant_id' : 'provider_id';
         $column = $income ? 'claim_id' : 'invoice_id';
         $table = $income ? 'debtor_documents' : 'invoices';
         $filter = $income ? "AND d.kind <> 'quote'" : '';
+        // Le lettrage est indépendant pour chaque tiers. Limiter les deux lectures ensemble.
+        $billFilter = $actor ? "AND d.$party = ?" : '';
+        $paymentFilter = $actor ? "AND m.$party = ?" : '';
+        $scope = $actor ? [$actor] : [];
         $rows = $this->query("SELECT d.* FROM $table d JOIN projects p ON p.id = d.project_id
-            WHERE d.project_id = ? AND EXISTS (SELECT 1 FROM project_users a WHERE a.project_id = p.id AND a.user_id = ?) $filter
-            ORDER BY d.due_on IS NULL, d.due_on, d.id", [$id, $this->owner])->fetchAll();
+            WHERE d.project_id = ? AND EXISTS (SELECT 1 FROM project_users a WHERE a.project_id = p.id AND a.user_id = ?) $filter $billFilter
+            ORDER BY d.due_on IS NULL, d.due_on, d.id", [$id, $this->owner, ...$scope])->fetchAll();
         $bills = $links = $queues = [];
         foreach ($rows as $row) {
             if ($income) $row['called'] = $row['amount'];
@@ -37,7 +41,7 @@ trait Matching
                 m.discount_amount, m.exchange_difference
             FROM movements m JOIN projects p ON p.id = m.project_id
             WHERE m.project_id = ? AND EXISTS (SELECT 1 FROM project_users a WHERE a.project_id = p.id AND a.user_id = ?) AND m.$party IS NOT NULL AND m.unassigned = 0 AND m.id <> ?
-            ORDER BY m.$column IS NULL, m.id", [$id, $this->owner, $exclude]);
+            $paymentFilter ORDER BY m.$column IS NULL, m.id", [$id, $this->owner, $exclude, ...$scope]);
         $positions = [];
         foreach ($payments as $payment) {
             $who = $payment['party'];
@@ -70,6 +74,51 @@ trait Matching
             }
         }
         return ['bills' => $bills, 'links' => $links];
+    }
+
+    public static function invoiceAging(array $bills, string $today): array
+    {
+        $day = new DateTimeImmutable($today);
+        $groups = [];
+        // Les factures du lettrage sont déjà triées par échéance, les plus anciennes en premier.
+        foreach ($bills as $bill) {
+            if (!$bill['open']) continue;
+            $due = $bill['due_on'];
+            $days = $due && $due < $today ? $day->diff(new DateTimeImmutable($due))->days : 0;
+            $period = match (true) {
+                !$due => 'Sans échéance',
+                $due > $today => 'À échoir',
+                $due === $today => 'Échéance aujourd’hui',
+                $days <= 30 => 'Retard de 1 à 30 jours',
+                $days <= 60 => 'Retard de 31 à 60 jours',
+                $days <= 90 => 'Retard de 61 à 90 jours',
+                default => 'Retard de plus de 90 jours',
+            };
+            $groups[$period][] = $bill;
+        }
+        return $groups;
+    }
+
+    public function paymentHistory(int $id, bool $income, int $actor): array
+    {
+        $match = $this->matching($id, $income, actor: $actor);
+        $payments = $this->payments($id, $actor, $income);
+        usort($payments, static fn ($a, $b) => [$a['paid_on'], $a['id']] <=> [$b['paid_on'], $b['id']]);
+        $balances = array_column($match['bills'], 'amount', 'id');
+        foreach ($payments as $i => $payment) {
+            $parts = [];
+            $remaining = $payment['base_amount'];
+            foreach ($match['links'][$payment['id']] ?? [] as $bill => $settled) {
+                // Une réduction ou un écart de change ne s'applique qu'à une facture désignée.
+                $paid = $settled - $payment['discount_amount'] - $payment['exchange_difference'];
+                $remaining -= $paid;
+                $balances[$bill] -= $settled;
+                $parts[] = ['bill' => $bill, 'paid' => $paid, 'balance' => $balances[$bill]];
+            }
+            if ($remaining) $parts[] = ['bill' => null, 'paid' => $remaining, 'balance' => null];
+            $payments[$i]['allocations'] = $parts;
+        }
+        return array_reverse($payments);
     }
 
     private function checkMatch(int $id, bool $income, int $target, ?int $provider, string $match, int $exclude = 0): ?array

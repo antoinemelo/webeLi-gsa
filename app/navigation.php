@@ -5,7 +5,13 @@ $actors = in_array($page, ['debitors', 'creditors'], true);
 $editing ??= false;
 $editLabel = $editUrl = $editForm = null;
 $editLayout = false;
-if ($project && $actors && !$readOnly && !$archived) {
+if (!empty($selectedActor)) {
+    if ($canManage && !$selectedActor['archived']) {
+        $editLabel = 'Modifier la fiche';
+        $editUrl = "?p=$projectId&page=" . ($page === 'debitors' ? 'participant&person=' : 'provider&provider=')
+            . $selectedActor['id'] . '&edit=1&detail=' . $actorDetail;
+    }
+} elseif ($project && $actors && !$readOnly && !$archived) {
     $editLabel = 'Modifier les ' . mb_strtolower($page === 'debitors' ? $debtor : $creditor) . 's';
     $editForm = 'edit-actors';
 } elseif (!empty($canManage) && $page === 'ops') {
@@ -50,6 +56,7 @@ if ($project && $actors && !$readOnly && !$archived) {
         elseif ($fromOps || ($_GET['return'] ?? '') === 'ops') $editUrl .= '&from=ops';
         elseif ($fromCreditors) $editUrl .= '&from=creditors';
         elseif ($incomePost) $editUrl .= '&income_item=' . $incomePost;
+        if ($fromActor) $editUrl .= '&detail=' . $actorDetail;
     }
 }
 ?>
@@ -131,6 +138,7 @@ if ($project && $actors && !$readOnly && !$archived) {
 <?php if ($withNav):
     $section = match (true) {
         $page === 'sharing' => 'sharing',
+        !empty($fromActor) => 'actors',
         !empty($fromStatement) || !empty($fromRegister) => 'documents',
         !empty($fromOps) => 'ops',
         $actors || in_array($origin ?? '', ['debitors', 'creditors'], true) => 'actors',

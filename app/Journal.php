@@ -27,10 +27,11 @@ trait Journal
 {
     public const OPERATION_COLUMNS = ['name' => 'Qui', 'title' => 'Quoi', 'date' => 'Quand', 'amount' => 'Combien'];
 
-    public function claims(int $id): array
+    public function claims(int $id, int $person = 0): array
     {
         return array_column($this->query('SELECT d.* FROM debtor_documents d JOIN projects p ON p.id = d.project_id
-            WHERE p.id = ? AND EXISTS (SELECT 1 FROM project_users a WHERE a.project_id = p.id AND a.user_id = ?)', [$id, $this->owner])->fetchAll(), null, 'id');
+            WHERE p.id = ? AND EXISTS (SELECT 1 FROM project_users a WHERE a.project_id = p.id AND a.user_id = ?)
+              AND (d.participant_id = ? OR ? IS NULL)', [$id, $this->owner, $person, $person ?: null])->fetchAll(), null, 'id');
     }
 
     // One row per source document. The two balances and the budget reuse the same payments.
@@ -46,12 +47,14 @@ trait Journal
         $members = [0 => 'Projet'] + array_column($sharing['people'], 'name', 'id');
         $charge = self::DEBTORS[$project['debtors']][1];
         $quotesOnly = $kind === 'quote';
+        $clientQuotes = $quotesOnly && str_starts_with($party, 'd');
+        $providerQuotes = $quotesOnly && str_starts_with($party, 'c');
         $incoming = $quotesOnly ? [] : $this->matching($id, true);
         $outgoing = $quotesOnly ? ['bills' => []] : $this->matching($id, false);
         $numbers = $quotesOnly ? [] : $this->pieceNumbers($id);
         // Charger uniquement les références des justificatifs, jamais leur contenu.
         $attached = [];
-        if (in_array($project['role'], ['owner','admin'], true)) {
+        if (!$clientQuotes && in_array($project['role'], ['owner','admin'], true)) {
             $files = $this->query("SELECT 'quote' AS kind, q.id, a.mime FROM quotes q
                 JOIN received_attachments a ON a.quote_id = q.id WHERE q.project_id = ?
                 UNION ALL SELECT 'invoice', i.id, a.mime FROM invoices i
@@ -152,7 +155,8 @@ trait Journal
             $rows[] = compact('type', 'title', 'name', 'date', 'due', 'accountingDate', 'label', 'amount', 'currency', 'state', 'invoiceStatus', 'details', 'post', 'edit', 'info', 'previousRate')
                 + ['id' => $doc['id'], 'key' => $key, 'category' => $category, 'number' => $number,
                     'assigned' => $doc['assigned'] ?? false, 'decision' => $type === 'quote' ? $doc['status'] : null,
-                    'source' => $link, 'attachmentMime' => $doc['attachmentMime'] ?? null];
+                    'source' => $link, 'attachmentMime' => $doc['attachmentMime'] ?? null]
+                + ($type === 'quote' ? ['original_amount' => $doc['amount'], 'original_currency' => $doc['currency']] : []);
         };
         foreach ($project['items'] as $row) {
             foreach ($row['forecasts'] as $forecast) {
@@ -165,7 +169,7 @@ trait Journal
                         . (Budget::sign($row['kind']) < 0 ? ' · Poste négatif' : ''), $interval);
             }
         }
-        foreach ($kind === 'invoice' ? [] : $this->quotes($id) as $row) {
+        foreach ($kind === 'invoice' || $clientQuotes ? [] : $this->quotes($id, provider: $providerQuotes ? (int) substr($party, 1) : 0) as $row) {
             $row['attachmentMime'] = $attached['quote'][$row['id']] ?? null;
             $add($row, 'quote', 'Devis reçu', '', 'quote&doc=' . $row['id'], $states[$row['status']]);
         }
@@ -175,7 +179,7 @@ trait Journal
             $add($row, 'invoice', 'Facture reçue', '', 'invoice&provider=' . $row['provider_id'] . '&doc=' . $row['id']);
         }
         $sources = array_column($project['items'], 'id', 'source');
-        foreach ($this->claims($id) as $row) {
+        foreach ($providerQuotes ? [] : $this->claims($id, $clientQuotes ? (int) substr($party, 1) : 0) as $row) {
             if ($quotesOnly && $row['kind'] !== 'quote') continue;
             $type = $row['kind'] === 'quote' ? 'quote' : 'invoice';
             if ($type === 'quote') {
