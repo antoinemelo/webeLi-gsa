@@ -3293,6 +3293,8 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
     await chevron.tap();
     await expect(sheet.getByText('Note confidentielle')).toBeHidden();
     await expect(sheet.locator('table')).not.toContainText('Billets');
+    await expect(sheet.locator('thead th')).toHaveText(['Référence','Échéance','Montant','Solde']);
+    await expect(sheet.locator('tbody th a').first()).toHaveText('# 100000');
     await expect(amounts).toHaveText(['150','300.50','60','245.50']);
     await expect(sheet.locator('.actor-subtotal th')).toHaveText([
       'Retard de 31 à 60 jours','Retard de 1 à 30 jours','Échéance aujourd’hui','À échoir','Sans échéance'
@@ -3306,6 +3308,8 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
     await expect(sheet.getByRole('heading',{name:'Échéancier'})).toBeVisible();
     await select('Devisé');
     await expect(sheet.locator('.actor-subtotal')).toHaveCount(3);
+    await expect(sheet.locator('thead th')).toHaveText(['Devis','Date','Montant']);
+    await expect(sheet.locator('tbody th a')).toHaveText([/^# \d+$/, /^# \d+$/, /^# \d+$/]);
     await expect(sheet).not.toContainText('Autre client');
     await sheet.locator('tbody').filter({hasText:'Refusé'}).locator('a').tap();
     await expect(page.locator('.paper')).toContainText('Musée');
@@ -3313,11 +3317,14 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
     await expect(page).toHaveURL(/detail=quotes/);
     await select('Facturé');
     await expect(sheet.locator('tbody tr')).toHaveCount(5);
+    await expect(sheet.locator('thead th')).toHaveText(['Facture','Date','Montant','Solde']);
+    await expect(sheet.locator('tbody th a').first()).toHaveText(/^# \d+$/);
     await expect(sheet).not.toContainText('Autre client');
     await page.setViewportSize({width:320,height:740});
     await fits();
     await select('Encaissé');
-    await expect(sheet.locator('thead th')).toHaveText(['Date','N°','Montant','Solde']);
+    await expect(sheet.locator('thead th')).toHaveText(['Date','Référence','Montant','Solde']);
+    await expect(sheet.locator('tbody td a').first()).toHaveText(/^# \d+$/);
     await expect(sheet.locator('tbody th')).toHaveText(['03.03.2025','02.03.2025','01.03.2025']);
     await expect(sheet.locator('tbody td:last-child')).toHaveText(['—','45','60']);
     await expect(sheet.locator('tbody td:nth-last-child(2)')).toHaveText(['5','15','40']);
@@ -3345,10 +3352,10 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
     await expect(sheet.locator('tbody tr').last().locator('td').last()).toHaveText('40');
     await select('Versé');
     await expect(sheet.locator('tbody tr')).toHaveCount(1);
-    await expect(sheet.locator('thead th').last()).toHaveText('Solde CHF');
+    await expect(sheet.locator('thead th')).toHaveText(['Date','Référence','Montant','Solde CHF']);
     await expect(sheet.locator('tbody td:nth-last-child(2)')).toHaveText('125 EUR');
     await expect(sheet.locator('tbody td:last-child')).toHaveText('40');
-    await expect(sheet.locator('tbody td a')).toHaveText(/^\d+$/);
+    await expect(sheet.locator('tbody td a')).toHaveText(/^# \d+$/);
     await sheet.locator('tbody td a').tap();
     await expect(page.locator('.paper')).toContainText('Virement');
     const related = page.locator('.paper').getByRole('link',{name:/Facture n°/});
@@ -3371,6 +3378,7 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
     await expect(sheet.locator('table')).toContainText('70 EUR');
     await expect(sheet.locator('tr').filter({hasText:'En attente'}).locator('td')).toHaveText('70 EUR');
     await expect(sheet.locator('tbody tr:not(.actor-subtotal) td:last-child')).toHaveText(['200 EUR','70 EUR']);
+    await expect(sheet.locator('tbody th a').first()).toHaveText('# 1');
     await sheet.locator('tbody').filter({hasText:'Accepté'}).locator('a').click();
     await expect(page.locator('.paper')).toContainText('Devis reçu');
     await link('‹ Fiche récapitulative').click();

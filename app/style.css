@@ -366,9 +366,8 @@ html:has(.bill-picker[open]) { overflow: hidden; }
 .actor-ledger tr > :is(th,td) { padding-block: .65rem; }
 .actor-ledger tr > :first-child { padding-left: .9rem; }
 .actor-ledger tr > :last-child { padding-right: .9rem; }
-.actor-ledger tbody th[scope=row] { white-space: nowrap; }
 .actor-ledger .actor-currency { color: var(--muted); font-size: .88em; }
-.actor-ledger tbody :is(th,td) a { display: block; margin-block: -.6rem; padding-block: .6rem; }
+.actor-ledger tbody :is(th,td) a { display: block; white-space: nowrap; margin-block: -.6rem; padding-block: .6rem; }
 @media (max-width: 48rem) {
     .actor-sheet .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-block: 1rem; }
     .actor-sheet .metrics a { padding: .65rem .8rem; }

@@ -1,7 +1,7 @@
 {
     "repository": "antoinemelo/webeLi-gsa",
     "format": 1,
-    "version": "0.6.13",
+    "version": "0.6.14",
     "files": {
         "Accounts.php": "b28b6fe6f3afff2abc7d137ecd06fdadfd589be9fb58f9d13007a2d28f46c87a",
         "Attachment.php": "558c8f282cff742989690853a991c13e85d67b22a4e83a35d5e4930faf84d52a",
@@ -27,8 +27,8 @@
         "Reports.php": "b4d1622dfce39b358b9cca0d8d30c7bac7072b47217189700b0eb04dc94eeef4",
         "Sharing.php": "b3e83cf3917ec9281390b359e5c14f922e624365a7da07ad0f2bbb79a8e62046",
         "Updates.php": "3894e7a907812373c57fb1797edaba17e2dd7bfc37801932fe099424454d8e79",
-        "VERSION": "d8b8b5309adfa178faf8404931bb33e0cf20243faf96a662e85aab384b4c4550",
-        "actor-view.php": "f9ac1d2e0729eab54c5fce8b947402143ff6c5e62c02e141255e51fb9e16ce86",
+        "VERSION": "ffa91512a1581cbfa1a6dae805e5d4b91943885936441d7edcf7348e89f425b4",
+        "actor-view.php": "141b82bc143465ea9abb493416491a554583572268be29dcdcce4df6d5884ba4",
         "assets.php": "f2bef3406c46891e8893368dcd58a00484de571ccdeb7b311cce9d397b929ee3",
         "attachment-field.php": "ba2d02dd645d4ac4c7f69b765814f5cddb948c257979e8f099a460acb787bfdb",
         "attachment.js": "bfc6ce483a08670aba097c10626e3f2607b34fb72d9f918ee196882957ab0bd4",
@@ -82,7 +82,7 @@
         "settings.php": "ec8249a503957a3449f08892f68f0a9ef20f1f20dd8dec1076957875da3481d0",
         "share-view.php": "8026ee1bf9c117b173405d6b1f9449950b37cc1c8458d2d790aa816746533821",
         "sharing-view.php": "b90eb23bfb4ef57ee66e28dd0aa746e9ecd6e8ddb611f2c8033c8c323e02dee8",
-        "style.css": "d376912797db7dd0a6955d4baaf5a145fa81542beb599141e233df132a348ab8",
+        "style.css": "0a48fe4653a424d725a951c6b9e838ac3549987d12e1cf9e1c9fcbffb2598486",
         "types-dialog.php": "ea3adeea8b57a98a48e1a61e1bc338803e55112b058a07e903a9ccb5dce94e88",
         "view.php": "0ce184f236586af65a565b35abf584614bc8c8dcdb0a8f5723e9ead494ef2e1c",
         "viewer.js": "97fe575b0ba4c8da3bd44f2221ecc6bcf46b704f710e24a6bd5025485536159a"

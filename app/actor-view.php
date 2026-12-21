@@ -109,9 +109,9 @@ foreach ($groups as $rows) {
             <table class="balance actor-ledger" aria-labelledby="actor-detail">
                 <thead><tr>
                     <?php if ($isPayment): ?>
-                        <th>Date</th><th>N°</th>
+                        <th>Date</th><th>Référence</th>
                     <?php else: ?>
-                        <th><?= $isQuote ? 'N° devis' : 'N° facture' ?></th>
+                        <th><?= $isAging ? 'Référence' : ($isQuote ? 'Devis' : 'Facture') ?></th>
                         <th><?= $isAging ? 'Échéance' : 'Date' ?></th>
                     <?php endif; ?>
                     <th>Montant</th>
@@ -140,7 +140,7 @@ foreach ($groups as $rows) {
                     ?>
                         <tr>
                             <th scope="row"><a href="<?= $url ?>"><?= $row['paid_on'] ? dayLabel($row['paid_on']) : 'Sans date' ?></a></th>
-                            <td><a href="<?= $url ?>"><?= $numbers['m' . $row['id']] ?></a></td>
+                            <td><a href="<?= $url ?>"># <?= $numbers['m' . $row['id']] ?></a></td>
                             <td><?= $originalAmount($amount, $code) ?></td>
                             <td><?= $balances ? tableAmount(array_sum($balances)) : '—' ?></td>
                         </tr>
@@ -149,7 +149,7 @@ foreach ($groups as $rows) {
                         $date = $isQuote ? $row['date'] : ($isAging ? $row['due_on'] : ($row['received_on'] ?? $row['created_on']));
                     ?>
                         <tr>
-                            <th scope="row"><a href="<?= $url ?>"><?= $number ?? '—' ?></a></th>
+                            <th scope="row"><a href="<?= $url ?>"><?= $number === null ? '—' : '# ' . $number ?></a></th>
                             <td><?= $date ? dayLabel($date) : '—' ?></td>
                             <td><?= $originalAmount($amount, $code) ?></td>
                             <?php if (!$isQuote): ?><td><?= tableAmount($row['open']) ?></td><?php endif; ?>
