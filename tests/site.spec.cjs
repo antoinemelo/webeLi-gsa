@@ -55,7 +55,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     const link = name => page.getByRole('link', { name, exact: true });
     const button = name => page.getByRole('button', { name, exact: true });
     async function openProfile() {
-      await expect(button('Se déconnecter')).toHaveCount(0);
+      await expect(page.locator('#tools button[title="Se déconnecter"]')).toHaveCount(1);
       await headerLink(page, 'Mon profil');
       await expect(page.getByRole('heading', { name: 'Mon profil' })).toBeVisible();
       const logout = button('Se déconnecter');
@@ -616,7 +616,7 @@ test('serveur, activation, connexion et administration', async ({ page, request 
     await link('Voyage été').click();
     await openProjects();
     await expect(button('Tous')).toHaveAttribute('aria-pressed', 'true');
-    await openProfile();
+    await expect(button('Se déconnecter')).toBeInViewport();
     await button('Se déconnecter').click();
     await page.goto(url + '?p=1&page=participants');
     await expect(page.getByRole('heading')).toHaveText('Connexion');
@@ -3105,6 +3105,25 @@ test('navigation tactile, registres, cours OFDF et durée de connexion', async (
       }
     `);
     await page.reload();
+    await expect(button('Se connecter')).toBeVisible();
+    const password = page.getByLabel('Mot de passe');
+    await page.getByLabel('Adresse courriel ou identifiant').fill('mobile@example.invalid');
+    await password.fill('Test!Mobile1');
+    await expect(password).toHaveAttribute('type','password');
+    await button('Afficher le mot de passe').tap();
+    await expect(password).toHaveAttribute('type','text');
+    await expect(password).toHaveValue('Test!Mobile1');
+    await button('Masquer le mot de passe').tap();
+    await expect(password).toHaveAttribute('type','password');
+    await expect(password).toHaveValue('Test!Mobile1');
+    await page.screenshot({path:test.info().outputPath('connexion-mobile.png')});
+    await button('Se connecter').tap();
+    await expect(page.locator('.cash')).toBeVisible();
+    await expect(button('Se déconnecter')).toBeHidden();
+    await button('Menu').tap();
+    await expect(button('Se déconnecter')).toBeInViewport();
+    await page.screenshot({path:test.info().outputPath('menu-deconnexion.png')});
+    await button('Se déconnecter').tap();
     await expect(button('Se connecter')).toBeVisible();
     expect(errors).toEqual([]);
     expect(readFileSync(join(directory,'server-'+port+'.log'),'utf8')).not.toMatch(/PHP (?:Warning|Notice|Fatal error|Parse error)/);

@@ -17,7 +17,7 @@ foreach ([180, 192, 512] as $size) {
     $assets["icon-$size"] = ["icon-$size.png", 'image/png'];
 }
 foreach (['calendar', 'entry', 'settings', 'icons', 'receipts', 'attachment', 'return', 'navigation', 'print',
-    'rates', 'viewer', 'pdfjs', 'pdf-worker', 'installation'] as $script) {
+    'rates', 'viewer', 'pdfjs', 'pdf-worker', 'installation', 'login'] as $script) {
     $assets[$script . '-js'] = [$script . '.js', 'text/javascript'];
 }
 $key = $_GET['asset'] ?? array_key_first(array_intersect_key($_GET, $assets));

@@ -7,7 +7,7 @@ final class Updates
     private const REQUIRED = ['VERSION', 'index.php', 'Accounts.php', 'Updates.php', 'view.php', 'style.css', 'brand.svg',
         'gsa-logo.svg', 'gsa-complet.svg', 'gsa-compact.svg', 'gsa-complet-fond-fonce.svg', 'gsa-compact-fond-fonce.svg',
         'assets.php', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'chevron.svg', 'print.js',
-        'navigation.php', 'navigation.js', 'installation.js', 'viewer.js', 'pdfjs.js', 'pdf-worker.js', 'pdfjs-LICENSE.txt',
+        'navigation.php', 'navigation.js', 'installation.js', 'login.js', 'viewer.js', 'pdfjs.js', 'pdf-worker.js', 'pdfjs-LICENSE.txt',
         'Projects.php', 'ProjectSchema.php', 'Rates.php', 'ofdf-archive.php', 'rates.js', 'project.php', 'ProjectLedger.php', 'ProjectTransfer.php',
         'documents.php', 'balances.php', 'Budget.php', 'BudgetVersions.php', 'BudgetAmounts.php',
         'Chart.php', 'ProjectChart.php', 'plan-view.php', 'types-dialog.php', 'group-view.php', 'Book.php', 'book-view.php',

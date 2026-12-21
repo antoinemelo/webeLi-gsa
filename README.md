@@ -67,8 +67,8 @@ l’extrait de compte, il permet de choisir directement la ligne à corriger.
 Le bouton **Justificatif** avec un œil ouvre la photo ou le PDF depuis la fiche
 ou le formulaire. Le crayon du téléphone conserve sa taille et les quatre icônes
 du bandeau restent à la même place quand il apparaît.
-Le menu du téléphone regroupe le profil, la liste des projets et, selon les droits,
-la configuration et les mises à jour.
+Le menu du téléphone regroupe le profil, la déconnexion, la liste des activités
+et, selon les droits, la configuration et les mises à jour.
 
 Les montants des tableaux s’affichent au format suisse, par exemple **6'540**
 ou **6'540.25**. Les totaux arrondis à l’unité gardent leur précision pour les
@@ -631,6 +631,9 @@ Un superadmin ne peut pas retirer son propre rôle.
 
 ## Connexion et profil
 
+Le mot de passe est masqué par défaut. Utiliser l’œil à droite du champ pour
+vérifier la saisie, puis l’œil barré pour la masquer.
+
 Sur un appareil personnel, cocher **Rester connecté pendant 7 jours** à la
 connexion par mot de passe ou par code. La durée court à partir de la connexion.
 Sans cette option, la session expire après 30 minutes d’inactivité.
@@ -654,7 +657,9 @@ sont interchangeables pour demander un code, le valider ou se connecter avec
 son mot de passe. Le code reste envoyé à l’adresse du compte.
 Dans **Mon profil**, l’icône de l’activité en haut à droite permet d’y revenir
 ou de retrouver directement le partage pour un accès limité aux frais.
-Pour quitter la session, choisir **Se déconnecter** à droite du titre.
+Pour quitter la session, choisir **Se déconnecter** dans l’en-tête sur ordinateur
+ou dans le menu sur téléphone. Cette commande reste accessible à droite du titre
+dans **Mon profil**.
 
 - **Code uniquement** est le choix initial des nouveaux invités.
 - **Mot de passe uniquement** désactive les codes de connexion.

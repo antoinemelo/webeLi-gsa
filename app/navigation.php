@@ -116,6 +116,14 @@ if ($project && $actors && !$readOnly && !$archived) {
                         <?php appIcon($icon); ?><span><?= $label ?></span>
                     </a>
                 <?php endforeach; ?>
+                <?php if ($page !== 'profile'): ?>
+                    <form method="post" action="?page=projects">
+                        <?php actionField('logout'); ?>
+                        <button type="submit" aria-label="Se déconnecter" title="Se déconnecter">
+                            <?php appIcon('sign-out'); ?><span>Se déconnecter</span>
+                        </button>
+                    </form>
+                <?php endif; ?>
             </div>
         </div>
     <?php endif; ?>

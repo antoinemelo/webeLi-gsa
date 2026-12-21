@@ -182,14 +182,23 @@ $withNav = $currentProject && !$limitedAccess;
             <label>Adresse courriel ou identifiant
                 <input name="email" value="<?= h(input('email')) ?>" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
             </label>
-            <label>Mot de passe
+            <div>
+                <label for="login-password">Mot de passe</label>
                 <?php if ($setup): ?><small><?= $minPasswordLength ?> caractères minimum.</small><?php endif; ?>
-                <input type="password" name="password" autocomplete="<?= $setup ? 'new-password' : 'current-password' ?>"
-                       <?= $setup ? 'minlength="' . $minPasswordLength . '"' : '' ?> maxlength="72" required>
-            </label>
+                <div class="password-entry">
+                    <input type="password" id="login-password" name="password" autocomplete="<?= $setup ? 'new-password' : 'current-password' ?>"
+                           autocapitalize="none" autocorrect="off" spellcheck="false"
+                           <?= $setup ? 'minlength="' . $minPasswordLength . '"' : '' ?> maxlength="72" required>
+                    <button type="button" aria-controls="login-password" hidden>
+                        <span class="visually-hidden">Afficher le mot de passe</span>
+                        <?php appIcon('eye'); appIcon('eye-slash'); ?>
+                    </button>
+                </div>
+            </div>
             <?php rememberLogin(); ?>
             <button type="submit"><?= $setup ? 'Créer mon compte administrateur' : 'Se connecter' ?></button>
         </form>
+        <script src="?asset=login-js&amp;v=<?= APP_VERSION ?>" defer></script>
         <?php if (!$setup): ?><a class="back" href="?page=code"><?= Accounts::localMailbox() ? 'Connexion par code local' : 'Code par courriel' ?></a><?php endif; ?>
     <?php else: ?>
         <div class="version">

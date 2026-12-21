@@ -721,6 +721,15 @@ html:has(.debtor-sheet[open]) { overflow: hidden; }
 .profile-form:has([name="mode"] option[value="password"]:checked) .code-help { display: none; }
 .profile-password { gap: .9rem; }
 .profile-form + small, .code-login + small { overflow-wrap: anywhere; }
+.password-entry { position: relative; margin-top: .4rem; }
+.password-entry input { margin: 0; padding-right: 3.25rem; }
+.password-entry input::-ms-reveal { display: none; }
+.password-entry button:not([hidden]) {
+    position: absolute; inset: 0 0 0 auto; display: grid; place-items: center;
+    width: 3rem; margin: 0; padding: 0; color: var(--ink); background: transparent;
+}
+.password-entry input[type=password] + button .app-icon:last-child,
+.password-entry input[type=text] + button .app-icon:first-of-type { display: none; }
 .code-login { gap: .85rem; }
 .code-login button.text { margin-top: -.6rem; }
 
@@ -1166,7 +1175,7 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
 @media screen and (prefers-color-scheme: dark) {
     .sign-in { background: #10252d; }
 }
-.project-brand, .header-actions, .tools, .tools a, .project-nav > a, .actor-tabs, .register-header, .role-choice {
+.project-brand, .header-actions, .tools, .tools :is(a,button), .project-nav > a, .actor-tabs, .register-header, .role-choice {
     display: flex; align-items: center;
 }
 .project-brand { min-width: 0; gap: .8rem; }
@@ -1181,18 +1190,20 @@ details.new-doc > summary::before { order: 1; margin-right: .25rem; }
 .topbar .badge { flex: none; }
 .header-actions { margin-left: auto; flex: none; gap: 1rem; }
 .tools { gap: .4rem; }
-.tools a, .menu-button {
+.tools button { min-height: 0; padding: 0; margin: 0; }
+.tools :is(a,button), .menu-button {
     justify-content: center; color: #305961; height: 2.8rem; width: 2.8rem;
     background: transparent; border-radius: .9rem;
 }
 .tools .app-icon, .menu-button .app-icon { font-size: 1.55rem; }
-.tools a span, .menu-button, .project-nav .edit-toggle.pencil { display: none; }
-.tools .profile-link, .tools a:hover, .menu-button:is(:hover,[aria-expanded=true]) { color: var(--blue); background: var(--mist); }
+.tools span, .menu-button, .project-nav .edit-toggle.pencil { display: none; }
+.tools .profile-link, .tools :is(a,button):hover, .menu-button:is(:hover,[aria-expanded=true]) { color: var(--blue); background: var(--mist); }
 .header-actions .edit-toggle, .project-nav .edit-toggle.pencil {
     justify-content: center; padding: 0; width: 3rem; height: 3rem; border-radius: 50%;
-    color: white; background: #d77b45; box-shadow: 0 3px 7px #005f7924;
+    color: white; background: #bcc5ca; box-shadow: 0 3px 7px #005f7924;
 }
 .edit-toggle.pencil .app-icon { font-size: 1.65rem; color: white; }
+.edit-toggle.pencil:not([aria-current],[aria-pressed=true]) .app-icon { text-shadow: 0 1px 2px #35444da6; }
 .edit-toggle:is([aria-current], [aria-pressed=true]).pencil {
     background: #00755f; box-shadow: 0 0 0 .26rem #afeadd; color: white;
 }
@@ -1284,9 +1295,9 @@ button[name="refresh_rate"]:disabled { opacity: .65; cursor: default; }
         max-height: calc(100dvh - var(--bar) - 6.5rem); overflow-y: auto;
         border: 1px solid var(--line); border-radius: 1.1rem; box-shadow: 0 12px 32px #0e394b30; background: white;
     }
-    .tools a { width: 100%; justify-content: flex-start; padding: .8rem; gap: .75rem; font-weight: 600; font-size: .94rem; }
+    .tools :is(a,button) { width: 100%; justify-content: flex-start; padding: .8rem; gap: .75rem; font-weight: 600; font-size: .94rem; }
     .tools .app-icon { color: var(--ink); }
-    .tools a span { display: inline; }
+    .tools span { display: inline; }
     .project-nav {
         inset: auto max(.7rem, env(safe-area-inset-right)) max(.6rem, env(safe-area-inset-bottom)) max(.7rem, env(safe-area-inset-left));
         flex-direction: row; align-items: center; gap: .2rem; padding: .44rem;
