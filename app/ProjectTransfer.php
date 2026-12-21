@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Archives MSA v6 ou v7 (numéros réservés), avec lecture des versions 1 à 5.
+// Archives MSA v6, v7 (numéros réservés) ou v8 (coordonnées et compteurs), avec lecture des versions 1 à 5.
 // Les tables, les colonnes et l’ordre d’insertion sont exclusivement définis ici.
 trait ProjectTransfer
 {
@@ -36,6 +36,7 @@ trait ProjectTransfer
         'shared_refunds'=>',author_id', 'movements'=>',rate_valid_on', 'quotes'=>',rate_valid_on'];
     private const INVOICE_COLUMNS = ',currency,received_on,base_amount,rate_numerator,rate_denominator,published_on,rate_valid_on';
     private const PAYMENT_COLUMNS = ',discount_amount,discount_item,exchange_difference';
+    private const COUNT_COLUMNS = ['debtor_documents'=>',print_count,email_count','quotes'=>',print_count','invoices'=>',print_count'];
     private const ARCHIVE_REFS = [
         'author_id' => 'share_members', 'discount_item' => 'budget',
         'version_id' => 'budget_versions', 'item_id' => 'budget', 'budget_id' => 'budget', 'income_budget_id' => 'budget',
@@ -62,12 +63,22 @@ trait ProjectTransfer
             if ($project['role'] !== 'owner') throw new DomainException('Export réservé au propriétaire du projet.');
             $data = array_intersect_key($project, array_flip(self::ARCHIVE_FIELDS));
             $reserved = $this->query("SELECT 1 FROM journal_numbers WHERE project_id=? AND entry_key LIKE 'x%' LIMIT 1", [$id])->fetchColumn();
-            $write(['format'=>'MSA', 'version'=>$reserved ? 7 : 6, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
+            $version = $reserved ? 7 : 6;
+            $billing = array_intersect_key($project, self::BILLING_FIELDS);
+            if (array_diff($billing, ['']) || $this->query("SELECT 1 WHERE
+                EXISTS(SELECT 1 FROM debtor_documents WHERE project_id=? AND (print_count>0 OR email_count>0))
+                OR EXISTS(SELECT 1 FROM invoices WHERE project_id=? AND print_count>0)
+                OR EXISTS(SELECT 1 FROM quotes WHERE project_id=? AND print_count>0)", [$id,$id,$id])->fetchColumn()) {
+                $data += $billing;
+                $version = 8;
+            }
+            $write(['format'=>'MSA', 'version'=>$version, 'project'=>$data, 'budget'=>$this->currentBudget($id)['id']]);
             foreach (self::ARCHIVE_TABLES as $table => $columns) {
                 $columns .= self::EXTRA_COLUMNS[$table] ?? '';
                 if ($table === 'shared_expenses') $columns .= ',cancellation';
                 if ($table === 'invoices') $columns .= self::INVOICE_COLUMNS;
                 if ($table === 'movements') $columns .= self::PAYMENT_COLUMNS;
+                if ($version >= 8) $columns .= self::COUNT_COLUMNS[$table] ?? '';
                 $write($table);
                 if ($table === 'share_members') {
                     // Ne conserver qu'un nom lisible. Aucun identifiant de connexion ne voyage.
@@ -132,7 +143,7 @@ trait ProjectTransfer
                 $row[$field] = self::archiveAccount($value, $ids);
             } elseif (str_ends_with($field, '_on')) {
                 self::checkPeriod($value, $value);
-            } elseif (in_array($field, ['amount','fee_override','planned','base_amount','rate_numerator','rate_denominator'], true)) {
+            } elseif (in_array($field, ['amount','fee_override','planned','base_amount','rate_numerator','rate_denominator','print_count','email_count'], true)) {
                 self::checkArchive($value >= 0 && $value <= 99999999999);
             }
         }
@@ -200,18 +211,20 @@ trait ProjectTransfer
         try {
             $header = $read();
             $data = $header['project'] ?? null;
-            self::checkArchive(($header['format'] ?? '') === 'MSA' && in_array($header['version'] ?? 0, [1,2,3,4,5,6,7], true)
-                && is_int($header['budget'] ?? null) && is_array($data) && count($data) === count(self::ARCHIVE_FIELDS)
-                && !array_diff(self::ARCHIVE_FIELDS, array_keys($data))
+            $fields = self::ARCHIVE_FIELDS;
+            if (($header['version'] ?? 0) === 8) $fields = [...$fields, ...array_keys(self::BILLING_FIELDS)];
+            self::checkArchive(($header['format'] ?? '') === 'MSA' && in_array($header['version'] ?? 0, [1,2,3,4,5,6,7,8], true)
+                && is_int($header['budget'] ?? null) && is_array($data) && count($data) === count($fields)
+                && !array_diff($fields, array_keys($data))
                 && is_int($data['fee']) && $data['fee'] >= 0 && $data['fee'] <= 9999999999
                 && is_array($data['currencies']) && array_is_list($data['currencies'])
                 && ($data['currencies'][0] ?? null) === $data['base_currency']);
-            foreach (array_diff(self::ARCHIVE_FIELDS, ['fee','currencies']) as $field) {
+            foreach (array_diff($fields, ['fee','currencies']) as $field) {
                 self::checkArchive(is_string($data[$field]) && !str_contains($data[$field], "\0"));
             }
             $id = $this->createProject(trim($name) === '' ? $data['name'] : $name, units($data['fee'], true),
                 $data['base_currency'], $data['currencies'], $data['debtors'], $data['creditors'], $data['icon'],
-                $data['fiscal_start'], $data['fiscal_end']);
+                $data['fiscal_start'], $data['fiscal_end'], array_intersect_key($data, self::BILLING_FIELDS));
             // Ne remplacer que les lignes par défaut créées dans ce nouveau projet.
             $this->query('DELETE FROM budget_versions WHERE project_id=?', [$id]);
             $this->query('DELETE FROM share_members WHERE project_id=?', [$id]);
@@ -226,6 +239,7 @@ trait ProjectTransfer
                 if ($header['version'] >= 4 && $table === 'shared_expenses') $columns .= ',cancellation';
                 if ($header['version'] >= 5 && $table === 'invoices') $columns .= self::INVOICE_COLUMNS;
                 if ($header['version'] >= 6 && $table === 'movements') $columns .= self::PAYMENT_COLUMNS;
+                if ($header['version'] >= 8) $columns .= self::COUNT_COLUMNS[$table] ?? '';
                 $keys = explode(',', $columns);
                 if ($table === 'journal_numbers') {
                     $expected = $this->pieceNumbers($id);

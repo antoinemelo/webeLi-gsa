@@ -24,7 +24,9 @@ final class DocumentMail
         $data = [
             'title' => ($quote ? 'Devis' : 'Facture') . ($number ? ' n° ' . $number : ''),
             'date' => $date($document['created_on']),
-            'issuer' => $project['name'], 'contact' => $contact['name'], 'info' => $contact['public_info'],
+            'issuer' => Projects::issuerName($project), 'contact' => $contact['name'], 'info' => $contact['public_info'],
+            'issuer_info' => Projects::issuerInfo($project, $quote),
+            'payment_details' => $quote ? '' : $project['payment_details'],
             'caption' => $document['label'] !== '' ? $document['label'] : Projects::DEBTORS[$project['debtors']][1],
             'total' => tableAmount($price) . ' ' . $currency,
             'paid' => $paid ? tableAmount($paid) . ' ' . $currency : '',
@@ -55,12 +57,14 @@ final class DocumentMail
         $d = $mail['data'];
         $subject = mb_encode_mimeheader(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $d['title'] . ' · ' . $d['issuer']), 'UTF-8', 'B');
         $text = $message . "\n\n" . $d['title'] . ' · ' . $d['date'] . "\n" . $d['issuer']
+            . ($d['issuer_info'] !== '' ? "\n" . $d['issuer_info'] : '')
             . "\n\nDestinataire\n" . $d['contact'] . "\n" . $d['info'] . "\n\n" . $d['caption']
             . "\nTotal · " . $d['total'];
         foreach (['paid'=>'Déjà réglé','discount'=>'Réduction accordée','exchange'=>'Variation de change','due'=>'Reste à payer'] as $key => $label) {
             if ($d[$key] !== '') $text .= "\n$label · " . $d[$key];
         }
         $text = trim($text . "\n" . $d['note']);
+        if ($d['payment_details'] !== '') $text .= "\n\nCoordonnées de paiement\n" . $d['payment_details'];
         $body = chunk_split(base64_encode(preg_replace('/\R/u', "\r\n", $text)));
         $headers = ['From' => 'GSA <' . $from . '>', 'MIME-Version' => '1.0'];
         if ($mail['pdf']) {

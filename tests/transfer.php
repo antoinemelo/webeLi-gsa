@@ -86,7 +86,7 @@ try {
     // Une référence à un autre projet, même avec une somme de contrôle valide, doit faire échouer toute l’opération.
     $body = substr($data, 0, -65);
     foreach (['"claim_id":1'=>'"claim_id":99', '"credit":"advance1"'=>'"credit":"advance99"',
-        '"version":6'=>'"version":8', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501',
+        '"version":6'=>'"version":9', '"expense_id":1'=>'"expense_id":99', '"amount":502'=>'"amount":501',
         '"discount_item":1'=>'"discount_item":99', '"exchange_difference":500'=>'"exchange_difference":510',
         '"original_amount":2006'=>'"original_amount":4400', '"base_amount":8000'=>'"base_amount":8001',
         '"mime":"image/png"'=>'"mime":"application/pdf"'] as $from => $to) {
@@ -222,6 +222,40 @@ try {
         check(array_key_first($p->claims($projectId)) > $claim);
     }
     echo "OK — suppression après détachement, justificatifs, anciens liens et numéros réservés après transfert.\n";
+    $billing = ['billing_name'=>'Cercle du Lac', 'billing_address'=>"Rue du Lac 9\n1000 Lausanne", 'billing_phone'=>'+41 21 000 00 00',
+        'payment_details'=>"Compte de test\nIBAN CH00 0000 0000 0000 0000 0"];
+    $other = $p->createProject('Coordonnées', billing:$billing);
+    check(Projects::issuerName($p->read($other)) === $billing['billing_name']);
+    check(Projects::issuerInfo($p->read($other), true) === $billing['billing_address']);
+    check(Projects::issuerInfo($p->read($other)) === $billing['billing_address'] . "\nTél. " . $billing['billing_phone']);
+    check(Projects::issuerInfo($p->read($restored)) === '' && $p->read($restored)['payment_details'] === '');
+    $p->saveSettings($case, 'CHF', ['EUR'], null, null, billing:$billing);
+    $p->saveCurrencies($case, 'CHF', ['EUR','USD']);
+    check(array_intersect_key($p->read($case), $billing) == $billing);
+    rejects(fn () => $p->saveSettings($case, 'CHF', [], null, null, billing:['payment_details'=>str_repeat('X',1001)]));
+    rejects(fn () => $p->saveSettings($case, 'CHF', [], null, null, billing:['billing_phone'=>"01\n02"]));
+    $issuedId = array_key_first($p->claims($case));
+    $receivedId = array_key_first($p->invoices($case, $supplier));
+    rejects(fn () => $p->countDocumentAction($other, 'claim', $issuedId));
+    rejects(fn () => $p->countDocumentAction($case, 'invoice', $receivedId, true));
+    check($p->countDocumentAction($case, 'invoice', $receivedId) === 1);
+    check($p->countDocumentAction($case, 'claim', $issuedId) === 1);
+    check($guest->countDocumentAction($case, 'claim', $issuedId) === 2);
+    check($p->countDocumentAction($case, 'claim', $issuedId, true) === 1);
+    $archive = streamOf('');
+    $p->exportProject($case, $archive);
+    rewind($archive);
+    $copy = $p->restoreProject($archive, 'Coordonnées restaurées');
+    check(array_intersect_key($p->read($copy), $billing) == $billing);
+    $sent = array_values($p->claims($copy))[0];
+    check($sent['print_count'] === 2 && $sent['email_count'] === 1);
+    $received = array_values($p->invoices($copy, array_key_first($p->read($copy)['providers'])))[0];
+    check($received['print_count'] === 1);
+    check($db->query("SELECT COUNT(*) FROM journal_numbers WHERE project_id=$copy AND entry_key LIKE 'x%'")->fetchColumn() === 2);
+    $p->saveSettings($copy, 'CHF', [], null, null, billing:array_fill_keys(array_keys($billing), ''));
+    check(Projects::issuerName($p->read($copy)) === 'Coordonnées restaurées');
+    check(Projects::issuerInfo($p->read($copy)) === '' && $p->read($copy)['payment_details'] === '');
+    echo "OK — coordonnées propres à chaque activité, modification, transfert et effacement.\n";
     check($db->query('PRAGMA foreign_key_check')->fetch() === false);
     echo "OK — transfert privé, pièces, lettrage, avances, budgets, doublons et annulation intégrale.\n";
 } finally {

@@ -37,6 +37,22 @@ function printLabel(): void
     <?php
 }
 
+function documentCounts(array $document, bool $trackPrint = false): void
+{
+    ?>
+    <div class="document-counts" <?= $trackPrint ? 'data-print-csrf="' . h($_SESSION['csrf']) . '"' : '' ?>>
+        <span title="Impressions demandées">
+            <?php appIcon('printer'); ?><span class="visually-hidden">Impressions demandées </span><b data-prints><?= $document['print_count'] ?></b>
+        </span>
+        <?php if (isset($document['email_count'])): ?>
+            <span title="Courriels envoyés">
+                <?php appIcon('at'); ?><span class="visually-hidden">Courriels envoyés </span><b data-emails><?= $document['email_count'] ?></b>
+            </span>
+        <?php endif; ?>
+    </div>
+    <?php
+}
+
 function contactFields(Projects $projects, int $id, ?array $contact, bool $debtor, string $error): void
 {
     $info = $error ? input('public_info') : ($contact['public_info'] ?? '');

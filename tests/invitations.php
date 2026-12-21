@@ -104,6 +104,7 @@ rejects(fn () => $entry->deleteAccount($id, $unusedId, Chart::revision($unused))
 rejects(fn () => $entry->saveLayout($id, 'result', '', '', '', false));
 rejects(fn () => $entry->configureBudgetTypes($id, Budget::DEFAULTS));
 rejects(fn () => $entry->saveSettings($id, 'CHF', [], null, null, null, Budget::DEFAULTS));
+rejects(fn () => $entry->saveSettings($id, 'CHF', [], null, null, billing:['payment_details'=>'Autre banque']));
 rejects(fn () => $entry->archiveProject($id, true));
 rejects(fn () => $entry->createProject('Interdit'));
 rejects(fn () => $accounts->invite($guest, $id, 'no@example.invalid', 'admin'));
@@ -357,6 +358,13 @@ $mime = file_get_contents("$dir/mail");
 check(str_contains($mime, 'To: zoe@example.invalid') && str_contains($mime, 'multipart/mixed')
     && str_contains($mime, 'application/pdf') && str_contains($mime, 'JVBERi0'));
 check(!DocumentPdf::supported(['contact'=>'東京']));
+$entry->saveSettings($newProject, 'CHF', [], null, null, billing:['billing_address'=>"Rue du Pré 1\r\nFribourg",
+    'billing_phone'=>'+41 26 000 00 00', 'payment_details'=>"Bénéficiaire 東京\nCompte de test"]);
+$project = $entry->read($newProject);
+$mail = DocumentMail::prepare($entry, $project, $project['people'][0], $bill);
+check(!$mail['pdf'] && $mail['data']['issuer_info'] === "Rue du Pré 1\nFribourg\nTél. +41 26 000 00 00");
+DocumentMail::send($mail, 'Bonjour', $dir);
+check(str_contains(file_get_contents("$dir/mail"), 'text/plain'));
 // Le partage répartit la contre-valeur en centimes et garde le cours lors d'une correction.
 $fx = $service->createProject('Monnaies', '', 'EUR', ['EUR','CHF','USD']);
 $service->changeShareMember($fx, 0, true, 'Kim');

@@ -43,7 +43,7 @@ final class DocumentPdf
     {
         $pdf = new self();
         $pdf->page($data);
-        $pdf->block($data, 'ÉMETTEUR', $data['issuer']);
+        $pdf->block($data, 'ÉMETTEUR', trim($data['issuer'] . "\n" . ($data['issuer_info'] ?? '')));
         $pdf->block($data, 'DESTINATAIRE', trim($data['contact'] . "\n" . $data['info']));
         $pdf->block($data, 'LIBELLÉ', $data['caption']);
         if ($pdf->y < 323) $pdf->page($data);
@@ -56,17 +56,22 @@ final class DocumentPdf
             $pdf->y -= 44;
         }
         $pdf->text(48, $pdf->y - 12, $data['note'], 12, true, self::BLUE);
+        if (($data['payment_details'] ?? '') !== '') {
+            $pdf->y -= $data['note'] === '' ? 16 : 58;
+            $pdf->block($data, 'COORDONNÉES DE PAIEMENT', $data['payment_details']);
+        }
         return $pdf->encode();
     }
 
     private function block(array $data, string $label, string $value): void
     {
-        if ($this->y < 140) $this->page($data);
-        $this->text(48, $this->y, $label, 10, true, self::BLUE);
-        $this->y -= 24;
         // Largeur majorée pour les suites de capitales et les mots sans espaces.
         $text = mb_convert_encoding(str_replace(["\r\n","\r","\t"], ["\n","\n"," "], $value), 'Windows-1252', 'UTF-8');
         $lines = explode("\n", wordwrap($text, 40, "\n", true));
+        // Garder les coordonnées ensemble lorsqu’elles tiennent sur une page.
+        if ($this->y < min(695, max(140, 81 + count($lines) * 18))) $this->page($data);
+        $this->text(48, $this->y, $label, 10, true, self::BLUE);
+        $this->y -= 24;
         foreach ($lines as $i => $line) {
             if ($this->y < 75) $this->page($data);
             $this->text(48, $this->y, mb_convert_encoding($line, 'UTF-8', 'Windows-1252'), 12, $i === 0);

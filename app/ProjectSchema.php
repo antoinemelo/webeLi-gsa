@@ -244,6 +244,18 @@ final class ProjectSchema
                         FROM projects WHERE id = NEW.project_id AND COALESCE(NEW.fee_override, fee) > 0;
                 END;");
             }
+            if (!$db->query("SELECT 1 FROM pragma_table_info('projects') WHERE name='payment_details'")->fetchColumn()) {
+                $db->exec("ALTER TABLE projects ADD COLUMN billing_address TEXT NOT NULL DEFAULT '';
+                    ALTER TABLE projects ADD COLUMN billing_phone TEXT NOT NULL DEFAULT '';
+                    ALTER TABLE projects ADD COLUMN payment_details TEXT NOT NULL DEFAULT '';");
+            }
+            if (!$db->query("SELECT 1 FROM pragma_table_info('projects') WHERE name='billing_name'")->fetchColumn()) {
+                $db->exec("ALTER TABLE projects ADD COLUMN billing_name TEXT NOT NULL DEFAULT '';
+                    ALTER TABLE debtor_documents ADD COLUMN email_count INTEGER NOT NULL DEFAULT 0 CHECK(email_count >= 0);
+                    ALTER TABLE debtor_documents ADD COLUMN print_count INTEGER NOT NULL DEFAULT 0 CHECK(print_count >= 0);
+                    ALTER TABLE invoices ADD COLUMN print_count INTEGER NOT NULL DEFAULT 0 CHECK(print_count >= 0);
+                    ALTER TABLE quotes ADD COLUMN print_count INTEGER NOT NULL DEFAULT 0 CHECK(print_count >= 0);");
+            }
             // Les parts et les soldes restent toujours dans la devise de base.
             $db->exec("CREATE TABLE IF NOT EXISTS shared_exchange (
                 project_id INTEGER NOT NULL, expense_id INTEGER PRIMARY KEY,
@@ -274,6 +286,7 @@ final class ProjectSchema
             AND EXISTS (SELECT 1 FROM pragma_table_info('share_members') WHERE name = 'participates')
             AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='opening_balances')
             AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='view' AND name='next_document_ids')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('projects') WHERE name='billing_name')
             AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='shared_exchange')
             AND EXISTS (SELECT 1 FROM pragma_table_info('invoices') WHERE name = 'currency')
             AND EXISTS (SELECT 1 FROM pragma_table_info('movements') WHERE name = 'discount_amount')

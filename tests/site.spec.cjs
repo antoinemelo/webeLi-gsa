@@ -1650,6 +1650,20 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await expect(remove).not.toBeChecked();
     await page.setViewportSize({width:360,height:760});
   };
+  const issuer = 'Association du Lac';
+  const address = 'Rue du Lac 9\n1000 Lausanne';
+  const phone = '+41 21 000 00 00';
+  const payment = 'Voyage & Culture\nIBAN CH00 0000 0000 0000 0000 0';
+  const checkBilling = (content, label) => {
+    for (const value of [issuer, ...address.split('\n')]) {
+      if (label === 'devis-emis' || label === 'facture-emise') expect(content).toContain(value);
+      else expect(content).not.toContain(value);
+    }
+    for (const value of ['Tél. '+phone, ...payment.split('\n')]) {
+      if (label === 'facture-emise') expect(content).toContain(value);
+      else expect(content).not.toContain(value);
+    }
+  };
   const print = async (text, contact, label, total) => {
     await page.getByRole('status').getByRole('link',{name:'Imprimer',exact:true}).click();
     await expect(page.locator('.paper')).toContainText(text);
@@ -1658,19 +1672,28 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     if (label === 'facture-recue') await expect(page.locator('.paper')).toContainText('Contre-valeur 540 CHF');
     await expect(page.locator('body')).not.toContainText('Confidentiel');
     await expect(page.locator('.paper')).not.toContainText('@');
+    await expect(page.locator('[data-prints]')).toHaveText('0');
+    const issued = label === 'devis-emis' || label === 'facture-emise';
+    if (issued) await expect(page.locator('[data-emails]')).toHaveText('0');
+    else await expect(page.locator('[data-emails]')).toHaveCount(0);
     if (label === 'devis-recu' || label === 'facture-recue') {
       await expect(page.locator('#paper-title .view-file')).toBeVisible();
       await expect(page.locator('#paper-title .piece-type')).toBeHidden();
     }
     await page.emulateMedia({media:'print'});
     await expect(page.locator('#paper-title .view-file')).toBeHidden();
+    await expect(page.locator('.document-counts')).toBeHidden();
     await expect(page.locator('#paper-title')).toContainText(text,{useInnerText:true});
     await expect(page.locator('header')).toBeHidden();
     await expect(page.locator('.report-tools')).toBeHidden();
-    expect((await page.pdf({format:'A4'})).length).toBeGreaterThan(5000);
+    const printed = await page.pdf({format:'A4'});
+    expect(printed.length).toBeGreaterThan(5000);
+    checkBilling(execFileSync('pdftotext',['-','-'],{input:printed,encoding:'utf8'}), label);
+    if (label==='facture-emise') writeFileSync(test.info().outputPath('facture-impression.pdf'),printed);
     await page.emulateMedia({media:'screen'});
+    await expect(page.locator('[data-prints]')).toHaveText('1');
     await page.screenshot({path:test.info().outputPath(label+'.png'), fullPage:true});
-    if (label === 'devis-emis' || label === 'facture-emise') {
+    if (issued) {
       const filename = label === 'devis-emis' ? 'devis-12.pdf' : 'facture-100011.pdf';
       const mailbox = join(directory,'mail-test',filename+'.eml');
       await button('Envoyer').click();
@@ -1683,6 +1706,8 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
       expect(existsSync(mailbox)).toBe(false);
       await button('Confirmer l’envoi').click();
       await expect(page.getByRole('status')).toContainText('Aucun envoi externe');
+      await expect(page.locator('[data-prints]')).toHaveText('1');
+      await expect(page.locator('[data-emails]')).toHaveText('1');
       const raw = readFileSync(mailbox,'utf8');
       expect(raw).toContain('To: test10@example.invalid');
       expect(raw).toContain('filename="'+filename+'"');
@@ -1690,6 +1715,7 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
           .map(m=>Buffer.from(m[1],'base64'));
       expect(parts).toHaveLength(2);
       expect(parts[0].toString()).toContain('document demandé');
+      checkBilling(parts[0].toString(), label);
       expect(parts[0].toString()).not.toContain('Confidentiel');
       const pdf = test.info().outputPath(filename);
       writeFileSync(pdf,parts[1]);
@@ -1698,9 +1724,16 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
       expect(contents).toContain(contact);
       expect(contents).not.toMatch(/Confidentiel|@/);
       expect(contents).toContain(label==='devis-emis' ? '100 EUR' : '60 CHF');
+      checkBilling(contents, label);
       const replay = await page.request.post(page.url(),{form:{...payload,message:'Autre message'}});
       expect(await replay.text()).toContain('Envoi expiré');
       expect(readFileSync(mailbox,'utf8')).toBe(raw);
+      await page.reload();
+      await expect(page.locator('[data-emails]')).toHaveText('1');
+      await expect(page.locator('[data-prints]')).toHaveText('1');
+      await page.screenshot({path:test.info().outputPath('compteurs-'+label+'.png')});
+      await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
+      await expect(page.locator('[data-prints]')).toHaveText('2');
     } else {
       await expect(button('Envoyer')).toHaveCount(0);
     }
@@ -1731,6 +1764,19 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
       $db->exec("INSERT INTO fx_daily VALUES ('2025-12-15','2025-12-15',90000000,80000000),
           ('2025-12-16','2025-12-16',95000000,80000000)");
     `],{cwd,env});
+    await goto('settings');
+    const billing = page.locator('.billing-settings');
+    await billing.getByLabel('Nom de l’émetteur').fill(issuer);
+    await billing.getByLabel('Adresse de l’émetteur').fill(address);
+    await billing.getByLabel('Téléphone').fill(phone);
+    await billing.getByLabel('Coordonnées de paiement').fill(payment);
+    await button('Enregistrer la configuration').click();
+    await expect(page.getByRole('status')).toContainText('Configuration enregistrée');
+    await expect(billing.getByLabel('Adresse de l’émetteur')).toHaveValue(address);
+    await expect(billing.getByLabel('Nom de l’émetteur')).toHaveValue(issuer);
+    await expect(billing.getByLabel('Téléphone')).toHaveValue(phone);
+    await expect(billing.getByLabel('Coordonnées de paiement')).toHaveValue(payment);
+    await billing.screenshot({path:test.info().outputPath('coordonnees.png')});
     await goto('debitors');
     await expect(page.locator('.party-actions')).toHaveCount(0);
     for (const width of [320, 360, 390, 560, 561, 1280]) {
@@ -1962,12 +2008,18 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await expect(page.getByRole('status')).toBeVisible();
     expect(sql('SELECT due_on FROM invoices WHERE id=1')).toBe('2030-12-15');
     await print('Facture reçue n° 100012','Lausanne','facture-recue','600.- EUR');
-    await goto('ops&kind=invoice&party=c1');
-    await expect(page.locator('.doc-line strong')).toHaveText('540');
     const pdfRequests = [];
     page.on('request', next => {
       if (next.url().includes('attachment=1') || next.url().includes('asset=pdfjs-js')) pdfRequests.push(next.url());
     });
+    const previews = [];
+    page.on('response', response => {
+      if (response.url().includes('preview=1')) previews.push(response);
+    });
+    await goto('ops&kind=invoice&party=c1');
+    await expect(page.locator('.doc-line strong')).toHaveText('540');
+    await expect.poll(()=>pdfRequests.filter(u=>u.includes('asset=pdfjs-js')).length).toBe(1);
+    expect(pdfRequests.filter(u=>u.includes('attachment=1'))).toHaveLength(0);
     await expect(page.locator('.view-file')).toHaveAttribute('type','application/pdf');
     await page.locator('.view-file').click();
     await expect(page.locator('.viewer-page canvas')).toBeVisible({timeout:15000});
@@ -1983,6 +2035,9 @@ test('devis, impression, pièces numérotées et justificatifs privés', async (
     await expect(page.locator('.file-viewer')).toBeHidden();
     expect(pdfRequests.filter(u=>u.includes('asset=pdfjs-js'))).toHaveLength(1);
     expect(pdfRequests.filter(u=>u.includes('attachment=1'))).toHaveLength(2);
+    expect(previews.map(r=>r.status())).toEqual([200,304]);
+    expect(previews[0].headers()['cache-control']).toContain('no-store');
+    expect(previews[1].request().headers()['if-none-match']).toBe(previews[0].headers().etag);
     await expect(page.getByRole('img',{name:'Justificatif joint'})).toBeVisible();
     await expect(page.locator('.op-decision')).toHaveCount(0);
     await expect(page.getByRole('img',{name:'Facture ouverte'})).toBeVisible();
@@ -3420,7 +3475,8 @@ test('fiche économique des clients et fournisseurs, échéances et paiements', 
 
 test('suppression de factures émises et reçues après détachement des paiements', async ({browser}, info) => {
   test.setTimeout(60000);
-  const page = await browser.newPage({viewport:{width:320,height:760},isMobile:true,hasTouch:true});
+  const context = await browser.newContext({viewport:{width:320,height:760},isMobile:true,hasTouch:true});
+  const page = await context.newPage();
   page.setDefaultTimeout(7000);
   const directory = mkdtempSync(join(tmpdir(), 'gsa-suppression-'));
   const cwd = join(__dirname, '..');
@@ -3479,6 +3535,23 @@ test('suppression de factures émises et reçues après détachement des paiemen
     await page.locator('#bill-match').selectOption('none');
     await page.getByRole('button',{name:'Enregistrer la modification',exact:true}).click();
     await expect(page.locator('#bill-match')).toHaveCount(0);
+    // Une fiche ouverte dans un autre onglet doit respecter le remplacement puis la suppression du fichier.
+    const preview = await context.newPage();
+    await preview.goto(url+'?p=1&page='+invoice);
+    const showFile = () => preview.locator('[data-view-file]').click();
+    const closeFile = () => preview.locator('.file-viewer [data-close]').click();
+    const image = preview.locator('.viewer-page img');
+    await showFile();
+    await expect.poll(()=>image.evaluate(img=>img.naturalWidth)).toBe(180);
+    await closeFile();
+    execFileSync('php',['-r',`
+      require 'bootstrap.php'; require "$app/Accounts.php"; require "$app/Projects.php"; require "$app/Rates.php";
+      $p=(new Accounts($storage))->projects(1);
+      $p->saveInvoice(1,1,1,'120','Repas','',bin2hex(random_bytes(16)),1,Attachment::prepare(fopen("$app/icon-512.png",'rb')));
+    `],{cwd,env});
+    await showFile();
+    await expect.poll(()=>image.evaluate(img=>img.naturalWidth)).toBe(512);
+    await closeFile();
     await go(invoice);
     await removal.locator('summary').click();
     await expect(removal).toContainText('Le numéro # 100001 restera réservé.');
@@ -3492,10 +3565,14 @@ test('suppression de factures émises et reçues après détachement des paiemen
     await expect(page.locator('main')).toContainText('Facture supprimée.');
     expect((await go(invoice)).status()).toBe(404);
     expect((await page.request.get(file)).status()).toBe(404);
+    await showFile();
+    await expect(preview.locator('.viewer-page')).toContainText('Aperçu indisponible');
+    await expect(image).toHaveCount(0);
+    await preview.close();
     await go('spend&doc=1&edit=1&from=ops');
     await expect(page.locator('#bill-match')).toHaveValue('none');
   } finally {
-    await page.close();
+    await context.close();
     try {run('stop')} finally {rmSync(directory,{force:true,recursive:true})}
   }
 });

@@ -14,6 +14,9 @@ if (($error || !empty($rateRefreshed)) && in_array(input('action'), ['create-pro
     $form['icon'] = input('icon');
     $form['debtors'] = input('debtors');
     $form['creditors'] = input('creditors');
+    foreach (Projects::BILLING_FIELDS as $field => $max) {
+        if (isset($_POST[$field])) $form[$field] = input($field);
+    }
     if (!$form['locked']) {
         $form['base_currency'] = input('base');
     }
@@ -146,6 +149,26 @@ $currency = $form['base_currency'];
                         <?= $form['locked'] && $code === $currency ? 'disabled' : '' ?>><?= $code ?></label>
                 <?php endforeach; ?>
             </div>
+        </fieldset>
+        <fieldset class="billing-settings">
+            <legend>Factures et devis émis</legend>
+            <small>Le nom et l’adresse figurent sur les deux documents. Le téléphone et les coordonnées de paiement sont réservés aux factures.</small>
+            <label>Nom de l’émetteur
+                <input name="billing_name" maxlength="<?= Projects::BILLING_FIELDS['billing_name'] ?>"
+                    value="<?= h($form['billing_name'] ?? '') ?>" placeholder="Nom du projet par défaut">
+            </label>
+            <label>Adresse de l’émetteur
+                <textarea name="billing_address" rows="3" maxlength="<?= Projects::BILLING_FIELDS['billing_address'] ?>"
+                    placeholder="Rue et numéro, code postal et localité"><?= h($form['billing_address'] ?? '') ?></textarea>
+            </label>
+            <label>Téléphone
+                <input name="billing_phone" type="tel" maxlength="<?= Projects::BILLING_FIELDS['billing_phone'] ?>"
+                    value="<?= h($form['billing_phone'] ?? '') ?>" placeholder="+41 …">
+            </label>
+            <label>Coordonnées de paiement
+                <textarea name="payment_details" rows="4" maxlength="<?= Projects::BILLING_FIELDS['payment_details'] ?>"
+                    placeholder="Bénéficiaire, IBAN, banque ou instructions de paiement"><?= h($form['payment_details'] ?? '') ?></textarea>
+            </label>
         </fieldset>
         <button type="submit"><?= $creating ? 'Créer le projet' : 'Enregistrer la configuration' ?></button>
     </form>

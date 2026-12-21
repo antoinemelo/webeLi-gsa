@@ -78,6 +78,29 @@ final class Attachment
         }
     }
 
+    // L'original reste disponible au téléchargement. Ne pas perdre l'orientation EXIF.
+    public static function previewJpeg(string $data): string
+    {
+        if (strlen($data) < 150000 || !function_exists('imagecreatefromstring') || !function_exists('imagejpeg') || !function_exists('imagescale')
+            || str_contains($data, "Exif\0\0")) return $data;
+        $size = @getimagesizefromstring($data);
+        if (!$size || $size[0] * $size[1] > 6000000) return $data;
+        $image = @imagecreatefromstring($data);
+        if (!$image) return $data;
+        $scale = min(1, 1200 / $size[0], 1800 / $size[1]);
+        if ($scale < 1) {
+            $width = max(1, (int) round($scale * $size[0]));
+            $height = max(1, (int) round($scale * $size[1]));
+            $small = imagescale($image, $width, $height);
+            if (!$small) return $data;
+            $image = $small;
+        }
+        ob_start();
+        $ok = imagejpeg($image, null, 80);
+        $preview = ob_get_clean();
+        return $ok && $preview && strlen($preview) < .85 * strlen($data) ? $preview : $data;
+    }
+
     private static function pages(string $dir, string $path): int
     {
         $info = self::run($dir, [self::binary('pdfinfo'), $path]);

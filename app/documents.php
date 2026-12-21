@@ -55,6 +55,7 @@ $category = $submitted ? (int) input('target') : ($document['budget_id'] ?? $ite
                 title="Version enregistrée"><?php printLabel(); ?></a>
         <?php endif; ?>
     </div>
+    <?php if ($document) documentCounts($document); ?>
     <?php if ($isQuote && !$document): ?>
         <a class="quote-history" href="<?= $base ?>ops&amp;kind=quote&amp;party=<?= $claim ? 'd' : 'c' ?><?= $chosen ?: '' ?><?= $editing ? '&amp;edit=1' : '' ?>">
             <?= $claim ? 'Devis émis' : 'Devis reçus' ?> ›

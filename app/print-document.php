@@ -7,7 +7,8 @@ $attached = $canManage && !$issued ? $projects->attachment($projectId, $page, $d
 $quote = $page === 'quote' || $claimKind === 'quote';
 $documentDate = $document['received_on'] ?? $document['created_on'];
 $contact = $issued ? $participant : $project['providers'][$document['provider_id']];
-$projectParty = ['name' => $project['name'], 'public_info' => ''];
+$projectParty = ['name' => $issued ? Projects::issuerName($project) : $project['name'],
+    'public_info' => $issued ? Projects::issuerInfo($project, $quote) : ''];
 $parties = $issued ? [$projectParty, $contact] : [$contact, $projectParty];
 $heading = $quote ? ($issued ? 'Devis' : 'Devis reçu') : ($issued ? 'Facture' : 'Facture reçue');
 $baseAmount = $document['base_amount'] ?? $document['amount'];
@@ -77,6 +78,7 @@ if (($_GET['from'] ?? '') === 'editor') {
     </dialog>
     <script src="?asset=settings-js&amp;v=<?= APP_VERSION ?>" defer></script>
 <?php endif; ?>
+<?php documentCounts($document, !$project['archived']); ?>
 <article class="paper" aria-labelledby="paper-title">
     <div class="paper-heading">
         <h1 id="paper-title" aria-label="<?= $heading . ($number ? ' n° ' . $number : '') ?>"><?php
@@ -120,6 +122,12 @@ if (($_GET['from'] ?? '') === 'editor') {
         <p><?= $decisions[$document['status']] ?></p>
     <?php elseif ($document['due_on']): ?>
         <p>Échéance du <?= h(dayLabel($document['due_on'])) ?></p>
+    <?php endif; ?>
+    <?php if ($issued && !$quote && $project['payment_details'] !== ''): ?>
+        <section class="paper-payment">
+            <h2>Coordonnées de paiement</h2>
+            <div class="contact-info"><?= h($project['payment_details']) ?></div>
+        </section>
     <?php endif; ?>
 </article>
 <script src="?asset=print-js&amp;v=<?= APP_VERSION ?>" defer></script>

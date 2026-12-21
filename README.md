@@ -105,6 +105,22 @@ le prend en compte. Sur ordinateur et sur téléphone, l’icône du justificati
 quand il existe, remplace « Facture », « Fact. » ou « Devis ». Le sens reste
 visible. Toucher l’icône pour ouvrir directement la pièce jointe.
 
+Dans **Configuration du projet → Factures et devis émis**, renseigner les
+coordonnées de l’activité. Le nom de l’émetteur reprend par défaut celui du projet.
+Le nom et l’adresse figurent sur les factures et les devis émis. Les factures
+indiquent aussi le téléphone et les coordonnées de paiement, par exemple le
+bénéficiaire, l’IBAN et la banque. Les champs sont facultatifs. L’impression,
+le courriel et le PDF reprennent les valeurs en vigueur au moment de leur
+création, y compris lors d’une réimpression. L’export du projet les conserve.
+
+Sur chaque fiche, l’imprimante indique le nombre de demandes d’impression.
+Le navigateur signale l’ouverture de la boîte d’impression, même en cas
+d’annulation. Consulter la fiche ne modifie pas ce compteur. Pour les pièces
+émises, l’arobase indique les courriels acceptés par le serveur de messagerie.
+Un échec d’envoi ne compte pas et le compteur ne confirme pas la réception.
+Les compteurs commencent à zéro avec cette mise à jour. Ils restent internes
+à GSA et suivent la pièce lors du transfert du projet.
+
 Dans **Configuration du projet → Exercice comptable**, choisir les dates de
 début et de fin. GSA propose l’année civile en cours. Les dates peuvent
 chevaucher deux années. Dans chaque document, **Afficher** permet de changer
@@ -388,9 +404,13 @@ document signale aux administrateurs un justificatif. La toucher pour consulter
 la photo ou parcourir les pages du PDF dans GSA. Sur téléphone, le justificatif
 occupe toute la largeur de l’écran et défile verticalement. **Fermer** ou le retour du
 téléphone permettent de retrouver la liste. Le lecteur PDF.js est inclus
-avec sa licence. GSA peut le préparer dès le survol du lien ou la sélection
-au clavier. Le justificatif privé est demandé uniquement à l’ouverture et
-les droits sont revérifiés à chaque fois. Le chevron affiche le libellé,
+avec sa licence. GSA prépare le lecteur en arrière-plan sur les pages avec
+PDF, sauf si le navigateur signale le mode économie de données. Le fichier
+privé est demandé uniquement à l’ouverture. Le dernier aperçu reste en mémoire
+dans l’onglet pendant 90 secondes après fermeture. Avant de le réutiliser, GSA
+vérifie à nouveau les droits et le contenu du fichier. Pour certaines photos
+JPEG volumineuses, l’extension PHP GD permet d’alléger l’aperçu. Le téléchargement
+fournit toujours le fichier conservé dans le projet. Le chevron affiche le libellé,
 les références des factures liées et les actions disponibles.
 Si le nom est tronqué dans **Qui**, il apparaît en entier au-dessus de ces informations.
 Avec **Tout le monde**, **+ Nouveau** propose les opérations des débiteurs et des

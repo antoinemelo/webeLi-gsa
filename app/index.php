@@ -66,6 +66,9 @@ if (isset($_SESSION['user']) && (!$profile || $profile['revision'] !== ($_SESSIO
     redirectHome();
 }
 $email = $profile['email'] ?? null;
+$attachmentRequest = $_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['attachment']);
+$printRequest = $_SERVER['REQUEST_METHOD'] === 'POST' && input('action') === 'count-print';
+if ($attachmentRequest || $printRequest) session_write_close();
 $passwordUnconfirmed = !empty($_SESSION['via_code']) && $profile && $profile['mode'] === 'both';
 $siteAdmin = $email && $profile['site_admin'];
 $codeLogin = !$setup && !$email && ($_GET['page'] ?? '') === 'code';
@@ -92,8 +95,22 @@ if (($catalogue[$projectId]['role'] ?? '') === 'sharing' && !in_array($page, $si
         exit('Accès limité au partage des frais.');
     }
 }
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['attachment'])) {
-    session_write_close();
+if ($printRequest) {
+    if (!$projects || !hash_equals($_SESSION['csrf'], input('csrf')) || ($_GET['print'] ?? '') !== '1'
+        || !in_array($page, ['claim','quote','invoice'], true)) {
+        http_response_code(403);
+        exit;
+    }
+    try {
+        $count = $projects->countDocumentAction($projectId, $page, (int) ($_GET['doc'] ?? 0));
+        header('Content-Type: application/json');
+        echo json_encode(['prints' => $count]);
+    } catch (DomainException) {
+        http_response_code(404);
+    }
+    return;
+}
+if ($attachmentRequest) {
     $documentId = (int) ($_GET['doc'] ?? 0);
     $file = $projects && in_array($page, ['quote', 'invoice'], true)
         ? $projects->attachment($projectId, $page, $documentId, true) : null;
@@ -101,8 +118,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['attachment'])) {
         http_response_code(404);
         exit('Justificatif indisponible.');
     }
-    $name = ($page === 'quote' ? 'devis' : 'facture') . '-' . $documentId . '.' . Attachment::EXTENSIONS[$file['mime']];
     header('Content-Type: ' . $file['mime']);
+    if (($_GET['preview'] ?? '') === '1') {
+        // Toujours vérifier le rôle et la pièce avant de valider l’aperçu en mémoire.
+        $tag = '"' . hash('sha256', $file['mime'] . "\0" . $file['content']) . '"';
+        header('ETag: ' . $tag);
+        header('Cache-Control: private, no-store');
+        if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $tag) {
+            http_response_code(304);
+            return;
+        }
+        if ($file['mime'] === 'image/jpeg') $file['content'] = Attachment::previewJpeg($file['content']);
+    }
+    $name = ($page === 'quote' ? 'devis' : 'facture') . '-' . $documentId . '.' . Attachment::EXTENSIONS[$file['mime']];
     header('Content-Disposition: attachment; filename="' . $name . '"');
     echo $file['content'];
     return;
@@ -506,6 +534,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             DocumentMail::send($outgoing, input('message'), $storage);
             $_SESSION['notice'] = $local ? 'Courriel de test déposé dans storage/mail-test. Aucun envoi externe.'
                 : 'Courriel transmis au serveur de messagerie pour ' . $outgoing['recipient'] . '.';
+            try {
+                $projects->countDocumentAction($projectId, 'claim', $documentId, true);
+            } catch (Throwable $exception) {
+                // Ne pas proposer un nouvel envoi après acceptation du courriel.
+                error_log('GSA compteur de courriels : ' . $exception->getMessage());
+                $_SESSION['notice'] .= ' Le compteur d’envois n’a pas pu être mis à jour.';
+            }
             unset($_GET['send']);
             header('Location: ./?' . http_build_query($_GET), true, 303);
             exit;
@@ -639,7 +674,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($page === 'new-project' && $action === 'create-project') {
             $id = $projects->createProject(input('name'), input('fee'), input('base'), $_POST['codes'] ?? [],
-                input('debtors'), input('creditors'), input('icon'), input('fiscal_start'), input('fiscal_end'));
+                input('debtors'), input('creditors'), input('icon'), input('fiscal_start'), input('fiscal_end'),
+                array_intersect_key($_POST, Projects::BILLING_FIELDS));
             $_SESSION['notice'] = 'Projet créé.';
             header('Location: ./?p=' . $id, true, 303);
             exit;
@@ -864,7 +900,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($project && $action === 'settings' && $page === 'settings') {
             $projects->saveSettings($projectId, input('base'), $_POST['codes'] ?? [], input('debtors'), input('creditors'),
                 input('name'), icon: isset($_POST['icon']) ? input('icon') : null,
-                fiscalStart: input('fiscal_start'), fiscalEnd: input('fiscal_end'));
+                fiscalStart: input('fiscal_start'), fiscalEnd: input('fiscal_end'),
+                billing: array_intersect_key($_POST, Projects::BILLING_FIELDS));
             $_SESSION['notice'] = 'Configuration enregistrée.';
             header('Location: ./?p=' . $projectId . '&page=settings', true, 303);
             exit;

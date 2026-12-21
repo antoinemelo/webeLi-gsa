@@ -57,6 +57,13 @@ checkAttachment(strlen($png) > Attachment::LIMIT);
 $photo = prepareFile($png);
 checkAttachment($photo->type === 'image/jpeg' && strlen($photo->data) <= Attachment::LIMIT
     && getimagesizefromstring($photo->data)['mime'] === 'image/jpeg');
+checkAttachment(Attachment::previewJpeg($photo->data) === $photo->data);
+if (function_exists('imagejpeg') && function_exists('imagescale') && function_exists('imagecreatefromstring')) {
+    $photoData = $photo->data . str_repeat(' ', 160000);
+    $preview = Attachment::previewJpeg($photoData);
+    checkAttachment(strlen($preview) < strlen($photoData) && getimagesizefromstring($preview)['mime'] === 'image/jpeg');
+    checkAttachment(Attachment::previewJpeg($photoData . "Exif\0\0") === $photoData . "Exif\0\0");
+}
 foreach (["%PDF-1.4\ninvalid", str_replace('Justificatif', '/ByteRange  ', $large)] as $invalid) {
     try {
         prepareFile($invalid);

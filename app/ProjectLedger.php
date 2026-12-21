@@ -511,6 +511,24 @@ trait ProjectLedger
         return (string) $this->query("SELECT notes FROM $table WHERE project_id = ? AND id = ?", [$id, $party])->fetchColumn();
     }
 
+    public function countDocumentAction(int $id, string $page, int $doc, bool $email = false): int
+    {
+        $table = match ($page) {
+            'claim' => 'debtor_documents', 'quote' => 'quotes', 'invoice' => 'invoices',
+            default => throw new DomainException('Document indisponible.'),
+        };
+        if ($email && $page !== 'claim') throw new DomainException('Envoi réservé aux pièces émises.');
+        $column = $email ? 'email_count' : 'print_count';
+        $role = $email ? "AND a.role IN ('owner','admin')" : '';
+        // Compter chaque action une seule fois, même si deux postes travaillent en parallèle.
+        $count = $this->query("UPDATE $table SET $column = $column + 1 WHERE project_id=? AND id=?
+            AND EXISTS (SELECT 1 FROM projects p JOIN project_users a ON a.project_id=p.id
+                WHERE p.id=? AND p.archived=0 AND a.user_id=? $role) RETURNING $column",
+            [$id, $doc, $id, $this->owner])->fetchColumn();
+        if ($count === false) throw new DomainException('Document indisponible.');
+        return $count;
+    }
+
     public function claimRecipient(int $id, int $doc, int $person): string
     {
         $email = $this->query("SELECT c.email FROM participants c JOIN debtor_documents d

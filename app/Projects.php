@@ -19,6 +19,7 @@ final class Projects
 
     public const PAGE_SIZE = 10;
     public const SIZES = [10, 20, 50, 0];
+    public const BILLING_FIELDS = ['billing_name' => 100, 'billing_address' => 500, 'billing_phone' => 50, 'payment_details' => 1000];
     public const DEBTORS = [
         'participants' => ['Participant', 'Participation'],
         'clients' => ['Client', 'Créance'],
@@ -63,7 +64,7 @@ final class Projects
 
     public function createProject(string $name, string $fee = '', string $base = 'CHF', array $currencies = ['CHF', 'EUR'],
         string $debtors = 'participants', string $creditors = 'providers', string $icon = '',
-        ?string $fiscalStart = null, ?string $fiscalEnd = null): int
+        ?string $fiscalStart = null, ?string $fiscalEnd = null, array $billing = []): int
     {
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 100) {
@@ -86,7 +87,7 @@ final class Projects
             $id = (int) $this->db->lastInsertId();
             $this->initialBudget($id);
             $this->saveSettings($id, $base, $currencies, $debtors, $creditors, icon: $icon,
-                fiscalStart: $fiscalStart, fiscalEnd: $fiscalEnd);
+                fiscalStart: $fiscalStart, fiscalEnd: $fiscalEnd, billing: $billing);
             if ($standalone) {
                 $this->db->commit();
             }
@@ -320,9 +321,20 @@ final class Projects
         $this->saveSettings($id, $base, $currencies, null, null);
     }
 
+    public static function issuerName(array $project): string
+    {
+        return $project['billing_name'] !== '' ? $project['billing_name'] : $project['name'];
+    }
+
+    public static function issuerInfo(array $project, bool $quote = false): string
+    {
+        $phone = $quote ? '' : $project['billing_phone'];
+        return trim($project['billing_address'] . ($phone !== '' ? "\nTél. " . $phone : ''));
+    }
+
     public function saveSettings(int $id, string $base, array $currencies, ?string $debtors, ?string $creditors,
         ?string $name = null, ?array $types = null, ?string $icon = null,
-        ?string $fiscalStart = null, ?string $fiscalEnd = null): void
+        ?string $fiscalStart = null, ?string $fiscalEnd = null, array $billing = []): void
     {
         if (($debtors !== null && !isset(self::DEBTORS[$debtors]))
             || ($creditors !== null && !isset(self::CREDITORS[$creditors]))) {
@@ -335,6 +347,18 @@ final class Projects
         }
         // Préparer les cours avant de verrouiller la base de données.
         $before = $this->settings($id, false, true);
+        foreach (self::BILLING_FIELDS as $field => $max) {
+            if (!isset($billing[$field])) continue;
+            $value = $billing[$field];
+            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $value)) {
+                throw new DomainException('Vérifiez les caractères des coordonnées de facturation.');
+            }
+            $value = self::contactText($value);
+            if (mb_strlen($value) > $max || (in_array($field, ['billing_phone','billing_name'], true) && str_contains($value, "\n"))) {
+                throw new DomainException("Vérifiez les coordonnées de facturation. Le champ accepte au maximum $max caractères.");
+            }
+            $billing[$field] = $value;
+        }
         $revalue = $base !== $before['base_currency'];
         if ($revalue && $before['locked']) {
             throw new DomainException('La devise de base est verrouillée dès le premier mouvement.');
@@ -376,9 +400,12 @@ final class Projects
             $fiscalEnd ??= $project['fiscal_end'];
             self::checkPeriod($fiscalStart, $fiscalEnd);
             $this->query('UPDATE projects SET name = ?, base_currency = ?, debtors = ?, creditors = ?, icon = ?,
-                fiscal_start = ?, fiscal_end = ? WHERE id = ? AND owner_id = ?',
+                fiscal_start = ?, fiscal_end = ?, billing_name = ?, billing_address = ?, billing_phone = ?, payment_details = ?
+                WHERE id = ? AND owner_id = ?',
                 [$name, $base, $debtors ?? $project['debtors'], $creditors ?? $project['creditors'], $icon,
-                    $fiscalStart, $fiscalEnd, $id, $project['owner_id']]);
+                    $fiscalStart, $fiscalEnd, $billing['billing_name'] ?? $project['billing_name'], $billing['billing_address'] ?? $project['billing_address'],
+                    $billing['billing_phone'] ?? $project['billing_phone'], $billing['payment_details'] ?? $project['payment_details'],
+                    $id, $project['owner_id']]);
             $this->query('DELETE FROM project_currencies WHERE project_id = ?', [$id]);
             foreach (array_diff(array_unique($currencies), [$base]) as $code) {
                 $this->query('INSERT INTO project_currencies VALUES (?, ?)', [$id, $code]);
